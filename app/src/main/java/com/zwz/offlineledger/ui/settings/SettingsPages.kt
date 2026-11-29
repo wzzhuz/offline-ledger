@@ -152,7 +152,9 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onChange: (Boolean
 fun BackupSettingsScreen(
     onBack: () -> Unit,
     onOpenFirefly: () -> Unit = {},
-    onOpenSnapshots: () -> Unit = {}
+    onOpenSnapshots: () -> Unit = {},
+    // 第 96 批：回收站从旧「账本」页迁进「数据与备份」，语义是「管已删数据」。
+    onOpenTrash: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm = settingsVm()
@@ -239,6 +241,21 @@ fun BackupSettingsScreen(
             enabled = !state.busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("自动快照与恢复", maxLines = 1) }
+        // 第 96 批：旧「账本」页里这两项与分类/模板语义无关，归到数据域。
+        SettingGroupCard("回收站", "恢复或彻底删除已删除流水") { onOpenTrash() }
+        Button(
+            onClick = { vm.runHealthCheck() },
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("账本健康自检", maxLines = 1) }
+        if (state.healthText.isNotBlank()) {
+            Text(
+                text = state.healthText,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
         Text(
             text = "CSV 为明文文件，由你自行保管；应用不会上传任何数据。" +
                 "「导入账单」吃支付宝 / 微信 / 银行 / Firefly III 等第三方账单；" +
@@ -536,56 +553,46 @@ fun PreferenceSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-// --------------------------------------------------------------- 账本
+// --------------------------------------------------------------- 记账配置
+/**
+ * 第 96 批：旧「账本」是个筐，把分类 / 模板 / 预算 / 回收站 / 健康自检
+ * 混在一起，而标签 / 规则却和它平级挂在设置一级菜单——同类东西两个层级。
+ *
+ * 现在这一页只装「怎么记一笔」的五项元数据，平铺入口，不加小节标题：
+ * 分类 / 标签 / 模板与周期 / 规则 / 预算。
+ * 回收站与健康自检已迁进 BackupSettingsScreen（数据域）。
+ *
+ * route 字符串 `ledger` 保持不变，避免动 NavHost；本页不再需要 settingsVm()。
+ */
 @Composable
-fun LedgerSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val vm = settingsVm()
-    val state by vm.state.collectAsState()
-
+fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        SettingsPageTopBar("账本", onBack)
+        SettingsPageTopBar("记账配置", onBack)
+        Text(
+            text = "这些都是「怎么记一笔」的配置，低频调整；" +
+                "分类一笔一个，标签一笔多个，模板与周期规则决定预填内容。",
+            style = MaterialTheme.typography.bodySmall,
+            color = LedgerColors.Neutral
+        )
         SettingGroupCard("分类管理", "两级 · 新增 / 改名 / 排序 / 归档") {
             onOpen("categories")
+        }
+        SettingGroupCard("标签管理", "多标签 / 改名 / 归档 · 分类一笔一个，标签一笔多个") {
+            onOpen("tags")
         }
         SettingGroupCard("模板与周期记账", "模板 / 规则 · 新增 / 归档 / 启用") {
             onOpen("templates")
         }
+        SettingGroupCard("规则列表", "保存的规则 / 编辑 / 应用到历史 / 一键撤销") {
+            onOpen("bulk")
+        }
         SettingGroupCard("预算管理", "总预算 / 一级 / 二级 · 新增 / 归档") {
             onOpen("budgets")
-        }
-        SettingGroupCard("回收站", "恢复或彻底删除已删除流水") {
-            onOpen("trash")
-        }
-        Button(
-            onClick = { vm.runHealthCheck() },
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-        ) { Text("账本健康自检") }
-        if (state.healthText.isNotBlank()) {
-            Text(
-                text = state.healthText,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-        if (state.message.isNotBlank()) {
-            Text(
-                text = state.message,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-        if (state.error.isNotBlank()) {
-            Text(
-                text = state.error,
-                color = LedgerColors.ExpenseRed,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp)
-            )
         }
     }
 }

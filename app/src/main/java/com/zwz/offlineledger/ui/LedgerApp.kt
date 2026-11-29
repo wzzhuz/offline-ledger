@@ -51,7 +51,7 @@ import com.zwz.offlineledger.ui.settings.CategoryManagerScreen
 import com.zwz.offlineledger.ui.settings.CategoryPickerScreen
 import com.zwz.offlineledger.ui.settings.CategorySortScreen
 import com.zwz.offlineledger.ui.settings.FireflyImportScreen
-import com.zwz.offlineledger.ui.settings.LedgerSettingsScreen
+import com.zwz.offlineledger.ui.settings.RecordConfigSettingsScreen
 import com.zwz.offlineledger.ui.settings.PreferenceSettingsScreen
 import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
 import com.zwz.offlineledger.ui.settings.SettingsScreen
@@ -231,7 +231,9 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 BackupSettingsScreen(
                     onBack = { goBack() },
                     onOpenFirefly = { navController.navigate("firefly") },
-                    onOpenSnapshots = { navController.navigate("snapshots") }
+                    onOpenSnapshots = { navController.navigate("snapshots") },
+                    // 第 96 批：回收站从「记账配置」迁到数据域。
+                    onOpenTrash = { navController.navigate("trash") }
                 )
             }
             composable("firefly") {
@@ -244,8 +246,9 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("bulk") { RuleListScreen(onBack = { goBack() }) }
             composable("security") { SecuritySettingsScreen(onBack = { goBack() }) }
             composable("prefs") { PreferenceSettingsScreen(onBack = { goBack() }) }
+            // 第 96 批：route 字符串刻意保持 "ledger" 不变，页面改为「记账配置」。
             composable("ledger") {
-                LedgerSettingsScreen(
+                RecordConfigSettingsScreen(
                     onBack = { goBack() },
                     onOpen = { route -> navController.navigate(route) }
                 )

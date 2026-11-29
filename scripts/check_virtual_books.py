@@ -131,8 +131,8 @@ def main():
         e.append("VirtualBookDao 未注册")
 
     gd = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.74"' not in gd:
-        e.append("版本号未升 0.2.74")
+    if 'defaultVersionName = "0.2.75"' not in gd:
+        e.append("版本号未升 0.2.75")
 
     proj = read("openspec/project.md")
     if "虚拟台账视图不属此禁令" not in proj:
@@ -189,16 +189,7 @@ def main():
         if k not in settings:
             e.append("删除确认弹窗缺少口径说明：" + k)
 
-    # 设置主菜单 MUST 按 4 组排，且 8 张卡片一条不少
-    main_settings = read("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsScreen.kt")
-    for g in ['账本与分类', '数据与自动记账', '偏好与安全', '关于']:
-        if 'SectionTitle("%s")' % g not in main_settings:
-            e.append("设置主菜单缺少分组小节：" + g)
-    for route in ['onOpen("ledger")', 'onOpen("tags")', 'onOpen("virtual-book-settings")',
-                  'onOpen("bulk")', 'onOpen("backup")', 'onOpen("prefs")', 'onOpen("security")',
-                  'TextIntakeActivity.ACTION_TEXT_INTAKE_DEBUG']:
-        if route not in main_settings:
-            e.append("设置主菜单分组重排丢条目：" + route)
+    # 第 96 批：设置主菜单层级断言已迁到 scripts/check_settings_menu.py。
 
     # 新建页路由必须注册
     if 'composable("virtual-book-create")' not in app or 'VirtualBookCreateScreen(' not in app:
