@@ -52,6 +52,7 @@ import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
 import com.zwz.offlineledger.core.intake.TextIntakeRules
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.data.repository.LedgerRepository
 import com.zwz.offlineledger.ui.components.AmountMask
 import com.zwz.offlineledger.ui.lock.AppLockScreen
@@ -122,6 +123,10 @@ class TextIntakeActivity : FragmentActivity() {
                 var rulePatch by remember { mutableStateOf(prefs.textIntakeRulePatch.take(TextIntakeRules.MAX_PATCH_CHARS)) }
                 var autoEnabled by remember { mutableStateOf(prefs.textIntakeAutoCommitEnabled) }
                 var tab by remember { mutableStateOf(if (source == ACTION_DEBUG) 1 else 0) }
+                // 第 97 批：落库后一键改分类 / 补全对方名，不用跳明细编辑。
+                var showCategoryEditor by remember { mutableStateOf(false) }
+                var categoryOptions by remember { mutableStateOf(emptyList<Pair<Long, String>>()) }
+                var shortcutMessage by remember { mutableStateOf("") }
 
                 val lifecycleOwner = LocalLifecycleOwner.current
                 val patchResult = remember(rulePatch) { TextIntakeRules.withPatch(rulePatch) }
@@ -194,8 +199,71 @@ class TextIntakeActivity : FragmentActivity() {
                                                 manualMode = manualMode,
                                             )
                                             if (status?.kind == "INSERTED" && status.recordId != null) {
-                                                Button(onClick = { undo(status.recordId!!) }) {
-                                                    Text("撤销这笔")
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(onClick = { undo(status.recordId!!) }) {
+                                                        Text("撤销这笔")
+                                                    }
+                                                    TextButton(onClick = {
+                                                        showCategoryEditor = !showCategoryEditor
+                                                    }) { Text("改分类") }
+                                                    TextButton(onClick = {
+                                                        val id = status.recordId!!
+                                                        lifecycleScope.launch {
+                                                            val target = runCatching {
+                                                                repository.completionTargetFor(
+                                                                    draft?.counterparty.orEmpty()
+                                                                )
+                                                            }.getOrNull()
+                                                            if (target == null) {
+                                                                shortcutMessage = "已是标准名，或多个候选需人工确认（数据与备份 → 对方名称补全）"
+                                                            } else {
+                                                                val n = repository.completeCounterparty(
+                                                                    draft?.counterparty.orEmpty(), target
+                                                                )
+                                                                shortcutMessage = "已把 $n 笔补全为「$target」"
+                                                                intakeStatus.value =
+                                                                    UiStatus("INSERTED", status.message, id)
+                                                            }
+                                                        }
+                                                    }) { Text("补全对方名") }
+                                                }
+                                                if (showCategoryEditor) {
+                                                    LaunchedEffect(showCategoryEditor) {
+                                                        categoryOptions = runCatching {
+                                                            repository.rootCategoriesForType(RecordType.EXPENSE)
+                                                        }.getOrDefault(emptyList())
+                                                    }
+                                                    Text(
+                                                        "改成（一级分类）：",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                    )
+                                                    categoryOptions.chunked(3).forEach { group ->
+                                                        Row {
+                                                            group.forEach { (cid, name) ->
+                                                                TextButton(onClick = {
+                                                                    val id = status.recordId!!
+                                                                    lifecycleScope.launch {
+                                                                        val ok = runCatching {
+                                                                            repository.updateRecordCategory(id, cid)
+                                                                        }.getOrDefault(false)
+                                                                        if (ok) {
+                                                                            shortcutMessage = "分类已改为「$name」"
+                                                                            showCategoryEditor = false
+                                                                        } else {
+                                                                            shortcutMessage = "改分类失败，请到明细里修改"
+                                                                        }
+                                                                    }
+                                                                }) { Text(name) }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (shortcutMessage.isNotBlank()) {
+                                                    Text(
+                                                        shortcutMessage,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
                                                 }
                                             }
                                             if (draft != null && draft.amountYuan.isNotBlank() &&

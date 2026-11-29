@@ -52,6 +52,7 @@ import com.zwz.offlineledger.ui.settings.CategoryPickerScreen
 import com.zwz.offlineledger.ui.settings.CategorySortScreen
 import com.zwz.offlineledger.ui.settings.FireflyImportScreen
 import com.zwz.offlineledger.ui.settings.RecordConfigSettingsScreen
+import com.zwz.offlineledger.ui.settings.CounterpartyCleanupScreen
 import com.zwz.offlineledger.ui.settings.PreferenceSettingsScreen
 import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
 import com.zwz.offlineledger.ui.settings.SettingsScreen
@@ -233,8 +234,13 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                     onOpenFirefly = { navController.navigate("firefly") },
                     onOpenSnapshots = { navController.navigate("snapshots") },
                     // 第 96 批：回收站从「记账配置」迁到数据域。
-                    onOpenTrash = { navController.navigate("trash") }
+                    onOpenTrash = { navController.navigate("trash") },
+                    // 第 97 批：导入后的对方名称清洗。
+                    onOpenCounterpartyCleanup = { navController.navigate("counterparty-cleanup") }
                 )
+            }
+            composable("counterparty-cleanup") {
+                CounterpartyCleanupScreen(onBack = { goBack() })
             }
             composable("firefly") {
                 FireflyImportScreen(

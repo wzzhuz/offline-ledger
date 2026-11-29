@@ -154,7 +154,9 @@ fun BackupSettingsScreen(
     onOpenFirefly: () -> Unit = {},
     onOpenSnapshots: () -> Unit = {},
     // 第 96 批：回收站从旧「账本」页迁进「数据与备份」，语义是「管已删数据」。
-    onOpenTrash: () -> Unit = {}
+    onOpenTrash: () -> Unit = {},
+    // 第 97 批：导入后的对方名称清洗，同属数据域。
+    onOpenCounterpartyCleanup: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm = settingsVm()
@@ -243,6 +245,10 @@ fun BackupSettingsScreen(
         ) { Text("自动快照与恢复", maxLines = 1) }
         // 第 96 批：旧「账本」页里这两项与分类/模板语义无关，归到数据域。
         SettingGroupCard("回收站", "恢复或彻底删除已删除流水") { onOpenTrash() }
+        SettingGroupCard(
+            "对方名称补全",
+            "把 Firefly 时期手输的片段一次性改成收款方全称 · 别名表零记录"
+        ) { onOpenCounterpartyCleanup() }
         Button(
             onClick = { vm.runHealthCheck() },
             enabled = !state.busy,

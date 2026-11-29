@@ -74,6 +74,11 @@ class RecordEditorViewModel(
     private var lastAccountId: Long? = null
     private var lastCategoryId: Long? = null
     private var editingId: Long? = null
+    /**
+     * 第 97 批：用户手选过分类（或台账模板显式预填）后，MUST NOT 再被按对方
+     * 推断覆盖。3A：lastCategoryId 仍保留作「无对方时」兜底，不再盖过推断。
+     */
+    private var categoryTouchedByUser = false
 
     /**
      * 第 92 批修订：台账预填 MUST 在 load 的**同一个协程内**、构造完
@@ -155,6 +160,7 @@ class RecordEditorViewModel(
             }
             val defaultAcc = prefAcc ?: lastAccountId ?: sorted.firstOrNull { !it.isArchived }?.id
             editingId = recordId
+            categoryTouchedByUser = (recordId != null || presetCategoryId != null)
             if (recordId == null) {
                 val base = EditorState(
                     type = RecordType.EXPENSE,
@@ -257,6 +263,9 @@ class RecordEditorViewModel(
             extraExpr = "",
             extraAsDiscount = false
         )
+        // 切收支类型后重新按对方推断，避免沿用上一类型的一级兜底。
+        _state.value.counterparty.trim().takeIf { it.isNotBlank() }
+            ?.let { inferCategoryFor(it) }
     }
 
     /** 阶段 7：纯数字键盘，只追加数字 / 小数点 / 退格 / 清空，不再有表达式。 */
@@ -277,6 +286,7 @@ class RecordEditorViewModel(
      */
     fun selectRoot(rootId: Long) {
         val s = _state.value
+        categoryTouchedByUser = true
         lastCategoryId = rootId
         _state.value = s.copy(
             categoryId = rootId,
@@ -286,6 +296,7 @@ class RecordEditorViewModel(
 
     /** 点二级 / 全量选择器命中：categoryId 指向二级，rootCategoryId 由保存时统一解析。 */
     fun selectCategory(id: Long, rootId: Long) {
+        categoryTouchedByUser = true
         lastCategoryId = id
         _state.value = _state.value.copy(categoryId = id, expandedRootId = rootId)
     }
@@ -341,6 +352,29 @@ class RecordEditorViewModel(
             _counterpartySuggestions.value = if (v.isBlank()) emptyList()
             else runCatching { recordDao.searchCounterparties(v.trim()) }
                 .getOrDefault(emptyList())
+        }
+        v.trim().takeIf { it.isNotBlank() }?.let { inferCategoryFor(it) }
+    }
+
+    /**
+     * 第 97 批：与自动记账共用 repository.inferCategoryId。
+     * MUST NOT 覆盖：编辑态 / 用户已手选分类 / 台账模板显式预填。
+     * 异步返回前二次校验对方与类型未变，避免慢查询覆盖新输入。
+     */
+    private fun inferCategoryFor(name: String) {
+        if (editingId != null || categoryTouchedByUser) return
+        val typeAtStart = _state.value.type
+        viewModelScope.launch {
+            val pair = runCatching {
+                repository.inferCategoryId(name, typeAtStart)
+            }.getOrNull() ?: return@launch
+            val s = _state.value
+            if (editingId != null || categoryTouchedByUser) return@launch
+            if (s.type != typeAtStart || s.counterparty.trim() != name) return@launch
+            _state.value = s.copy(
+                categoryId = pair.first,
+                expandedRootId = pair.second,
+            )
         }
     }
 

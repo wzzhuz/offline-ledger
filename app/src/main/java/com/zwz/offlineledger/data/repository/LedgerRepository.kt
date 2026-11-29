@@ -61,6 +61,7 @@ import com.zwz.offlineledger.engine.LedgerEngine
 import com.zwz.offlineledger.engine.Reconciliation
 import com.zwz.offlineledger.engine.RecurringSchedule
 import com.zwz.offlineledger.backup.csv.ParsedAccount
+import com.zwz.offlineledger.core.intake.CategoryInference
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.engine.ExtraAmountRules
@@ -170,23 +171,36 @@ class LedgerRepository @Inject constructor(
                 is AccountMatch.Missing -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
                 is AccountMatch.Ambiguous -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
             }
-            var categoryId: Long? = null
-            val rootName = draft.categoryRoot?.trim().orEmpty()
-            if (rootName.isNotBlank()) {
-                val root = categoryDao.all().firstOrNull {
-                    it.level == 0 && !it.isArchived && it.name == rootName
-                }
-                if (root == null) {
-                    return@withTransaction TextIntakeCommitOutcome.Rejected("一级分类不存在：$rootName")
-                }
-                categoryId = root.id
-            }
+            // 第 97 批：分类优先级 = 历史推断 > 原文规则映射 > 留空。
+            // 历史是用户真实选择，可带二级；支付宝「餐饮美食」只有一级。
+            // 分类 MUST NOT 进自动落库门槛，推断不到仍照常落库。
             val aliases = aliasDao.all()
+            val normalizedCounterparty = CounterpartyNormalizer.normalize(draft.counterparty, aliases)
+            val inferred = inferCategoryId(normalizedCounterparty, RecordType.EXPENSE)
+            val rootName = draft.categoryRoot?.trim().orEmpty()
+            var categoryId: Long? = null
+            var rootCategoryId: Long? = null
+            when {
+                inferred != null -> {
+                    categoryId = inferred.first
+                    rootCategoryId = inferred.second
+                }
+                rootName.isNotBlank() -> {
+                    val root = categoryDao.all().firstOrNull {
+                        it.level == 0 && !it.isArchived && it.name == rootName
+                    }
+                    if (root == null) {
+                        return@withTransaction TextIntakeCommitOutcome.Rejected("一级分类不存在：$rootName")
+                    }
+                    categoryId = root.id
+                    rootCategoryId = root.id
+                }
+            }
             val entity = RecordEntity(
                 type = RecordType.EXPENSE,
                 amountCents = draft.amountCents,
                 categoryId = categoryId,
-                rootCategoryId = categoryId,
+                rootCategoryId = rootCategoryId,
                 fromAccountId = accountId,
                 toAccountId = null,
                 timestamp = draft.timestamp,
@@ -195,7 +209,7 @@ class LedgerRepository @Inject constructor(
                 note = draft.note,
                 description = draft.description,
                 excludeFromStats = false,
-                counterparty = CounterpartyNormalizer.normalize(draft.counterparty, aliases),
+                counterparty = normalizedCounterparty,
                 importSource = draft.importSource,
                 sourceId = draft.sourceId,
                 discountCents = draft.discountCents,
@@ -208,6 +222,50 @@ class LedgerRepository @Inject constructor(
                 "已记账 " + formatTextIntakeYuan(draft.amountCents) + " 元 · " + draft.importSource,
             )
         }
+
+    /**
+     * 第 97 批：自动记账与记一笔共用的「按对方查最近分类」推断器。
+     * 零映射表、零改表；片段通过运行时归一并列进 keys，不刷历史。
+     * 返回 (categoryId, rootCategoryId)，查不到返回 null。
+     */
+    suspend fun inferCategoryId(rawCounterparty: String, type: RecordType): Pair<Long, Long>? {
+        if (rawCounterparty.isBlank()) return null
+        val standards = recordDao.autoIntakeCounterparties()
+        val keys = CategoryInference.resolveKeys(rawCounterparty, standards)
+        if (keys.isEmpty()) return null
+        val rows = recordDao.recentCategoryRows(type.name, keys, 8)
+        val cats = categoryDao.all().map {
+            CategoryInference.CategoryRef(
+                id = it.id, parentId = it.parentId, level = it.level,
+                type = it.type.name, archived = it.isArchived,
+            )
+        }
+        return CategoryInference.pick(
+            rows.map { CategoryInference.HistoryRow(it.categoryId, it.rootCategoryId, it.counterparty) },
+            type.name, cats,
+        )?.let { it.categoryId to it.rootCategoryId }
+    }
+
+    /** 结果页「改分类」用：只列该收支类型下启用/未归档的一级。 */
+    suspend fun rootCategoriesForType(type: RecordType): List<Pair<Long, String>> =
+        categoryDao.all().filter {
+            it.level == 0 && !it.isArchived && it.type == type
+        }.map { it.id to it.name }
+
+    /** 结果页「改分类」：复用既有 update，不新开写余额分支。 */
+    suspend fun updateRecordCategory(recordId: Long, categoryId: Long): Boolean {
+        val r = recordDao.byId(recordId) ?: return false
+        recordDao.update(r.copy(categoryId = categoryId, rootCategoryId = categoryId))
+        return true
+    }
+
+    /** 结果页「补全这个对方」：唯一命中才给快捷入口。 */
+    suspend fun completionTargetFor(rawCounterparty: String): String? =
+        CategoryInference.completionTarget(rawCounterparty, recordDao.autoIntakeCounterparties())
+
+    /** 一次性把片段刷成标准全称；不写别名表，表可以一直是空的。 */
+    suspend fun completeCounterparty(fragment: String, standard: String): Int =
+        db.withTransaction { recordDao.replaceCounterparty(fragment, standard) }
 
     private fun formatTextIntakeYuan(cents: Long): String {
         val v = kotlin.math.abs(cents)

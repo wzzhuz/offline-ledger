@@ -64,3 +64,16 @@
 
 第 86 批与第 87 批均按阶段 0 五项对齐 → 使用者确认 → 推送 / 实现 / 同步 spec 执行。
 第 87 批因「规则外置怎么用」追加了一轮范围澄清，用户选 B 后才动手，无跳流程。
+
+## 第 97 批（活跃，仍不归档：微信支付成功页未验）
+
+- [x] 新增 `core/intake/CategoryInference.kt`（纯 Kotlin）：`resolveKeys` / `completionTarget` / `fragmentCandidates` / `pick`（最近一笔 + 顺延护栏）。
+- [x] `RecordDao` 加 `recentCategoryRows` / `autoIntakeCounterparties` / `replaceCounterparty`；新增 `CategoryHistoryRow` 投影。
+- [x] `LedgerRepository` 加共用 `inferCategoryId`、结果页 `rootCategoriesForType` / `updateRecordCategory` / `completionTargetFor` / `completeCounterparty`；`commitTextIntake` 分类优先级改为 历史推断 > 原文映射 > 留空，并支持二级。
+- [x] `RecordEditorViewModel.setCounterparty` 接推断；新增 `categoryTouchedByUser`，编辑态 / 手选 / 显式预填 MUST NOT 覆盖；`lastCategoryId` 降级为无对方兜底。
+- [x] 新增「对方名称补全」页 + VM，挂「数据与备份」二级；一次性 UPDATE、别名表零记录、不自动合并。
+- [x] 结果页加「改分类」「补全对方名」两个快捷入口。
+- [x] `CategoryInferenceTest` 8 个 JVM 单测；`check_text_intake.py` 修 LaunchedEffect 分块误判（改花括号配平）并加第 97 批断言。
+- [x] 版本号 0.2.75 → 0.2.76；`project.md` / 活文档 §7.77 / 提示词文档同步。
+- [ ] 真机：同商户第二笔直接带二级、改分类下笔自愈、新商户不误填、记一笔手选不被覆盖、补全后候选消失且推断仍通、备份往返、4 Tab 零回归。
+

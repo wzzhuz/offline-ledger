@@ -640,4 +640,21 @@ interface RecordDao {
     /** 第 69 批：DrillRow 扩字段后，Room 要求非空列 MUST 出现在结果里，补齐投影。 */
     @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND (r.categoryId = :categoryId OR r.rootCategoryId = :categoryId) ORDER BY r.localDate DESC, r.id DESC LIMIT :limit")
     suspend fun insightCategoryDetailRows(categoryId: Long, limit: Int): List<DrillRow>
+
+    // ---- 第 97 批：按交易对方推断分类 + 对方名称补全 ----
+    /**
+     * keys 由 CategoryInference.resolveKeys 计算（原样 + 唯一命中的标准全称），
+     * 一条 IN 查询同时覆盖「已补全」与「仍是片段」两种历史，零运行时刷库。
+     */
+    @Query("SELECT categoryId AS categoryId, rootCategoryId AS rootCategoryId, counterparty AS counterparty FROM records WHERE type = :type AND categoryId IS NOT NULL AND counterparty IN (:keys) ORDER BY timestamp DESC, id DESC LIMIT :limit")
+    suspend fun recentCategoryRows(type: String, keys: List<String>, limit: Int): List<CategoryHistoryRow>
+
+    /** 标准名集合：分享自动记账入库的收款方全称（有稳定来源号）。 */
+    @Query("SELECT DISTINCT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' AND importSource IS NOT NULL AND importSource <> ''")
+    suspend fun autoIntakeCounterparties(): List<String>
+
+    /** 一次性数据清洗：把 Firefly 时期的手输片段刷成标准全称。 */
+    @Query("UPDATE records SET counterparty = :standard WHERE counterparty = :fragment")
+    suspend fun replaceCounterparty(fragment: String, standard: String): Int
+
 }

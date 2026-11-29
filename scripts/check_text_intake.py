@@ -55,17 +55,27 @@ def main():
               "rememberCoroutineScope", "scope.launch"]:
         if k in act_code:
             e.append("Activity 不得出现: " + k)
-    # 写事务不得落在 LaunchedEffect 块里
-    le_start = act_code.find("LaunchedEffect(")
-    while le_start >= 0:
-        le_end = act_code.find("LaunchedEffect(", le_start + 1)
-        if le_end < 0:
-            le_end = len(act_code)
-        if "commitTextIntake" in act_code[le_start:le_end]:
-            e.append("LaunchedEffect 块内不得调用 commitTextIntake")
-        le_start = act_code.find("LaunchedEffect(", le_start + 1)
-        if le_start >= len(act_code):
-            break
+    # 写事务不得落在 LaunchedEffect 块里。
+    # 第 97 批修：原实现把「本个 LaunchedEffect 到下一个 LaunchedEffect 之间」
+    # 当成块，页面里多一个只读 LaunchedEffect 就会把后面整段误判；
+    # 改成按花括号配平精确界定块尾。
+    for _m in re.finditer(r"LaunchedEffect\(", act_code):
+        _brace = act_code.find("{", _m.end())
+        if _brace < 0:
+            continue
+        _depth = 0
+        _end = len(act_code)
+        for _i in range(_brace, len(act_code)):
+            if act_code[_i] == "{":
+                _depth += 1
+            elif act_code[_i] == "}":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i + 1
+                    break
+        _block = act_code[_m.start():_end]
+        if "commitTextIntake" in _block or "repository.deleteRecord" in _block:
+            e.append("LaunchedEffect 块内不得调用写事务")
 
     rules = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeRules.kt")
     for k in ["MAX_PATCH_CHARS", "状态词", "优惠词", "噪声", "分类", "val invalid"]:
@@ -134,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.75"' not in gd_raw:
-        e.append("版本号未升 0.2.75")
+    if 'defaultVersionName = "0.2.76"' not in gd_raw:
+        e.append("版本号未升 0.2.76")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -146,6 +156,37 @@ def main():
                  ("openspec/changes/text-intake-diagnosis/proposal.md", "第 89 批修正")]:
         if k not in C(p):
             e.append("文档未登记: " + p)
+
+    # ---- 第 97 批：分类历史推断 + 对方名称补全 ----
+    inf = C("app/src/main/java/com/zwz/offlineledger/core/intake/CategoryInference.kt")
+    for k in ["fun resolveKeys(", "fun completionTarget(", "fun fragmentCandidates(",
+              "fun pick(", "MIN_FRAGMENT_CHARS"]:
+        if k not in inf:
+            e.append("CategoryInference 缺：" + k)
+    dao = C("app/src/main/java/com/zwz/offlineledger/data/local/dao/RecordDao.kt")
+    for k in ["recentCategoryRows", "autoIntakeCounterparties", "replaceCounterparty"]:
+        if k not in dao:
+            e.append("RecordDao 缺第 97 批查询：" + k)
+    repo2 = C("app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt")
+    for k in ["suspend fun inferCategoryId(", "inferCategoryId(normalizedCounterparty",
+              "completionTargetFor(", "completeCounterparty(", "updateRecordCategory("]:
+        if k not in repo2:
+            e.append("LedgerRepository 缺第 97 批能力：" + k)
+    vm = C("app/src/main/java/com/zwz/offlineledger/ui/record/RecordEditorViewModel.kt")
+    for k in ["categoryTouchedByUser", "inferCategoryFor(", "repository.inferCategoryId"]:
+        if k not in vm:
+            e.append("RecordEditorViewModel 未接分类推断：" + k)
+    cleanup = ROOT / "app/src/main/java/com/zwz/offlineledger/ui/settings/CounterpartyCleanupScreen.kt"
+    if not cleanup.exists():
+        e.append("缺对方名称补全页")
+    app = C("app/src/main/java/com/zwz/offlineledger/ui/LedgerApp.kt")
+    if 'composable("counterparty-cleanup")' not in app:
+        e.append("LedgerApp 未注册 counterparty-cleanup")
+    pages = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
+    if "onOpenCounterpartyCleanup" not in pages:
+        e.append("数据与备份页未接对方名称补全入口")
+    if "replaceCounterparty" in inf:
+        e.append("推断器 MUST NOT 直接刷库（补全是一次性事务，不是运行时归一）")
 
     if e:
         print("check_text_intake: FAIL")

@@ -1986,3 +1986,47 @@ Composable 里同步调 `vm.applyPreset()` 紧跟其后；协程随后整体赋�
 零改表，可直接覆盖 v0.2.74。
 
 `reporting-ui` 1 条 MODIFIED + 1 条 ADDED。
+
+
+## 第 97 批：分类按历史推断 + 对方名称补全（v0.2.76，text-intake-diagnosis 仍活跃）
+
+**用户反馈**：分享自动记账落库的分类没填充，还得进明细手动改；记一笔也用同样思路。
+
+**清点**：`TextIntakeRules.DEFAULT.categoryMap` 只有 `餐饮美食→餐饮` 一条（第 94 批
+明确其余 3 个不硬猜）；`commitTextIntake` 只落一级 `categoryId = root.id`，二级恒空；
+分类不在自动落库严格门槛里，所以空分类仍 INSERTED。记一笔侧 `lastCategoryId`
+是进程内全局记忆，不按对方、杀进程即丢。
+
+**决策 1 不建映射表，最近一笔优先**：存储零建表（避免 version 9→10 + 首次
+Migration + 备份扩字段 + 两份真相同步），查询取同对方同类型最近一笔带分类记录，
+改一笔下笔自愈。「保留最近几笔关系」只是 `LIMIT 1` 改 `LIMIT 5` 看分布，
+存储零差别。补顺延护栏：归档 / 停用 / 类型不符跳下一笔。
+
+**决策 2 全称才是标准名**：第 30 批 `全称→简称` 是 CSV/Firefly 导入语境；
+现在分享自动记账原文里的「收款方全称」最规范。判据翻成
+**标准名 = 有 importSource 的收款方全称，片段 = 其真子串**，匹配方向
+「标准名 contains 片段」，全称永不被误判为不规范。历史多个名字来自
+Firefly 手输偷懒 → **一次性数据清洗**，补全完不留规则，别名表可以一直为空。
+「改简称要刷历史」上一轮是多余设计，删掉。
+
+**决策 3 短名不为 SQL 效率**：records 无 counterparty 索引，几千行全扫 +
+`ORDER BY ... LIMIT 1`，中文 20 字约 60B，整轮差不到 1ms；真正的代价是
+多写法导致分组散掉。统一成全称是为分组正确性，显示嫌长是 UI 截断的事。
+
+**落地**：`CategoryInference`（纯 Kotlin，8 个 JVM 单测）、`RecordDao` 三条查询、
+`LedgerRepository.inferCategoryId` 共用推断器（自动记账 + 手工保存 + 记一笔）、
+`commitTextIntake` 支持二级、`RecordEditorViewModel.setCounterparty` 接推断
+（编辑态/手选/显式预填不覆盖）、「对方名称补全」页挂数据与备份二级、
+结果页「改分类 / 补全对方名」快捷入口。分类 MUST NOT 进自动落库门槛。
+
+**不改**：Room version 仍 9、备份 DTO、CSV、自动落库严格门槛、4 Tab、
+虚拟账本预填语义、分类清单 v3、`TextIntakeInspector` 抽取逻辑。
+零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.75。
+`check_text_intake.py` 顺手修了「LaunchedEffect 分块按下一个 LaunchedEffect
+切」的误判，改成花括号配平。
+
+**层级笔误认账**：上一轮待确认第 1 问标签写「记账配置（推荐）」、正文
+「我略偏后者（数据与备份）」，用户回「按推荐来」后按正文倾向落地，
+已在交付里明说，可一句话改回。
+
+微信支付成功页仍未验，本 change 继续活跃、不归档。
