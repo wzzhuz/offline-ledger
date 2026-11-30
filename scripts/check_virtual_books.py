@@ -131,8 +131,8 @@ def main():
         e.append("VirtualBookDao 未注册")
 
     gd = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.77"' not in gd:
-        e.append("版本号未升 0.2.77")
+    if 'defaultVersionName = "0.2.78"' not in gd:
+        e.append("版本号未升 0.2.78")
 
     proj = read("openspec/project.md")
     if "虚拟台账视图不属此禁令" not in proj:

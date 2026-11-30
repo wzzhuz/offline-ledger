@@ -163,10 +163,10 @@ interface RecordDao {
     suspend fun byId(id: Long): RecordEntity?
 
     /** 备份导出用；日常明细分页走范围查询（阶段 2接入 Paging 3）。 */
-    @Query("SELECT * FROM records ORDER BY localDate DESC, id DESC")
+    @Query("SELECT * FROM records ORDER BY localDate DESC, timestamp DESC, id DESC")
     suspend fun all(): List<RecordEntity>
 
-    @Query("SELECT * FROM records WHERE localDate BETWEEN :from AND :to ORDER BY localDate DESC, id DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM records WHERE localDate BETWEEN :from AND :to ORDER BY localDate DESC, timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun pageByDate(from: Int, to: Int, limit: Int, offset: Int): List<RecordEntity>
 
     @Query("DELETE FROM records WHERE id = :id")
@@ -261,10 +261,12 @@ interface RecordDao {
                 OR EXISTS (SELECT 1 FROM record_tags rt
                             JOIN tags t ON t.id = rt.tagId
                            WHERE rt.recordId = r.id AND t.name = :tagName))
-           /* 第 93 批修订：撤回第 91 批「主账本明细默认排除台账记录」。
+           /* 第 99 批：同一天内 MUST 按 timestamp 严格倒序，id 仅作同秒 tie-breaker。
+               localDate 保留为第一键是索引前缀 + 日期头分组口径，不是逻辑必需。 */
+          /* 第 93 批修订：撤回第 91 批「主账本明细默认排除台账记录」。
               台账流水靠 excludeFromStats 标记区分即可，统计 / 预算本就过滤该列；
               再排除一层会让这些记录在全 App 失去编辑入口（数据失联）。 */
-         ORDER BY r.localDate DESC, r.id DESC
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
          LIMIT :limit OFFSET :offset
         """
     )
@@ -342,7 +344,7 @@ interface RecordDao {
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
          WHERE (r.fromAccountId = :accountId OR r.toAccountId = :accountId)
-         ORDER BY r.localDate DESC, r.id DESC
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
          LIMIT :limit
         """
     )
@@ -443,7 +445,7 @@ interface RecordDao {
          WHERE r.categoryId = :categoryId
            AND r.yearMonth BETWEEN :fromYm AND :toYm
            AND r.type IN ('EXPENSE', 'INCOME') AND r.excludeFromStats = 0
-         ORDER BY r.localDate DESC, r.id DESC
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
          LIMIT :limit
         """
     )
@@ -505,11 +507,11 @@ interface RecordDao {
     suspend fun subcategoryTotalsUnderRootForCurrency(fromYm: Int, toYm: Int, rootId: Long, currencyCode: String): List<CategoryTotalRow>
 
     /** 第 69 批：按小类下钻，一次 LEFT JOIN 取回明细行所需全部字段。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.categoryId = :categoryId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.id DESC LIMIT :limit")
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.categoryId = :categoryId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
     suspend fun drillDownRowsForCurrency(fromYm: Int, toYm: Int, categoryId: Long, limit: Int, currencyCode: String): List<DrillRow>
 
     /** 第 69 批：按大类下钻（该大类下全部二级流水），口径与 LIMIT 同上。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.rootCategoryId = :rootId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.id DESC LIMIT :limit")
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.rootCategoryId = :rootId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
     suspend fun drillDownRowsForRootCurrency(fromYm: Int, toYm: Int, rootId: Long, limit: Int, currencyCode: String): List<DrillRow>
 
     @Query("SELECT rootCategoryId AS categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY rootCategoryId")
@@ -545,7 +547,7 @@ interface RecordDao {
                             ELSE r.toAccountId END)
           LEFT JOIN categories rc ON rc.id = r.rootCategoryId
           LEFT JOIN categories c ON c.id = r.categoryId
-         ORDER BY r.localDate DESC, r.id DESC
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
         """
     )
     suspend fun csvRows(): List<CsvSourceRow>
@@ -638,7 +640,7 @@ interface RecordDao {
     suspend fun insightCategoryCounts(): List<InsightCountRow>
 
     /** 第 69 批：DrillRow 扩字段后，Room 要求非空列 MUST 出现在结果里，补齐投影。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND (r.categoryId = :categoryId OR r.rootCategoryId = :categoryId) ORDER BY r.localDate DESC, r.id DESC LIMIT :limit")
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND (r.categoryId = :categoryId OR r.rootCategoryId = :categoryId) ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
     suspend fun insightCategoryDetailRows(categoryId: Long, limit: Int): List<DrillRow>
 
     // ---- 第 97 批：按交易对方推断分类 + 对方名称补全 ----

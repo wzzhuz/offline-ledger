@@ -2056,3 +2056,25 @@ Firefly 手输偷懒 → **一次性数据清洗**，补全完不留规则，别
 
 不改：表结构（version 仍 9）、备份 DTO、CSV 列格式、自动落库门槛、4 Tab、
 分类清单 v3。零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.76。
+
+## 第 99 批：明细严格时间倒序 + 详情秒级时间 + 按类型渲染（v0.2.78）
+
+**用户反馈**：跨天倒序、同日正序，与同类 App 不符；问 `localDate` 是否冗余
+（timestamp 已含日期）；问详情是否该显示到秒；问不适用字段是否该隐藏。
+
+**清点**：`RecordDao` 9 处按日分组查询全用 `ORDER BY localDate DESC, id DESC`，
+`id` 是自增录入顺序。`LedgerClock` 注释自认 `localDate` 是 timestamp 的
+「冗余派生列」（固定 Asia/Shanghai）。`timestamp` 是毫秒 Long，支付宝
+原文给到秒，但详情页只显示 `HH:mm`。详情页平铺两个账户行 + 写死
+「转账（无分类）」占位。
+
+**做法**：三级排序 `localDate DESC, timestamp DESC, id DESC`，`id` 降为同秒
+tie-breaker；保留 localDate 第一键是索引前缀与日期头分组口径，不是逻辑必需。
+新增纯 JVM `core/RecordTimeText`，按 `importSource` 非空决定 `HH:mm:ss`
+（手动笔仍 `HH:mm`，不造假精度）。`RecordDetailPage` 按 EXPENSE / INCOME /
+TRANSFER / SETTLEMENT 整块渲染，不适用字段连标签都不显示；隐藏规则
+MUST NOT 带进编辑态。顺带修正 `LedgerDate.yearMonth` 注释的时区笔误。
+
+不改：表结构（version 仍 9）、备份 DTO、CSV 列、时间选择器、编辑态、
+列表副标题、自动记账抽取。零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.77。
+新增 `check_record_order.py`（共 16 个静态脚本）并注册 build.yml。

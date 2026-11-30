@@ -51,6 +51,7 @@ jobs:
           python3 scripts/check_text_intake.py
           python3 scripts/check_virtual_books.py
           python3 scripts/check_settings_menu.py
+          python3 scripts/check_record_order.py
 
       - name: 校验固定签名密钥存在
         run: |

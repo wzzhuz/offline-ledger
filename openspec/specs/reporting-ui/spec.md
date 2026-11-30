@@ -2757,4 +2757,40 @@ MUST NOT 动 4 Tab 骨架、MUST NOT 删任何二级页。
 - **WHEN** 跑 `check_settings_menu.py`
 - **THEN** 报 `元数据/数据入口 MUST 收进二级` 并 FAIL
 
+### Requirement: 交易详情时间精度与按类型字段渲染
 
+**第 99 批**：只读交易详情页 SHALL 由 `core/RecordTimeText` 统一产出时间文本
+（MUST NOT 在 UI 层自行拼 `Instant`/格式化串）。带外部来源
+（`importSource` 非空：自动记账 / CSV / Firefly）的记录 SHALL 显示
+`yyyy-MM-dd HH:mm:ss`，与支付宝凭证的秒级时间对得上；手动记一笔
+SHALL 仍显示 `yyyy-MM-dd HH:mm`，MUST NOT 造出无业务含义的假秒精度。
+`RecordEntity.timestamp` 是毫秒 `Long`，本条**不改列、不改备份 DTO**。
+
+只读详情页 SHALL 按 `RecordType` **整块渲染**字段：
+
+| 类型 | MUST 显示 |
+|---|---|
+| EXPENSE | 分类、付款账户（`fromAccount`） |
+| INCOME | 分类、入账账户（`toAccount`） |
+| TRANSFER | 转出账户、转入账户；MUST NOT 显示分类行 |
+| SETTLEMENT | 入账账户；分类仅在有值时显示 |
+
+语义上不存在的字段 MUST NOT 渲染，**连标签都不显示**，MUST NOT 保留一行
+`-` / `—` 占位（原「支出 / 转出账户」「收入 / 转入账户」两行平铺即此问题）。
+交易对方 / 描述 / 备注等通用字段 SHALL 仅在有值时显示。
+附加金额三行 SHALL 也按类型收紧：优惠仅 EXPENSE、手续费仅 TRANSFER。
+本条**只作用只读详情页**，`RecordEditorDialog` 编辑态 MUST 保留全部字段，
+以便用户改交易类型后仍可选到相应账户。
+
+#### Scenario: 支出详情不出现转入账户
+
+- **GIVEN** 一笔 EXPENSE，`toAccountId = null`
+- **WHEN** 点进只读交易详情
+- **THEN** 只出现「付款账户」，MUST NOT 出现「收入 / 转入账户」或任何占位行
+- **AND** 若为自动记账来源，时间显示到秒且与原文 `支付时间` 一致
+
+#### Scenario: 编辑态仍可改类型
+
+- **GIVEN** 只读详情页里一笔 EXPENSE
+- **WHEN** 点锁图标进入编辑并把类型改成 TRANSFER
+- **THEN** 转出 / 转入两个账户选择器都可用，MUST NOT 因只读页隐藏而缺失

@@ -1203,3 +1203,33 @@ MUST NOT 进 Room、备份 DTO 或 Migration；但流水标签 SHALL 随
 - **WHEN** 导入含「中国银行 (1122)」的 CSV 或在原文里出现「中国银行(1122)」
 - **THEN** 流水归到该账户，且 `auto` 图标反查命中「中国银行」品牌图标，
   MUST NOT 退回中性圆
+
+### Requirement: 明细列表严格按交易时间倒序
+
+**第 99 批**：所有按日分组展示流水的列表（首页明细、账户明细、分类明细、
+标签明细、对方筛选结果）SHALL 使用三级排序
+`ORDER BY localDate DESC, timestamp DESC, id DESC`。
+`id` 仅作**同一秒内**的稳定 tie-breaker，MUST NOT 再作为同日内的时间代理
+（自增 id 反映录入顺序，补记 / 导入时会与时间顺序相反，造成「跨天倒序、
+同日正序」的观感错乱）。
+
+`localDate` 保留为第一键的理由是**索引前缀 `Index(localDate, id)` 与日期头
+分组口径一致**，不是逻辑必需：`localDate` 由 `timestamp` 经 `LedgerClock`
+（固定 Asia/Shanghai）确定性派生，`timestamp` 本身已含日期。因此
+MUST NOT 以「localDate 冗余」为由把第一键换成 `timestamp DESC` 却丢掉
+`timestamp` 作为第二键；真正修复的是补上第二级 `timestamp DESC`。
+按日分组统计（仅列日期头、`GROUP BY localDate`）的查询不受本条约束。
+
+#### Scenario: 同日三笔按时间从晚到早
+
+- **GIVEN** 同一 `localDate` 下三笔，时间 09:00 / 12:30 / 17:45:47，
+  且录入顺序恰好是 09:00 → 12:30 → 17:45:47（id 递增）
+- **WHEN** 打开首页明细列表
+- **THEN** 显示顺序为 17:45:47、12:30、09:00，MUST NOT 因 id 倒序而颠倒
+- **AND** 账户明细 / 分类明细 / 标签明细三个入口顺序一致
+
+#### Scenario: 补记与导入不靠 id 猜时间
+
+- **GIVEN** 先记当天 17:00 一笔，再补记当天 08:00 一笔（后者 id 更大）
+- **WHEN** 查看明细
+- **THEN** 17:00 仍排在 08:00 之上

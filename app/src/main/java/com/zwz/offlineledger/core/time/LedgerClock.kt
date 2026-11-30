@@ -27,6 +27,6 @@ data class LedgerDate(
     val timestamp: Long,
         /** YYYYMMDD，按 Asia/Shanghai 计算 */
     val localDate: Int,
-    /** YYYYMM，按 Asia/Hong_Kong 计算 */
+    /** YYYYMM，按 Asia/Shanghai 计算（与 localDate 同一 zoneId） */
     val yearMonth: Int
 )

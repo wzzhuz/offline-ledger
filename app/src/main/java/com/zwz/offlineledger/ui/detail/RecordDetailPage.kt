@@ -24,7 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.zwz.offlineledger.core.time.LedgerClock
+import com.zwz.offlineledger.core.time.RecordTimeText
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.data.local.dao.RecordRow
@@ -33,7 +33,6 @@ import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.components.amountColor
 import com.zwz.offlineledger.ui.components.signedAmount
 import com.zwz.offlineledger.ui.theme.LedgerColors
-import java.time.Instant
 import com.zwz.offlineledger.ui.theme.LedgerType
 
 /**
@@ -56,10 +55,9 @@ fun RecordDetailPage(
     } catch (e: IllegalArgumentException) {
         RecordType.TRANSFER
     }
-    val z = Instant.ofEpochMilli(row.timestamp).atZone(LedgerClock.zoneId)
-    val timeText = "%04d-%02d-%02d %02d:%02d".format(
-        z.year, z.monthValue, z.dayOfMonth, z.hour, z.minute
-    )
+    // 第 99 批：有外部来源（自动记账 / CSV / Firefly）才显示到秒，
+    // 手动笔的秒是假精度。口径收敛在 core/RecordTimeText，UI 不自行拼串。
+    val timeText = RecordTimeText.detail(row.timestamp, row.importSource.isNotBlank())
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -96,14 +94,14 @@ fun RecordDetailPage(
                 // MUST NOT 从数据库读一个不存在的原价列。
                 val d = row.discountCents
                 val f = row.feeCents
-                if (d != null && d > 0L) {
+                if (type == RecordType.EXPENSE && d != null && d > 0L) {
                     DetailLine("原始金额", Cents(row.amountCents + d).toYuanString() + " 元")
                     DetailLine("优惠", "-" + Cents(d).toYuanString() + " 元")
                     DetailLine("实际金额", Cents(row.amountCents).toYuanString() + " 元")
-                } else if (f != null && f > 0L) {
+                } else if (type == RecordType.TRANSFER && f != null && f > 0L) {
                     DetailLine("手续费", Cents(f).toYuanString() + " 元")
                     DetailLine("转出实际扣款", Cents(row.amountCents + f).toYuanString() + " 元")
-                } else if (f != null && f < 0L) {
+                } else if (type == RecordType.TRANSFER && f != null && f < 0L) {
                     DetailLine("转账优惠", Cents(-f).toYuanString() + " 元")
                     DetailLine("转出实际扣款", Cents(row.amountCents + f).toYuanString() + " 元")
                 }
@@ -115,19 +113,30 @@ fun RecordDetailPage(
                     RecordType.SETTLEMENT -> "报销 / 退款"
                 })
                 DetailLine("时间", timeText)
-                DetailLine("分类", row.categoryName?.takeIf { it.isNotBlank() } ?: "转账（无分类）")
-                // 第 62 批：流水详情页与列表、筛选、统计用同一套账户显示名。
-                DetailLine(
-                    "支出 / 转出账户",
-                    accountLabel(row.fromAccountName, row.fromAccountLast4) ?: "-"
-                )
-                DetailLine(
-                    "收入 / 转入账户",
-                    accountLabel(row.toAccountName, row.toAccountLast4) ?: "-"
-                )
-                DetailLine("交易对方", row.counterparty.takeIf { it.isNotBlank() } ?: "—")
-                DetailLine("描述", row.description.takeIf { it.isNotBlank() } ?: "—")
-                DetailLine("备注", row.note.takeIf { it.isNotBlank() } ?: "—")
+                // 第 99 批：按交易类型整块渲染。语义上不存在的字段
+                // MUST NOT 渲染（连标签都不显示），不再留一行 "-"/"—"。
+                // 第 62 批：账户显示名仍统一走 accountLabel。
+                when (type) {
+                    RecordType.EXPENSE -> {
+                        DetailLine("分类", row.categoryName?.takeIf { it.isNotBlank() } ?: "未分类")
+                        DetailLine("付款账户", accountLabel(row.fromAccountName, row.fromAccountLast4) ?: "—")
+                    }
+                    RecordType.INCOME -> {
+                        DetailLine("分类", row.categoryName?.takeIf { it.isNotBlank() } ?: "未分类")
+                        DetailLine("入账账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
+                    }
+                    RecordType.TRANSFER -> {
+                        DetailLine("转出账户", accountLabel(row.fromAccountName, row.fromAccountLast4) ?: "—")
+                        DetailLine("转入账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
+                    }
+                    RecordType.SETTLEMENT -> {
+                        DetailLine("入账账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
+                        row.categoryName?.takeIf { it.isNotBlank() }?.let { DetailLine("分类", it) }
+                    }
+                }
+                if (row.counterparty.isNotBlank()) DetailLine("交易对方", row.counterparty)
+                if (row.description.isNotBlank()) DetailLine("描述", row.description)
+                if (row.note.isNotBlank()) DetailLine("备注", row.note)
                 if (row.tagNames.orEmpty().isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
                     TagChips(row.tagNames, limit = Int.MAX_VALUE)
