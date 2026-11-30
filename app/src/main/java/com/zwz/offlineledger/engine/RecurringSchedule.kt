@@ -66,7 +66,7 @@ object RecurringSchedule {
 
     fun yearMonthOf(localDate: Int): Int = localDate / 100
 
-    /** 正午 12:00，避开 DST / 零点边界导致的串日；按 Asia/Hong_Kong 口径。 */
+    /** 正午 12:00，避开 DST / 零点边界导致的串日；按 LedgerClock.zoneId（Asia/Shanghai）口径。 */
     fun toEpochMilli(localDate: Int): Long =
         parse(localDate).atTime(12, 0).atZone(LedgerClock.zoneId)
             .toInstant().toEpochMilli()

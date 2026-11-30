@@ -2078,3 +2078,24 @@ MUST NOT 带进编辑态。顺带修正 `LedgerDate.yearMonth` 注释的时区�
 不改：表结构（version 仍 9）、备份 DTO、CSV 列、时间选择器、编辑态、
 列表副标题、自动记账抽取。零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.77。
 新增 `check_record_order.py`（共 16 个静态脚本）并注册 build.yml。
+
+
+## 第 100 批：微信全选复制 → 剪贴板半自动草稿（v0.2.79）
+
+**问题**：导入来源对比里微信是缺口；用户真机确认微信支付凭证页没有分享入口，
+且**金额是图片，系统全选复制不到**，「账单详情页能否带金额」待验项据此闭环为否。
+
+**做法**：静态桌面 shortcut「剪贴板记账」（`ACTION_CLIPBOARD_INTAKE`）+ 结果页
+「从剪贴板识别」，显式读一次 `primaryClip`；零权限、零后台监听、零 `INTERNET`、
+零新增依赖、零改表（version 仍 9），可直接覆盖 v0.2.78。
+`TextIntakeInspector` 按内容特征分三路：微信消费 / 微信资金流转 / 支付宝（原逻辑零改动）。
+中文日期 `uuuu年M月d日 HH:mm:ss`、`￥` 前缀金额、`商户全称`、`支付方式`、
+`交易单号`、`商品` 抽取；幂等键 `importSource=wechat` + 交易单号，商户单号 MUST NOT 用。
+
+**不可放宽的护栏**：微信消费 `readyForAutoCommit` 恒 false（金额拿不到），
+只形成可编辑预填草稿；资金流转类连草稿都不生成，不外推成收入/转账；
+`原价−优惠` 推导值只是可改候选并标注，MUST NOT 自动落库、MUST NOT 写 `discountCents`。
+
+**顺带收口检视报告 3 处文档腐化**：decision 表第 13 行账户口径、
+`RecurringSchedule` 时区注释、`restructure-preset-categories/tasks.md` 的 v4/15 项。
+`text-intake-diagnosis` 仍活跃、不归档。

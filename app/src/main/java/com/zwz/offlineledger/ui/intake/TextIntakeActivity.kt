@@ -94,13 +94,16 @@ class TextIntakeActivity : FragmentActivity() {
     private val intakeStatus = mutableStateOf<UiStatus?>(null)
     private val intakeLog = mutableStateOf("")
     private val activeDraft = mutableStateOf<TextIntakeCommitDraft?>(null)
+    /** 第 100 批：Activity 级原文 state，兜底按钮可重新写入并触发处理。 */
+    private val rawTextState = mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = LedgerPrefs(this)
-        val extracted = extract(intent)
+        val extracted = extract(this, intent)
         source = extracted.first
         initialRaw = extracted.second
+        rawTextState.value = initialRaw
         intakeLog.value = prefs.textIntakeLog
 
         LedgerColors.applyReverseColors(prefs.reverseColors)
@@ -117,7 +120,7 @@ class TextIntakeActivity : FragmentActivity() {
         setContent {
             LedgerTheme {
                 var unlocked by remember { mutableStateOf(!prefs.appLockEnabled) }
-                var rawText by remember { mutableStateOf(initialRaw) }
+                var rawText by rawTextState
                 var testInput by remember { mutableStateOf(initialRaw) }
                 var manualMode by remember { mutableStateOf(source == ACTION_DEBUG) }
                 var rulePatch by remember { mutableStateOf(prefs.textIntakeRulePatch.take(TextIntakeRules.MAX_PATCH_CHARS)) }
@@ -266,15 +269,22 @@ class TextIntakeActivity : FragmentActivity() {
                                                     )
                                                 }
                                             }
-                                            if (draft != null && draft.amountYuan.isNotBlank() &&
+                                            if (draft != null &&
                                                 (status == null || status.kind == "DRAFT" ||
                                                     status.kind == "REJECTED" || status.kind == "DUPLICATE")
                                             ) {
                                                 InfoCard("本次识别摘要", listOf(
-                                                    "金额" to "${draft.amountYuan} 元",
+                                                    "金额" to (if (draft.amountYuan.isBlank()) "未给出，请在下方填"
+                                                        else "${draft.amountYuan} 元" +
+                                                            (if (draft.amountNeedsReview) "（由原价−优惠推导，需核对）" else "")),
                                                     "状态" to draft.statusWord.ifEmpty { "未找到" },
-                                                    "时间" to draft.localDate.toString(),
-                                                    "账户" to "${draft.accountName}(${draft.cardLast4})",
+                                                    "时间" to (if (draft.timestamp > 0L)
+                                                        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                                                            .format(Date(draft.timestamp))
+                                                    else draft.localDate.toString()),
+                                                    "账户" to (if (draft.cardLast4.isBlank())
+                                                        draft.accountName.ifEmpty { "待选" }
+                                                    else "${draft.accountName}(${draft.cardLast4})"),
                                                     "收款方" to draft.counterparty.ifEmpty { "未找到" },
                                                     "分类" to (draft.categoryRoot ?: "未映射，留空"),
                                                     "来源号尾号" to draft.sourceId.takeLast(6),
@@ -289,6 +299,7 @@ class TextIntakeActivity : FragmentActivity() {
                                                 Button(onClick = { copyRaw(this@TextIntakeActivity, initialRaw) }) {
                                                     Text("复制本次原文")
                                                 }
+                                                TextButton(onClick = { reloadClipboard() }) { Text("从剪贴板识别") }
                                                 OutlinedButton(onClick = {
                                                     rawText = ""
                                                     activeDraft.value = null
@@ -437,6 +448,18 @@ class TextIntakeActivity : FragmentActivity() {
         }
     }
 
+    /** 第 100 批：显式点一下才读系统剪贴板；MUST NOT 后台监听。 */
+    private fun reloadClipboard() {
+        val t = readClipboard(this)
+        initialRaw = t
+        source = if (t.isBlank()) "empty" else "clipboard"
+        rawTextState.value = t
+        activeDraft.value = null
+        intakeStatus.value = null
+        autoCommitStarted = false
+        triggerAutoCommit()
+    }
+
     /** 只在 Activity 级调用一次；写事务在 lifecycleScope，不受 composition 取消影响。 */
     private fun triggerAutoCommit() {
         if (autoCommitStarted || initialRaw.isBlank() || source == ACTION_DEBUG) return
@@ -534,11 +557,26 @@ class TextIntakeActivity : FragmentActivity() {
 
     companion object {
         const val ACTION_TEXT_INTAKE_DEBUG = "com.zwz.offlineledger.ACTION_TEXT_INTAKE_DEBUG"
+        const val ACTION_CLIPBOARD_INTAKE = "com.zwz.offlineledger.ACTION_CLIPBOARD_INTAKE"
         private const val ACTION_DEBUG = "debug"
 
-        fun extract(intent: Intent?): Pair<String, String> {
+        /** 只在用户显式点入口、且本 App 前台持焦点时读；空 / 非文本 / 异常一律返回空串。 */
+        fun readClipboard(context: Context): String = try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip
+            if (clip == null || clip.itemCount == 0) ""
+            else clip.getItemAt(0).text?.toString().orEmpty().take(TextIntakeInspector.MAX_CHARS)
+        } catch (_: Exception) {
+            ""
+        }
+
+        fun extract(context: Context, intent: Intent?): Pair<String, String> {
             if (intent == null) return ACTION_DEBUG to ""
             if (intent.action == ACTION_TEXT_INTAKE_DEBUG) return ACTION_DEBUG to ""
+            if (intent.action == ACTION_CLIPBOARD_INTAKE) {
+                val t = readClipboard(context)
+                return (if (t.isBlank()) "empty" else "clipboard") to t
+            }
             val process = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
             if (!process.isNullOrEmpty()) return "process_text" to process
             val send = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
@@ -564,7 +602,9 @@ class TextIntakeActivity : FragmentActivity() {
         /** 离开本会话后，复制这段给任意 AI，即可生成可粘贴的规则增补行。 */
         const val RULE_PROMPT = """你是「离线账本」Android App 的自动记账规则助手。
 
-我会贴一段从手机系统「全选 → 分享」得到的账单原文（我会先手动删掉订单号、卡号尾号等敏感信息），以及 App 里显示的「未达标」提示。
+我会贴一段从手机系统「全选 → 分享 / 复制」得到的账单原文（我会先手动删掉订单号、卡号尾号等敏感信息），以及 App 里显示的「未达标」提示。
+
+说明：微信支付凭证的金额是图片，系统全选复制不到，所以微信原文永远只形成预填草稿，不会自动落库；不要为了让微信自动记账而输出放宽金额门槛的规则。「已存入零钱 / 已收钱 / 对方已收钱 / 转账单号」这类资金流转原文不进解析，只显示原文提示。
 
 当前默认规则基线：
 - 状态词：交易成功 / 自动扣款成功 / 支付成功 / 付款成功
@@ -611,8 +651,8 @@ private fun ResultBanner(
                 status != null -> status.kind to status.message
                 manualMode -> "试解析" to "试解析模式：不会自动写库。"
                 !external || rawCount == 0 ->
-                    "未收到文本" to "未收到文本。请确认从系统「全选 → 分享 → 离线账本 · 自动记账」进入；" +
-                        "若仍为空，把原文贴进「规则与试解析」页，或复制给我排查。"
+                    "未收到文本" to "未收到文本。请先在微信 / 支付宝里「全选 → 复制」，再点桌面「剪贴板记账」或本页「从剪贴板识别」；" +
+                        "也可从系统「全选 → 分享 → 离线账本 · 自动记账」进入。若仍为空，把原文贴进「规则与试解析」页排查。"
                 !autoEnabled -> "仅草稿" to "当前仅草稿模式：不会自动写库，可在下方改好后手工保存。"
                 else -> "处理中" to "正在处理…"
             }
@@ -726,6 +766,7 @@ private fun yesNo(hit: Boolean): String = if (hit) "✓" else "✗"
 private fun sourceText(source: String): String = when (source) {
     "process_text" -> "文本选择菜单（PROCESS_TEXT）"
     "send" -> "系统分享（ACTION_SEND）"
+    "clipboard" -> "系统剪贴板（显式读取）"
     "debug" -> "内部试解析"
     "empty" -> "入口已打开，但未收到文本"
     else -> "无 Intent"

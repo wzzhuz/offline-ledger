@@ -3,6 +3,8 @@
     <string name="app_name">离线账本</string>
     <string name="shortcut_record_short">记一笔</string>
     <string name="shortcut_record_long">直接打开记一笔</string>
+    <string name="shortcut_clipboard_short">剪贴板记账</string>
+    <string name="shortcut_clipboard_long">读取刚复制的账单原文并预填草稿</string>
     <string name="text_intake_label">离线账本 · 自动记账</string>
     <string name="text_intake_process_label">自动识别并记账</string>
 </resources>

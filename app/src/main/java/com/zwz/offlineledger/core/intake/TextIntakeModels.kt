@@ -41,6 +41,8 @@ data class TextIntakeCommitDraft(
     val discountLabel: String,
     val pageMarkers: Int,
     val warnings: List<String>,
+    /** 第 100 批：微信实付由「原价 − 优惠」推导，只是可改候选，MUST NOT 自动落库。 */
+    val amountNeedsReview: Boolean = false,
 )
 
 data class TextIntakePreview(

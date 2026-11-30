@@ -32,6 +32,13 @@ object TextIntakeInspector {
     private val POINTS_LINE = Regex("^已领取\\d+积分$")
     private val DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
+    /** 第 100 批：微信凭证是中文日期、月日不补零；uuuu 避免 year-of-era 解析失败。 */
+    private val CN_DATE_TIME = Regex("^\\d{4}年\\d{1,2}月\\d{1,2}日 \\d{2}:\\d{2}:\\d{2}$")
+    private val CN_DT = DateTimeFormatter.ofPattern("uuuu年M月d日 HH:mm:ss")
+    private val YUAN_MONEY = Regex("￥(\\d+\\.\\d{2})")
+    private val WECHAT_EXPENSE_MARKERS = setOf("商户全称", "交易单号", "支付方式", "当前状态")
+    private val WECHAT_TRANSFER_STATUS = setOf("已存入零钱", "已收钱", "对方已收钱")
+
     private val PAGE_MARKERS = setOf(
         "账单管理", "收单机构", "商家订单号", "支付奖励", "账单分类", "付款方式",
     )
@@ -47,7 +54,23 @@ object TextIntakeInspector {
         val shown = if (truncated) raw.take(MAX_CHARS) else raw
         val lines = shown.split(Regex("\\r?\\n")).map(::cleanLine)
         val clean = lines.filter { it.isNotEmpty() }
+        return when {
+            isWechatExpense(clean) ->
+                parseWechatExpense(source, shown, clean, truncated, original, rules)
+            isWechatTransfer(clean) ->
+                wechatTransferPreview(source, shown, truncated, original)
+            else -> parseAlipay(source, shown, clean, truncated, original, rules)
+        }
+    }
 
+    private fun parseAlipay(
+        source: String,
+        shown: String,
+        clean: List<String>,
+        truncated: Boolean,
+        original: Int,
+        rules: TextIntakeRuleSet,
+    ): TextIntakePreview {
         val amountCandidates = AMOUNT_TEXT.findAll(shown)
             .map { it.value }.distinct().toList()
 
@@ -306,4 +329,181 @@ object TextIntakeInspector {
         }
         return ""
     }
+
+    // ────────────────── 第 100 批：微信凭证（剪贴板来源） ──────────────────
+
+    /** 内容特征判定：商户全称 + 交易单号 + 中文秒级时间 + 支付成功，四者缺一不认。 */
+    private fun isWechatExpense(clean: List<String>): Boolean =
+        clean.any { it == "商户全称" } &&
+            clean.any { it == "交易单号" } &&
+            clean.any { CN_DATE_TIME.matches(it) } &&
+            clean.any { it == "支付成功" }
+
+    /** 资金流转类：连商户全称都没有，MUST NOT 外推成收入或转账。 */
+    private fun isWechatTransfer(clean: List<String>): Boolean =
+        clean.any { it in WECHAT_TRANSFER_STATUS } ||
+            (clean.any { it == "转账单号" } && clean.none { it == "商户全称" })
+
+    /**
+     * 微信支付凭证的金额是图片，系统「全选 → 复制」拿不到。
+     * 因此本分支 readyForAutoCommit 恒 false，只产出可编辑的预填草稿：
+     * 时间（秒级）/ 商户全称 / 支付方式 / 交易单号 / 商品作备注，金额由使用者补。
+     * 第 2 类「原价 ￥30.00 + 优惠 ￥8.00」只推导一个可改候选，标注来源，仍须手工保存。
+     */
+    private fun parseWechatExpense(
+        source: String,
+        shown: String,
+        clean: List<String>,
+        truncated: Boolean,
+        original: Int,
+        rules: TextIntakeRuleSet,
+    ): TextIntakePreview {
+        val amountCandidates = AMOUNT_TEXT.findAll(shown)
+            .map { it.value }.distinct().toList()
+        val dtText = listOf("支付时间", "转账时间", "收款时间")
+            .map { label -> findValueAfterLabel(clean, label, 3) { CN_DATE_TIME.matches(it) } }
+            .firstOrNull { it.isNotBlank() }.orEmpty()
+        val parsedDt = parseCnTimestamp(dtText)
+        val counterparty = findMeaningfulAfterLabel(clean, "商户全称", 3, rules)
+        val sourceId = findWechatOrderId(clean)
+        val payRaw = findMeaningfulAfterLabel(clean, "支付方式", 3, rules)
+        val accountMatch = ACCOUNT_LINE.matchEntire(payRaw)
+        val accountName = (accountMatch?.groupValues?.get(1) ?: payRaw)
+            .let(::stripCardKind)
+            .takeIf { it.isNotBlank() && it.length <= 20 && !it.contains("*") }
+            .orEmpty()
+        val cardLast4 = accountMatch?.groupValues?.get(2).orEmpty()
+        val note = findMeaningfulAfterLabel(clean, "商品", 3, rules)
+        val pageMarkers = WECHAT_EXPENSE_MARKERS.count { m -> clean.any { it == m } }
+
+        var amountYuan = ""
+        var amountCents = 0L
+        var originalYuan = ""
+        var discountYuan = ""
+        var needsReview = false
+        val origRaw = findValueAfterLabel(clean, "原价", 2) { YUAN_MONEY.containsMatchIn(it) }
+        val discRaw = findValueAfterLabel(clean, "优惠", 2) { YUAN_MONEY.containsMatchIn(it) }
+        val orig = YUAN_MONEY.find(origRaw)?.groupValues?.get(1)
+        val disc = YUAN_MONEY.find(discRaw)?.groupValues?.get(1)
+        if (orig != null && disc != null) {
+            val oc = yuanToCentsAbs(orig)
+            val dc = yuanToCentsAbs(disc)
+            if (oc != null && dc != null && oc > dc) {
+                val cents = oc - dc
+                amountYuan = centsToYuanText(cents)
+                amountCents = cents
+                originalYuan = orig
+                discountYuan = disc
+                needsReview = true
+            }
+        }
+
+        val warnings = mutableListOf<String>()
+        val missing = mutableListOf<String>()
+        warnings += "微信支付凭证的金额是图片，系统全选复制不到"
+        missing += "原文未给出实付金额（微信金额为图片不可复制），请核对后手工保存"
+        if (needsReview) {
+            warnings += "实付 $amountYuan 元由原价 $originalYuan − 优惠 $discountYuan 推导，是可改候选"
+        }
+        if (cardLast4.isBlank()) {
+            warnings += "支付方式「$payRaw」未带尾号，按纯名匹配账户；匹配不到请在草稿里改"
+        }
+        if (parsedDt == null) missing += "未找到合法支付时间"
+        if (sourceId.isBlank()) missing += "未找到交易单号"
+        if (truncated) missing += "原文超过 20000 字符"
+
+        val draft = TextIntakeCommitDraft(
+            importSource = "wechat",
+            sourceId = sourceId,
+            amountCents = amountCents,
+            amountYuan = amountYuan,
+            discountCents = null,
+            discountYuan = discountYuan,
+            originalYuan = originalYuan,
+            localDate = parsedDt?.first ?: 0,
+            timestamp = parsedDt?.second ?: 0L,
+            accountName = accountName,
+            cardLast4 = cardLast4,
+            categoryRoot = null,
+            category = "",
+            billCategory = "",
+            counterparty = counterparty,
+            description = "",
+            note = note,
+            statusWord = "支付成功",
+            discountLabel = if (discountYuan.isNotBlank()) "微信优惠" else "",
+            pageMarkers = pageMarkers,
+            warnings = warnings + missing,
+            amountNeedsReview = needsReview,
+        )
+        return TextIntakePreview(
+            source = source,
+            rawText = shown,
+            truncated = truncated,
+            originalCharCount = original,
+            amountCandidates = amountCandidates,
+            hasDirection = false,
+            hasTime = parsedDt != null,
+            hasCounterparty = counterparty.isNotBlank(),
+            // 金额门槛 MUST NOT 为覆盖渠道而放宽：微信永远只到草稿。
+            readyForAutoCommit = false,
+            missing = missing,
+            warnings = warnings,
+            commitDraft = draft,
+        )
+    }
+
+    /** 转账 / 收款类只显示原文与提示，不生成草稿、不预填方向。 */
+    private fun wechatTransferPreview(
+        source: String,
+        shown: String,
+        truncated: Boolean,
+        original: Int,
+    ): TextIntakePreview {
+        val warnings = listOf(
+            "疑似微信资金流转（已存入零钱 / 已收钱 / 对方已收钱 / 转账），不预填收支方向",
+            "这类原文连商户全称与金额都没有，MUST NOT 外推成收入或转账；确实要记请回主账本手工记一笔",
+        )
+        val missing = listOf("疑似资金流转，不进自动记账解析")
+        return TextIntakePreview(
+            source = source,
+            rawText = shown,
+            truncated = truncated,
+            originalCharCount = original,
+            amountCandidates = AMOUNT_TEXT.findAll(shown).map { it.value }.distinct().toList(),
+            hasDirection = false,
+            hasTime = false,
+            hasCounterparty = false,
+            readyForAutoCommit = false,
+            missing = missing,
+            warnings = warnings,
+            commitDraft = null,
+        )
+    }
+
+    private fun parseCnTimestamp(value: String): Pair<Int, Long>? =
+        if (!CN_DATE_TIME.matches(value)) null else try {
+            val dt = LocalDateTime.parse(value, CN_DT)
+            val ts = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val d = dt.year * 10000 + dt.monthValue * 100 + dt.dayOfMonth
+            d to ts
+        } catch (_: DateTimeParseException) {
+            null
+        }
+
+    /** 幂等键只认交易单号 / 转账单号；商户单号 MUST NOT 使用。 */
+    private fun findWechatOrderId(lines: List<String>): String {
+        for (label in listOf("交易单号", "转账单号")) {
+            val idx = lines.indexOfFirst { it == label }
+            if (idx < 0) continue
+            val end = minOf(lines.size, idx + 6)
+            for (i in idx + 1 until end) {
+                if (LONG_ORDER.matches(lines[i])) return lines[i]
+            }
+        }
+        return ""
+    }
+
+    private fun centsToYuanText(cents: Long): String =
+        (cents / 100L).toString() + "." + (cents % 100L).toString().padStart(2, '0')
 }

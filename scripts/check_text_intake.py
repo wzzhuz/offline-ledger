@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.78"' not in gd_raw:
-        e.append("版本号未升 0.2.78")
+    if 'defaultVersionName = "0.2.79"' not in gd_raw:
+        e.append("版本号未升 0.2.79")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -215,6 +215,52 @@ def main():
             e.append("缺单测：" + tp)
         elif "第 98 批" not in (ROOT / tp).read_text(encoding="utf-8") and tp.endswith("AccountCsvMatchTest.kt"):
             e.append("AccountCsvMatchTest 缺第 98 批用例")
+
+    # ---- 第 100 批：微信剪贴板半自动草稿 ----
+    insp3 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    for k in ["isWechatExpense(", "isWechatTransfer(", "parseWechatExpense(",
+              "wechatTransferPreview(", '"wechat"', "YUAN_MONEY",
+              "uuuu年M月d日 HH:mm:ss", "WECHAT_TRANSFER_STATUS",
+              "findWechatOrderId(", "amountNeedsReview"]:
+        if k not in insp3:
+            e.append("Inspector 缺第 100 批能力：" + k)
+    wx = insp3.split("private fun parseWechatExpense(")[-1].split("private fun ")[0]
+    if "readyForAutoCommit = false" not in wx:
+        e.append("微信消费 MUST NOT 自动落库（金额是图片，永远只到草稿）")
+    wxid = insp3.split("private fun findWechatOrderId(")[-1].split("private fun ")[0]
+    if "商户单号" in wxid:
+        e.append("幂等键 MUST NOT 取商户单号")
+    act3 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ["ACTION_CLIPBOARD_INTAKE", "readClipboard(", "reloadClipboard(",
+              '"clipboard"', "从剪贴板识别", "primaryClip"]:
+        if k not in act3:
+            e.append("Activity 缺第 100 批剪贴板入口：" + k)
+    if "OnPrimaryClipChangedListener" in act3 or "OnPrimaryClipChangedListener" in insp3:
+        e.append("MUST NOT 注册后台剪贴板监听")
+    sh = C("app/src/main/res/xml/shortcuts.xml")
+    if "clipboard_intake" not in sh or "ACTION_CLIPBOARD_INTAKE" not in sh:
+        e.append("缺桌面「剪贴板记账」静态 shortcut")
+    st = C("app/src/main/res/values/strings.xml")
+    if "shortcut_clipboard_short" not in st:
+        e.append("缺剪贴板 shortcut 标签")
+    wxtest = ROOT / "app/src/test/java/com/zwz/offlineledger/core/intake/WechatTextIntakeTest.kt"
+    if not wxtest.is_file():
+        e.append("缺 WechatTextIntakeTest.kt")
+    else:
+        wt = wxtest.read_text(encoding="utf-8")
+        for k in ["all four wechat expense", "merchant order number", "transfer and receive",
+                  "discount arithmetic", "alipay path is untouched", "第 100 批"]:
+            if k not in wt:
+                e.append("微信单测缺场景：" + k)
+    pd = C("docs/自动记账规则生成提示词.md")
+    for k in ["微信", "剪贴板", "金额是图片", "资金流转"]:
+        if k not in pd:
+            e.append("提示词文档未登记微信剪贴板口径：" + k)
+    for p2, k2 in [("openspec/project.md", "第 100 批"),
+                   ("docs/页面优化经验与避坑指南.md", "§7.80"),
+                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 100 批")]:
+        if k2 not in C(p2):
+            e.append("文档未登记：" + p2)
 
     if e:
         print("check_text_intake: FAIL")

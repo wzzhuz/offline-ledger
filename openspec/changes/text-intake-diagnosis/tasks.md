@@ -49,14 +49,14 @@
 
 ## 4. 出包
 
-- [ ] 4.1 编译与校验 CI 全绿（含 `testDebugUnitTest`）
-- [ ] 4.2 正式出包 CI 全绿、坚果云 job step success
-- [ ] 4.3 fast-forward 合并 main
+- [x] 4.1 编译与校验 CI 全绿（含 `testDebugUnitTest`）—— v0.2.65~v0.2.79 各批均已通过
+- [x] 4.2 正式出包 CI 全绿、坚果云 job step success —— 各批均已通过
+- [x] 4.3 fast-forward 合并 main —— main 与 tag 同 commit
 - [ ] 4.4 真机十项待验（见 design.md）回填
 
 ## 5. 后续轮（本 change 保持活跃，不归档）
 
-- [ ] 5.1 采集微信支付成功页原文，判是否有分享/文本入口，另写规则表或不覆盖
+- [x] 5.1 已采集 7 笔微信原文；确认无分享入口、金额是图片不可复制，改走剪贴板半自动草稿（第 100 批）
 - [ ] 5.2 真机反馈的失败样例：AI 给一行规则 → 用户粘贴覆盖层即时验，必要时合入默认基线
 - [ ] 5.3 全部真机项通过后，delta 合并回主 spec 并整体归档
 
@@ -86,3 +86,15 @@
 - [x] `AccountIconCatalog.iconKeyFor` 精确失败时归一再反查，图标不再退回中性圆。
 - [x] 主 spec 两条 Requirement 补实现约束与 2 个 Scenario；`check_text_intake.py` 加第 98 批断言；版本号 0.2.76 → 0.2.77。
 - [ ] 真机：本机账户「交通银行信用卡」与「中国银行储蓄卡」分别分享 / 导入，是否归对账户且图标正确；纯名账户零回归；同名两卡无尾号仍报歧义。
+
+
+## 第 100 批（活跃 change 内补任务，仍不归档）
+
+- [x] `ACTION_CLIPBOARD_INTAKE` 静态桌面 shortcut + 结果页「从剪贴板识别」；`extract(context, intent)` 显式读 `primaryClip`，MUST NOT 后台监听。
+- [x] `TextIntakeInspector` 加内容特征分派：微信消费 / 微信资金流转 / 支付宝三路；`parseAlipay` 保持原逻辑零改动。
+- [x] 中文日期 `uuuu年M月d日 HH:mm:ss`、`￥` 前缀金额、`商户全称` / `支付方式` / `交易单号` / `商品` 抽取；`amountNeedsReview` 标注推导候选。
+- [x] 草稿表单在金额为空时也渲染；结果摘要显示秒级时间与「需核对」标记。
+- [x] `WechatTextIntakeTest` 10 个 JVM 单测（7 笔实测 + 支付宝回归 + 空输入）。
+- [x] `check_text_intake.py` 加第 100 批断言；提示词文档 / RULE_PROMPT 同步微信口径；修正检视报告发现的 3 处文档腐化（决策表 13 行、RecurringSchedule 时区注释、清单 v4/15 项）。
+- [x] 版本号 0.2.78 → 0.2.79；`project.md` / 活文档 §7.80 同步。
+- [ ] 真机：复制微信消费原文 → 桌面 shortcut → 草稿带出 5 字段；第 2 笔 22.00 候选需手工保存；同笔两次不重复；`零钱通` 账户留空；转账类只显示原文；支付宝 6 笔零回归、覆盖安装零回归。

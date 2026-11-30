@@ -11,4 +11,15 @@
             android:targetPackage="com.zwz.offlineledger"
             android:targetClass="com.zwz.offlineledger.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="clipboard_intake"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_input_add"
+        android:shortcutShortLabel="@string/shortcut_clipboard_short"
+        android:shortcutLongLabel="@string/shortcut_clipboard_long">
+        <intent
+            android:action="com.zwz.offlineledger.ACTION_CLIPBOARD_INTAKE"
+            android:targetPackage="com.zwz.offlineledger"
+            android:targetClass="com.zwz.offlineledger.ui.intake.TextIntakeActivity" />
+    </shortcut>
 </shortcuts>

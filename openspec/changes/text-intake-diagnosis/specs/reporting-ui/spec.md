@@ -250,3 +250,48 @@ MUST NOT 运行在 `LaunchedEffect` 或 `rememberCoroutineScope()` 的协程中�
 - **WHEN** 结果页点「改分类」选一级
 - **THEN** 该笔分类更新，且成为该商户最近一笔，下笔推断跟随新分类
 
+
+
+### Requirement: 微信剪贴板文本入口与半自动草稿
+
+系统 SHALL 提供静态桌面 shortcut「剪贴板记账」（`ACTION_CLIPBOARD_INTAKE`）与
+结果页「从剪贴板识别」兜底入口，使用者显式触发后 SHALL 读一次系统剪贴板文本；
+MUST NOT 注册 `OnPrimaryClipChangedListener` 或任何后台剪贴板监听，
+MUST NOT 为此声明任何 `uses-permission`、无障碍服务、前台服务或 `INTERNET`。
+来源 SHALL 由文本内容特征判定，MUST NOT 依赖 Intent action；
+含 `商户全称` + `交易单号` + 中文秒级时间 + `支付成功` 的消费凭证 SHALL 走微信消费分支，
+`已存入零钱` / `已收钱` / `对方已收钱` / 仅有 `转账单号` 的资金流转原文 SHALL 只显示原文与提示、
+MUST NOT 生成草稿、MUST NOT 外推为收入或转账。
+
+微信支付凭证的金额是图片，系统全选复制不到，因此微信消费分支
+`readyForAutoCommit` SHALL 恒为 `false`，MUST NOT 为覆盖渠道放宽金额门槛；
+SHALL 产出可编辑预填草稿，自动带出秒级时间、商户全称、支付方式、交易单号与商品备注，
+金额留空由使用者补。若原文同时给出 `原价 ￥X` 与 `优惠 ￥Y`，
+SHALL 以整数分推导一个可改候选并显式标注「由原价−优惠推导，需核对」，
+MUST NOT 据此自动落库、MUST NOT 写入 `discountCents`。
+幂等键 SHALL 只取 `交易单号` / `转账单号` 后的纯长数字，MUST NOT 使用 `商户单号`。
+分类 SHALL 沿用按交易对方从历史推断；不带尾号的支付方式 SHALL 按纯名匹配账户，
+匹配不到时留空由使用者在草稿里改，MUST NOT 猜账户。
+预填草稿表单 SHALL 在金额为空时仍渲染，MUST NOT 因 `amountYuan` 为空而隐藏。
+
+#### Scenario: 微信支付凭证复制后走剪贴板入口
+
+- **GIVEN** 使用者在微信账单详情页「全选 → 复制」，金额是图片不在可选文本中
+- **WHEN** 长按 App 图标点「剪贴板记账」
+- **THEN** 先过应用锁，再读一次剪贴板；页面显示来源「系统剪贴板（显式读取）」与字符数
+- **AND** 形成预填草稿，带出商户全称 / 秒级时间 / 支付方式 / 交易单号 / 商品备注，金额留空
+- **AND** 结果为 `DRAFT`，不写库；使用者补金额点保存后才落库
+
+#### Scenario: 带原价与优惠但没有实付
+
+- **GIVEN** 原文含 `原价 ￥30.00`、`优惠 支付超给利8元优惠￥8.00`，无实付金额
+- **WHEN** 走剪贴板入口
+- **THEN** 草稿金额显示 `22.00 元（由原价−优惠推导，需核对）`，`discountCents` 为空
+- **AND** `readyForAutoCommit` 仍为 `false`，必须手工保存
+
+#### Scenario: 资金流转原文不进解析
+
+- **GIVEN** 原文状态为 `已存入零钱` 或 `对方已收钱`，只有 `转账单号`
+- **WHEN** 走剪贴板入口
+- **THEN** 不生成草稿，只显示原文与「疑似微信资金流转，不预填收支方向」提示
+- **AND** 不写库、不记收入、不记转账
