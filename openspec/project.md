@@ -2120,3 +2120,21 @@ MUST NOT 带进编辑态。顺带修正 `LedgerDate.yearMonth` 注释的时区�
 
 零改表（version 仍 9）、零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.79。
 微信 `readyForAutoCommit` 仍恒 false，覆盖口径不变。`text-intake-diagnosis` 仍活跃、不归档。
+
+
+## 第 102 批：整数金额 / 桌面图标可达 / 返回主账本 / 文本特征分类（v0.2.81）
+
+**四条真机反馈**：草稿金额强制两位小数；主 App 已打开时点桌面「剪贴板记账」没反应；
+识别页系统返回键直接退桌面、没有回 App 的入口；希望能按「停车场 / 车牌号」
+这类原文特征自动预填分类。
+
+**做法**：`MONEY_PARSE` 放宽到整数 / 1 位小数（原文 `MONEY_LINE` 仍严格两位小数）；
+`TextIntakeActivity` 改 `singleTask` + 独立 `taskAffinity`，`onNewIntent` 同时处理
+剪贴板与分享两类启动；标题行加「← 返回主账本」，`OnBackPressedDispatcher`
+按来源决定回主账本还是回原 App。新增第五种规则指令
+`文本分类 原文关键词 = 一级分类 > 二级分类`，默认内置停车 / 车牌号 → **养车 > 停车**，
+分类优先级 `categoryTouched > 文本规则 > 历史推断 > 账单映射 > 留空`，
+草稿与自动落库共用 `resolveCategoryByPath`。
+
+零改表（version 仍 9）、零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.80。
+微信仍只到半自动草稿，`text-intake-diagnosis` 仍活跃、不归档。

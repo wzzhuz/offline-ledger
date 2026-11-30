@@ -1,6 +1,6 @@
 package com.zwz.offlineledger.core.intake
 
-/** 人读的规则覆盖层：只解析四种「加一行词」指令，不解析正则或代码。 */
+/** 人读的规则覆盖层：只解析五种「加一行词」指令，不解析正则或代码。 */
 object TextIntakeRules {
 
     const val MAX_PATCH_CHARS = 4_000
@@ -21,6 +21,12 @@ object TextIntakeRules {
         discountWords = setOf("红包", "立减", "券", "满减", "折扣", "优惠", "减免"),
         noiseLabels = DEFAULT_NOISE,
         categoryMap = mapOf("餐饮美食" to "餐饮"),
+        // 第 102 批默认基线：停车场景开箱即用；覆盖层可用同名 key 改目标分类，
+        // 或写「文本分类 停车 = 留空」软禁用（找不到该分类即跳过）。
+        textCategoryRules = mapOf(
+            "停车" to "养车 > 停车",
+            "车牌号" to "养车 > 停车",
+        ),
     )
 
     private val ADD_SPLIT = Regex("[,，、\\s]+")
@@ -28,6 +34,7 @@ object TextIntakeRules {
     private val DISCOUNT_ADD = Regex("^优惠词\\s*\\+=\\s*(.+)$")
     private val NOISE_ADD = Regex("^噪声\\s*\\+=\\s*(.+)$")
     private val CATEGORY_MAP = Regex("^分类\\s+(.+?)\\s*=\\s*(.+)$")
+    private val TEXT_CATEGORY = Regex("^文本分类\\s+(.+?)\\s*=\\s*(.+)$")
 
     fun withPatch(patch: String): TextIntakeRulePatchResult {
         val safe = patch.take(MAX_PATCH_CHARS)
@@ -35,6 +42,7 @@ object TextIntakeRules {
         var discount = DEFAULT.discountWords
         var noise = DEFAULT.noiseLabels
         var category = DEFAULT.categoryMap
+        var textCategory = DEFAULT.textCategoryRules
         val invalid = mutableListOf<String>()
         safe.lines().forEach { raw ->
             val line = raw.trim()
@@ -43,6 +51,7 @@ object TextIntakeRules {
             val d = DISCOUNT_ADD.matchEntire(line)
             val n = NOISE_ADD.matchEntire(line)
             val c = CATEGORY_MAP.matchEntire(line)
+            val tc = TEXT_CATEGORY.matchEntire(line)
             when {
                 s != null -> status = status + splitAdd(s.groupValues[1])
                 d != null -> discount = discount + splitAdd(d.groupValues[1])
@@ -53,11 +62,18 @@ object TextIntakeRules {
                     if (from.isNotBlank() && to.isNotBlank()) category = category + (from to to)
                     else invalid += line
                 }
+                tc != null -> {
+                    val from = tc.groupValues[1].trim()
+                    val to = tc.groupValues[2].trim()
+                    if (from.isNotBlank() && to.isNotBlank()) {
+                        textCategory = textCategory + (from to to)
+                    } else invalid += line
+                }
                 else -> invalid += line
             }
         }
         return TextIntakeRulePatchResult(
-            TextIntakeRuleSet(status, discount, noise, category),
+            TextIntakeRuleSet(status, discount, noise, category, textCategory),
             invalid,
         )
     }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
+import com.zwz.offlineledger.MainActivity
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
@@ -109,6 +111,8 @@ class TextIntakeActivity : FragmentActivity() {
     private var clipboardPending = false
     private var clipboardConsumed = false
     private var lockCleared = false
+    /** 第 102 批：最近一次启动是否来自剪贴板/桌面图标，决定返回键是否回主账本。 */
+    private var lastLaunchWasClipboard = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,6 +124,14 @@ class TextIntakeActivity : FragmentActivity() {
         rawTextState.value = initialRaw
         intakeLog.value = prefs.textIntakeLog
         lockCleared = !prefs.appLockEnabled
+        lastLaunchWasClipboard = clipboardPending || isClipboardLaunch(intent)
+        // 第 102 批：从桌面图标/剪贴板进来时，系统返回键回主账本而不是直接退桌面；
+        // 从分享 / PROCESS_TEXT 进来保持 finish，回到原 App。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (lastLaunchWasClipboard) goBackToMain() else finish()
+            }
+        })
 
         LedgerColors.applyReverseColors(prefs.reverseColors)
         AmountMask.hidden = prefs.hideAmounts
@@ -197,8 +209,13 @@ class TextIntakeActivity : FragmentActivity() {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                     Text("自动记账", style = MaterialTheme.typography.headlineSmall)
-                                    TextButton(onClick = { reloadClipboard() }) {
-                                        Text("从剪贴板识别（微信复制后用）")
+                                    Row {
+                                        TextButton(onClick = { this@TextIntakeActivity.goBackToMain() }) {
+                                            Text("← 返回主账本")
+                                        }
+                                        TextButton(onClick = { reloadClipboard() }) {
+                                            Text("从剪贴板识别")
+                                        }
                                     }
                                     Text(
                                         "原文只在内存；规则与结果摘要不含原文，且已排除系统备份。",
@@ -497,16 +514,32 @@ class TextIntakeActivity : FragmentActivity() {
         }
     }
 
-    /** Activity 已在前台再次被桌面图标 / 按钮唤起时，重置并重新读。 */
+    /**
+     * 第 102 批：singleTask 下第二次点桌面图标 / 第二次分享都会走这里。
+     * 之前只处理剪贴板启动，导致「主 App 已打开时点图标没反应」以及
+     * 「第二次分享不刷新」；现在两类都重置状态并重新处理。
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        lastLaunchWasClipboard = isClipboardLaunch(intent)
+        autoCommitStarted = false
+        activeDraft.value = null
         if (isClipboardLaunch(intent)) {
             clipboardPending = true
             clipboardConsumed = false
             source = "clipboard"
             intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…")
             maybeReadClipboard()
+        } else {
+            val ex = extract(this, intent)
+            clipboardPending = false
+            clipboardConsumed = false
+            source = ex.first
+            initialRaw = ex.second
+            rawTextState.value = initialRaw
+            intakeStatus.value = null
+            if (!prefs.appLockEnabled) triggerAutoCommit()
         }
     }
 
@@ -514,6 +547,14 @@ class TextIntakeActivity : FragmentActivity() {
         if (!clipboardPending || clipboardConsumed) return
         clipboardConsumed = true
         reloadClipboard()
+    }
+
+    /** 放弃本次识别并回到主账本；复用 MainActivity，不带任何账本切换状态。 */
+    private fun goBackToMain() {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        })
+        finish()
     }
 
     /** 第 100 批：显式点一下才读系统剪贴板；MUST NOT 后台监听。 */
@@ -558,8 +599,10 @@ class TextIntakeActivity : FragmentActivity() {
                         repository.matchAccountId(d.accountName, d.cardLast4)
                     }.getOrNull()
                     val cid = runCatching {
-                        repository.inferCategoryId(d.counterparty, RecordType.EXPENSE)
-                    }.getOrNull()?.first
+                        // 第 102 批：文本特征规则（停车 / 车牌号）优先于对方历史。
+                        repository.resolveCategoryByPath(d.textCategoryLabel)?.first
+                            ?: repository.inferCategoryId(d.counterparty, RecordType.EXPENSE)?.first
+                    }.getOrNull()
                     d.copy(accountId = aid, categoryId = cid)
                 }
                 activeDraft.value = enriched
@@ -706,15 +749,22 @@ class TextIntakeActivity : FragmentActivity() {
 - 优惠词：红包 / 立减 / 券 / 满减 / 折扣 / 优惠 / 减免
 - 噪声：账单管理 / 支付奖励 / 收单机构 / 清算机构 / 标签 / 请选择 / 为您推荐 / 计入收支 / 备注 / 添加 / AA收款 / 查看往来记录 / 对此订单有疑问 / logo / arrow / extend-icon 等
 - 分类映射：餐饮美食 = 餐饮
+- 文本特征分类（默认）：停车 = 养车 > 停车；车牌号 = 养车 > 停车
 - 本项目一级分类只有：餐饮 / 交通 / 养车 / 居住 / 日常 / 购物 / 医疗 / 学习娱乐 / 宠物 / 人情社交 / 其他
 
-任务：判断这段原文为什么没有达到自动落库门槛，只输出需要增补的规则行。每行一条，不要解释、不要输出正则 / JSON / 代码 / 其他文字。
+任务：判断这段原文为什么没有达到自动落库门槛，或哪类消费想固定预填某个分类，只输出需要增补的规则行。每行一条，不要解释、不要输出正则 / JSON / 代码 / 其他文字。
 
-只允许这四种格式：
+只允许这五种格式：
 状态词 += 新状态词
 优惠词 += 新优惠关键词
 噪声 += 新噪声行
 分类 支付宝账单分类 = 本项目一级分类名
+文本分类 原文关键词 = 一级分类 > 二级分类
+
+「文本分类」按原文任意位置是否包含关键词命中；关键词写「车牌号」时改为匹配车牌号格式（如 苏A777XG）。
+可只写一级分类（如 `文本分类 话费 = 日常`），也可写「一级 > 二级」。
+默认已内置停车与车牌号两条；用同名 key 可改目标分类，写「= 留空」可软禁用。
+分类优先级：我在草稿里手选 > 文本分类规则 > 按交易对方的历史推断 > 账单分类映射。
 
 约束：
 1. 只增补词表与分类映射，不要改金额规则、主金额位置、优惠算术校验或自动落库门槛。
@@ -724,7 +774,7 @@ class TextIntakeActivity : FragmentActivity() {
 
 示例输出：
 状态词 += 自动扣款成功
-优惠词 += 立减金
+文本分类 停车场 = 养车 > 停车
 """
     }
 }
@@ -869,7 +919,7 @@ private fun DraftForm(
             Button(onClick = {
                 val cents = TextIntakeInspector.yuanToCentsAbs(amount.trim())
                 if (cents == null || cents <= 0L) {
-                    error = "金额必须严格为两位小数"
+                    error = "金额格式不对（支持 12 / 12.5 / 12.50）"
                 } else if (sourceId.isBlank()) {
                     error = "来源号不能为空"
                 } else {

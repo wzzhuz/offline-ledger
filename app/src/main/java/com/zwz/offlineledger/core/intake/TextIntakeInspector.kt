@@ -23,7 +23,16 @@ object TextIntakeInspector {
 
     private val AMOUNT_TEXT = Regex("-?\\d[\\d,]*\\.\\d{2}")
     private val MONEY_LINE = Regex("^-?\\d+\\.\\d{2}$")
-    private val MONEY_PARSE = Regex("^(\\d+)\\.(\\d{2})$")
+    /**
+     * 第 102 批：草稿手输支持整数与 1 位小数。
+     * 注意 MONEY_LINE（原文抽取）仍严格两位小数，MUST NOT 放宽——
+     * 否则订单号 / 商品说明里的裸数字会被误判成金额。
+     */
+    private val MONEY_PARSE = Regex("^(\\d+)(?:\\.(\\d{1,2}))?$")
+    /** 车牌：省份简称 + 大写字母 + 5~6 位字母数字，如「苏A777XG」。 */
+    private val PLATE = Regex(
+        "[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-Z][A-Z0-9]{5,6}"
+    )
     private val DATE_TIME_LINE = Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$")
     /** 第 98 批：卡种词改为可选项，纯银行名 + (尾号) 也能抽到。 */
     private val ACCOUNT_LINE = Regex("""^(.+?)\((\d{4})\)$""")
@@ -54,13 +63,19 @@ object TextIntakeInspector {
         val shown = if (truncated) raw.take(MAX_CHARS) else raw
         val lines = shown.split(Regex("\\r?\\n")).map(::cleanLine)
         val clean = lines.filter { it.isNotEmpty() }
-        return when {
+        val preview = when {
             isWechatExpense(clean) ->
                 parseWechatExpense(source, shown, clean, truncated, original, rules)
             isWechatTransfer(clean) ->
                 wechatTransferPreview(source, shown, truncated, original)
             else -> parseAlipay(source, shown, clean, truncated, original, rules)
         }
+        // 第 102 批：文本特征分类对支付宝 / 微信三条分支统一注入，
+        // 不侵入各自解析逻辑；资金流转类 commitDraft 为 null，自然跳过。
+        val hit = matchTextCategory(shown, rules)
+        return if (hit == null) preview else preview.copy(
+            commitDraft = preview.commitDraft?.copy(textCategoryLabel = hit)
+        )
     }
 
     private fun parseAlipay(
@@ -218,15 +233,34 @@ object TextIntakeInspector {
         )
     }
 
-    /** 严格两位小数，返回正整数分；不允许 Float / Double 参与。 */
+    /** 支持「12」「12.5」「12.50」，返回正整数分；不允许 Float / Double 参与。 */
     fun yuanToCentsAbs(raw: String): Long? {
         var t = raw.trim().replace(",", "")
         if (t.startsWith("-")) t = t.removePrefix("-")
         val m = MONEY_PARSE.matchEntire(t) ?: return null
         val yuan = m.groupValues[1].toLongOrNull() ?: return null
-        val cents = m.groupValues[2].toLongOrNull() ?: return null
+        val frac = m.groupValues[2]
+        // 「12.5」按 50 分处理，右补一位零；空则 00 分。
+        val cents = when {
+            frac.isEmpty() -> 0L
+            frac.length == 1 -> (frac + "0").toLongOrNull() ?: return null
+            else -> frac.toLongOrNull() ?: return null
+        }
         if (yuan > Long.MAX_VALUE / 100L) return null
         return yuan * 100L + cents
+    }
+
+    /**
+     * 第 102 批：按原文文本特征命中分类路径。
+     * 普通 key 用 contains；内置伪 key「车牌号」用车牌正则。
+     * 只返回第一个命中的路径，找不到返回 null，MUST NOT 猜值。
+     */
+    fun matchTextCategory(raw: String, rules: TextIntakeRuleSet): String? {
+        for ((key, path) in rules.textCategoryRules) {
+            val hit = if (key == "车牌号") PLATE.containsMatchIn(raw) else raw.contains(key)
+            if (hit) return path
+        }
+        return null
     }
 
     private fun parseTimestamp(value: String): Long =

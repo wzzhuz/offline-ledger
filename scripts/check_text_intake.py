@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.80"' not in gd_raw:
-        e.append("版本号未升 0.2.80")
+    if 'defaultVersionName = "0.2.81"' not in gd_raw:
+        e.append("版本号未升 0.2.81")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -273,7 +273,7 @@ def main():
     for k in ["override fun onResume()", "override fun onNewIntent(", "maybeReadClipboard(",
               "clipboardPending", "clipboardConsumed", "lockCleared", '"clipboard_pending"',
               '"读取中"', "isClipboardLaunch(", "ALIAS_CLASS",
-              "从剪贴板识别（微信复制后用）", "CategorySelectDialog(", "AccountSelectDialog(",
+              "从剪贴板识别", "CategorySelectDialog(", "AccountSelectDialog(",
               "categoryTouched", "readOnly = true", "categoriesForPicker(", "accountsForPicker(",
               "matchAccountId(", "inferCategoryId(d.counterparty"]:
         if k not in act4:
@@ -321,6 +321,74 @@ def main():
                    ("openspec/changes/text-intake-diagnosis/tasks.md", "第 101 批")]:
         if k3 not in C(p3):
             e.append("文档未登记：" + p3)
+
+    # ---- 第 102 批：整数金额 / 桌面图标可进 / 返回主账本 / 文本特征分类 ----
+    man5 = C("app/src/main/AndroidManifest.xml")
+    for k in ['android:launchMode="singleTask"',
+              'android:taskAffinity="com.zwz.offlineledger.intake"']:
+        if k not in man5:
+            e.append("Manifest 缺第 102 批启动配置：" + k)
+    act5 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ["OnBackPressedCallback", "goBackToMain()", "← 返回主账本",
+              "lastLaunchWasClipboard", "resolveCategoryByPath(d.textCategoryLabel)",
+              'error = "金额格式不对（支持 12 / 12.5 / 12.50）"',
+              "文本分类 原文关键词 = 一级分类 > 二级分类", "只允许这五种格式",
+              "文本特征分类（默认）", "override fun onNewIntent"]:
+        if k not in act5:
+            e.append("Activity 缺第 102 批能力：" + k)
+    if 'val ex = extract(this, intent)' not in act5:
+        e.append("onNewIntent MUST 同时处理非剪贴板启动（第二次分享）")
+    ins3 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    for k in ["private val MONEY_PARSE", "private val PLATE", "fun matchTextCategory(",
+              'frac.length == 1', "textCategoryLabel = hit"]:
+        if k not in ins3:
+            e.append("Inspector 缺第 102 批能力：" + k)
+    # 用行级片段判，避免本脚本源码与 Kotlin 源码之间的双重反斜杠转义。
+    parse_line = next((l for l in ins3.splitlines() if "private val MONEY_PARSE" in l), "")
+    money_line = next((l for l in ins3.splitlines() if "private val MONEY_LINE" in l), "")
+    if "d{1,2}" not in parse_line or "(?:" not in parse_line:
+        e.append("MONEY_PARSE 必须支持整数与 1 位小数（手输口径）")
+    # 原文金额抽取 MUST 仍严格两位小数，不能跟着放宽
+    if "d{2}" not in money_line or "d{1,2}" in money_line or "-?" not in money_line:
+        e.append("MONEY_LINE MUST NOT 放宽（原文金额护栏）")
+    rules3 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeRules.kt")
+    for k in ["TEXT_CATEGORY", "textCategoryRules", "TextIntakeRuleSet(status, discount, noise, category, textCategory)",
+              '"停车" to "养车 > 停车"', '"车牌号" to "养车 > 停车"']:
+        if k not in rules3:
+            e.append("规则集缺第 102 批能力：" + k)
+    models3 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeModels.kt")
+    for k in ["val textCategoryRules: Map<String, String>", "val textCategoryLabel: String?"]:
+        if k not in models3:
+            e.append("Model 缺第 102 批字段：" + k)
+    repo5 = C("app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt")
+    for k in ["suspend fun resolveCategoryByPath(", "val textCategory = resolveCategoryByPath(",
+              "textCategory != null ->"]:
+        if k not in repo5:
+            e.append("Repository 缺第 102 批能力：" + k)
+    doc5 = C("docs/自动记账规则生成提示词.md")
+    for k in ["文本分类 原文关键词 = 一级分类 > 二级分类", "五种格式", "五种指令",
+              "车牌号", "文本分类 停车场 = 养车 > 停车", "独立桌面图标「剪贴板记账」"]:
+        if k not in doc5:
+            e.append("提示词文档未同步第 102 批：" + k)
+    spec5 = C("openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md")
+    for k in ["五种人读指令", "文本特征分类"]:
+        if k not in spec5:
+            e.append("delta spec 未同步第 102 批：" + k)
+    tc = ROOT / "app/src/test/java/com/zwz/offlineledger/core/intake/TextCategoryRulesTest.kt"
+    if not tc.is_file():
+        e.append("缺 TextCategoryRulesTest.kt")
+    else:
+        tt = tc.read_text(encoding='utf-8')
+        for k in ["default rules hit parking keyword", "same key overrides default",
+                  "manual amount accepts integer", "from injects text category",
+                  "第 102 批"]:
+            if k not in tt:
+                e.append("文本分类单测缺场景：" + k)
+    for p5, k5 in [("openspec/project.md", "第 102 批"),
+                   ("docs/页面优化经验与避坑指南.md", "§7.82"),
+                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 102 批")]:
+        if k5 not in C(p5):
+            e.append("文档未登记：" + p5)
 
     if e:
         print("check_text_intake: FAIL")

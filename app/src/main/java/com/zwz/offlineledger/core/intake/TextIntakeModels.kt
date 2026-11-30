@@ -11,6 +11,12 @@ data class TextIntakeRuleSet(
     val discountWords: Set<String>,
     val noiseLabels: Set<String>,
     val categoryMap: Map<String, String>,
+    /**
+     * 第 102 批：原文文本特征 → 分类路径（「一级」或「一级 > 二级」）。
+     * key 为普通关键词，或内置伪关键词「车牌号」（走车牌正则）。
+     * MUST NOT 由覆盖层改金额 / 锚点 / 算术 / 门槛，只增补这一张映射。
+     */
+    val textCategoryRules: Map<String, String> = emptyMap(),
 )
 
 data class TextIntakeRulePatchResult(
@@ -49,6 +55,8 @@ data class TextIntakeCommitDraft(
     val categoryTouched: Boolean = false,
     /** 草稿页账户选择器选中的账户 id；零钱通等无尾号账户靠它落库。 */
     val accountId: Long? = null,
+    /** 第 102 批：命中的文本特征分类路径（如「养车 > 停车」），供落库与草稿预填。 */
+    val textCategoryLabel: String? = null,
 )
 
 data class TextIntakePreview(

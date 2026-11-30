@@ -49,11 +49,15 @@
             excludeFromRecents: 原文含商户全称与卡号，防最近任务快照泄露。
             第 88 批起标签改为「离线账本 · 自动记账」：收到严格达标的文本会直接落库，
             未达标则形成预填草稿，MUST NOT 再叫「文本诊断」以免误导。
+            第 102 批：singleTask + 独立 taskAffinity，否则主 App 已打开时从桌面点
+            「剪贴板记账」只会把主 task 切前，既不新建也不走 onNewIntent，点了没反应。
         -->
         <activity
             android:name=".ui.intake.TextIntakeActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.zwz.offlineledger.intake"
             android:label="@string/text_intake_label"
             android:theme="@style/Theme.OfflineLedger">
             <intent-filter android:label="@string/text_intake_process_label">

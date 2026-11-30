@@ -354,7 +354,11 @@ extend-icon
     fun `yuan parser is strict two decimals and integer cents`() {
         assertEquals(1560L, TextIntakeInspector.yuanToCentsAbs("15.60"))
         assertEquals(30L, TextIntakeInspector.yuanToCentsAbs("-0.30"))
-        assertEquals(null, TextIntakeInspector.yuanToCentsAbs("15.6"))
+        // 第 102 批：草稿手输支持整数与 1 位小数；原文 MONEY_LINE 仍严格两位小数。
+        assertEquals(1560L, TextIntakeInspector.yuanToCentsAbs("15.6"))
+        assertEquals(1200L, TextIntakeInspector.yuanToCentsAbs("12"))
+        assertEquals(1200L, TextIntakeInspector.yuanToCentsAbs("12.00"))
+        assertEquals(1205L, TextIntakeInspector.yuanToCentsAbs("-12.05"))
         assertEquals(null, TextIntakeInspector.yuanToCentsAbs("15.60元"))
     }
 

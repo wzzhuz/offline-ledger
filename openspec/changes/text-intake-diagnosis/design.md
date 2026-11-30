@@ -451,3 +451,73 @@ Activity 的 DRAFT 分支用 `matchAccountId` + `inferCategoryId` 预填，用�
 
 微信 `readyForAutoCommit` 仍恒 false；自动落库仍只 1 页（支付宝）+ 半自动草稿 1 渠道（微信）。
 本批只修「入口好不好点、读不读得到、草稿能不能存」，**不改覆盖口径**。
+
+
+---
+
+## 第 102 批：四条真机反馈（仍不归档）
+
+### 1. 金额强制小数
+
+`MONEY_PARSE` 原为 `^(\d+)\.(\d{2})$`，草稿手输 `12` 直接报错。
+改为 `^(\d+)(?:\.(\d{1,2}))?$`，`12` → 1200 分、`12.5` → 1250 分（右补零）。
+**`MONEY_LINE`（原文抽取）仍严格两位小数**，MUST NOT 放宽：订单号、
+「消费6.00元」、积分串都靠它挡在外面。手输与原文抽取是两条独立口径，
+这次只动前者。
+
+### 2. 已打开 App 时桌面图标点了没反应
+
+根因是第 101 批给 `activity-alias` 加了 MAIN/LAUNCHER，但 `TextIntakeActivity`
+仍是默认 `standard` + 与 `MainActivity` 同 `taskAffinity`。从桌面点 LAUNCHER，
+系统只是把**已有主 task 切到前台**，既不新建 Activity，也不会回调 `onNewIntent`
+（standard 下只有带 `SINGLE_TOP`/`CLEAR_TOP` 才触发）。于是第 101 批写的
+`onNewIntent` 形同虚设。
+
+修法：`TextIntakeActivity` 设 `launchMode="singleTask"` +
+`taskAffinity="com.zwz.offlineledger.intake"`。桌面点图标会新建/切到独立 task，
+已存在则清顶并走 `onNewIntent`。`onNewIntent` 同时补上**非剪贴板分支**
+（第二次分享 / PROCESS_TEXT 要重新 `extract` + `triggerAutoCommit`），
+否则修完图标又会冒出「第二次分享不刷新」。
+
+### 3. 返回键直接退出，没有回 App 的入口
+
+独立 task + `excludeFromRecents=true` 下，`finish()` 就是回桌面。
+加两处：页面标题行常驻「← 返回主账本」按钮；`OnBackPressedDispatcher`
+在**剪贴板/桌面图标启动**时 `startActivity(MainActivity)` + `finish()`，
+在分享 / 文本选择菜单启动时保持 `finish()` 回原 App（不破坏原有返回语义）。
+`lastLaunchWasClipboard` 由 `onCreate` 与 `onNewIntent` 共同维护。
+
+### 4. 文本特征 → 分类可配规则
+
+新增第五种指令 `文本分类 原文关键词 = 一级分类 > 二级分类`。
+默认基线内置两条：`停车` 与伪关键词 `车牌号` → **养车 > 停车**
+（清单 v3 里「停车」是养车下二级，id 3002，不是交通下）。
+车牌用省份简称枚举 + `[A-Z][A-Z0-9]{5,6}` 匹配，命中 `苏A777XG`。
+其余 key 走 `raw.contains(key)`，所以「停车场」直接被「停车」覆盖。
+
+`TextIntakeInspector.from()` 统一把命中路径注入 `commitDraft.textCategoryLabel`，
+不侵入支付宝 / 微信 / 资金流转三条分支；资金流转 `commitDraft=null` 自然跳过。
+`LedgerRepository.resolveCategoryByPath` 把路径解析成 `(categoryId, rootCategoryId)`，
+找不到 / 归档 / 类型不符返回 null，MUST NOT 猜。
+
+**优先级**：`categoryTouched` > 文本特征规则 > 历史推断 > 账单分类映射 > 留空。
+把文本规则放历史之前，是因为「停车 / 车牌」是本次内容强信号，
+比「这家商户上次记成什么」更准；默认无命中时与第 97 批行为完全一致，零回归。
+草稿页预填与自动落库共用同一解析函数。
+
+**可配性**：同名 key 覆盖默认目标；写 `文本分类 停车 = 留空` 软禁用
+（找不到该分类即跳过）；AI 只需回一行 `文本分类 话费 = 日常`。
+提示词文档与 `RULE_PROMPT` 同步为「五种格式」。
+
+### 被否决
+
+放宽 `MONEY_LINE`（会把订单号当金额）；用大模型做文本分类（幻觉 + 不需要）；
+把文本规则做成独立持久化映射表（第二份状态，规则覆盖层已够）；
+把文本分类塞进自动落库门槛（新场景会降级，反而更烦）；
+所有来源一律返回主账本（分享进来应回原 App）；用 `finish()` + 再启动主 App
+但不加 `CLEAR_TOP`（会叠一层）。
+
+### 口径不变
+
+微信 `readyForAutoCommit` 仍恒 false；自动落库仍 1 页（支付宝）+ 半自动草稿
+1 渠道（微信）。本批只修可达性、可放弃、可预填，不改覆盖口径。

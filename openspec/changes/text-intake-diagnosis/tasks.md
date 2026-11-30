@@ -112,3 +112,15 @@
 - [x] `DraftForm` 换 `CategorySelectDialog` / `AccountSelectDialog`，来源号 `readOnly`，分类可清空。
 - [x] `check_text_intake.py` 加第 101 批断言；版本号 0.2.79 → 0.2.80；`project.md` / 活文档 §7.81 同步。
 - [ ] 真机：独立图标一点即达且一次读到文本；App 内两枚按钮 100% 读到；零钱通选账户后补金额能保存；分类选择器带出历史推断值、清空后不被回填；同笔两次仍 DUPLICATE；支付宝 6 笔零回归。
+
+
+## 第 102 批（活跃 change 内补任务，仍不归档）
+
+- [x] `MONEY_PARSE` 支持整数 / 1 位小数；`MONEY_LINE` 保持严格两位小数；`yuanToCentsAbs` 与单测同步。
+- [x] `TextIntakeActivity` 设 `singleTask` + 独立 `taskAffinity`；`onNewIntent` 补全非剪贴板分支。
+- [x] 标题行「← 返回主账本」+ `OnBackPressedDispatcher` 按来源区分返回行为。
+- [x] 第五种规则指令 `文本分类 A = B`；默认内置停车 / 车牌号 → 养车 > 停车；同名可覆盖、写「留空」可软禁用。
+- [x] `TextIntakeCommitDraft.textCategoryLabel`；`Inspector.matchTextCategory`；`Repository.resolveCategoryByPath`；分类优先级插入文本规则；草稿预填共用。
+- [x] `TextCategoryRulesTest` 9 个 JVM 单测；`check_text_intake.py` 加第 102 批断言；提示词文档 / `RULE_PROMPT` / delta spec 同步为五种格式。
+- [x] 版本号 0.2.80 → 0.2.81；`project.md` / 活文档 §7.82 登记；修提示词文档里「长按图标」过期描述。
+- [ ] 真机：草稿输 `12` 能保存；主 App 打开时点桌面图标能进；返回键与「← 返回主账本」都回主账本；停车原文分类预填「养车 > 停车」且可改可清空；同名规则覆盖生效；第二次分享刷新；支付宝 6 笔零回归。

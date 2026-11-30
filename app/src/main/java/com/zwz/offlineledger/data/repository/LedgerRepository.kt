@@ -178,9 +178,12 @@ class LedgerRepository @Inject constructor(
                     is AccountMatch.Ambiguous -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
                 }
             }
-            // 第 97 批：分类优先级 = 历史推断 > 原文规则映射 > 留空。
-            // 历史是用户真实选择，可带二级；支付宝「餐饮美食」只有一级。
-            // 分类 MUST NOT 进自动落库门槛，推断不到仍照常落库。
+            // 第 102 批：分类优先级 =
+            // 用户手选(categoryTouched) > 文本特征规则 > 历史推断 > 账单分类映射 > 留空。
+            // 文本特征（如「停车」「车牌号」）是本次内容强信号，优先于对方历史习惯；
+            // 默认规则集里若无命中，行为与第 97 批完全一致，零回归。
+            // 分类 MUST NOT 进自动落库门槛，取不到仍照常落库。
+            val textCategory = resolveCategoryByPath(draft.textCategoryLabel)
             val aliases = aliasDao.all()
             val normalizedCounterparty = CounterpartyNormalizer.normalize(draft.counterparty, aliases)
             val inferred = inferCategoryId(normalizedCounterparty, RecordType.EXPENSE)
@@ -192,6 +195,10 @@ class LedgerRepository @Inject constructor(
                 // MUST NOT 再跑历史推断把清掉的分类填回来。
                 draft.categoryTouched -> {
                     categoryId = draft.categoryId
+                }
+                textCategory != null -> {
+                    categoryId = textCategory.first
+                    rootCategoryId = textCategory.second
                 }
                 inferred != null -> {
                     categoryId = inferred.first
@@ -256,6 +263,22 @@ class LedgerRepository @Inject constructor(
             rows.map { CategoryInference.HistoryRow(it.categoryId, it.rootCategoryId, it.counterparty) },
             type.name, cats,
         )?.let { it.categoryId to it.rootCategoryId }
+    }
+
+    /**
+     * 第 102 批：把「一级」或「一级 > 二级」解析成 (categoryId, rootCategoryId)。
+     * 找不到 / 已归档 / 类型不符一律返回 null，MUST NOT 猜一个相近分类。
+     */
+    suspend fun resolveCategoryByPath(label: String?): Pair<Long, Long>? {
+        if (label.isNullOrBlank()) return null
+        val parts = label.split(">", "＞").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return null
+        val all = categoryDao.all().filter { !it.isArchived && it.type == RecordType.EXPENSE }
+        val root = all.firstOrNull { it.level == 0 && it.name == parts[0] } ?: return null
+        val child = if (parts.size > 1) all.firstOrNull {
+            it.level == 1 && it.parentId == root.id && it.name == parts[1]
+        } else null
+        return (child?.id ?: root.id) to root.id
     }
 
     /** 第 101 批：草稿页选择器只读数据源，复用既有 DAO，不新建查询表。 */
