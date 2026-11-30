@@ -20,6 +20,7 @@ import com.zwz.offlineledger.R
 import com.zwz.offlineledger.data.local.AccountTemplates
 import com.zwz.offlineledger.ui.components.CategoryIcon
 import com.zwz.offlineledger.ui.theme.LedgerColors
+import com.zwz.offlineledger.core.stripCardKind
 
 /**
  * 第 60 批 Q7 落地机制；**第 64 批补齐实际资源**。
@@ -42,9 +43,18 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  */
 object AccountIconCatalog {
 
-    /** 账户名 → 模板 iconKey 的纯数据反查；不匹配时返回 null 走回退。 */
-    fun iconKeyFor(accountName: String): String? =
-        AccountTemplates.ALL.firstOrNull { it.name == accountName }?.iconKey
+    /**
+     * 第 98 批：账户名 → 模板 iconKey 的纯数据反查。
+     * 精确优先；本机把账户命名为「交通银行信用卡」时，剥卡种词后再反查
+     * 「交通银行」，MUST NOT 退回中性圆图标。归一只用于反查，不改写名称。
+     */
+    fun iconKeyFor(accountName: String): String? {
+        val exact = AccountTemplates.ALL.firstOrNull { it.name == accountName }
+        if (exact != null) return exact.iconKey
+        val n = stripCardKind(accountName)
+        if (n.isBlank() || n == accountName.trim()) return null
+        return AccountTemplates.ALL.firstOrNull { it.name == n }?.iconKey
+    }
 
     fun drawableFor(iconKey: String?): Int? = when (iconKey) {
         // 第 64 批：21 家银行，来自 icongo/bank-logos（MIT）。

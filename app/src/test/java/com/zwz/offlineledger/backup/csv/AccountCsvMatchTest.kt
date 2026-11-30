@@ -83,4 +83,52 @@ class AccountCsvMatchTest {
         assertEquals("我的卡 (12)", parsed.name)
         assertEquals(null, parsed.last4)
     }
+
+    // ---- 第 98 批：支付宝 / 微信账单的卡种词归一 ----
+
+    @Test
+    fun `alipay credit card cell without space resolves local plain name`() {
+        val refs = listOf(AccountRef(1L, "交通银行", "2203"))
+        val parsed = parseAccountCell("交通银行信用卡(2203)", null)
+        assertEquals("交通银行信用卡", parsed.name)
+        assertEquals("2203", parsed.last4)
+        assertEquals(1L, (resolveAccount(refs, parsed) as AccountMatch.Unique).ref.id)
+    }
+
+    @Test
+    fun `intake plain name resolves local account carrying card kind`() {
+        val refs = listOf(AccountRef(2L, "中国银行储蓄卡", "1122"))
+        val parsed = parseAccountCell("中国银行 (1122)", "1122")
+        assertEquals("中国银行", parsed.name)
+        assertEquals(2L, (resolveAccount(refs, parsed) as AccountMatch.Unique).ref.id)
+    }
+
+    @Test
+    fun `card kind on both sides still matches exactly`() {
+        val refs = listOf(AccountRef(3L, "中国银行储蓄卡", "1122"))
+        val parsed = parseAccountCell("中国银行储蓄卡(1122)", null)
+        assertEquals(3L, (resolveAccount(refs, parsed) as AccountMatch.Unique).ref.id)
+    }
+
+    @Test
+    fun `exact match wins and does not widen to normalized candidates`() {
+        val refs = listOf(
+            AccountRef(1L, "交通银行", null),
+            AccountRef(2L, "交通银行信用卡", null)
+        )
+        val parsed = parseAccountCell("交通银行信用卡", null)
+        assertEquals(2L, (resolveAccount(refs, parsed) as AccountMatch.Unique).ref.id)
+    }
+
+    @Test
+    fun `normalized collision without last4 stays ambiguous`() {
+        val refs = listOf(
+            AccountRef(1L, "交通银行", "2203"),
+            AccountRef(2L, "交通银行信用卡", "2203")
+        )
+        val parsed = parseAccountCell("交通银行储蓄卡(2203)", null)
+        val m = resolveAccount(refs, parsed)
+        assertTrue(m is AccountMatch.Ambiguous)
+        assertEquals(2, (m as AccountMatch.Ambiguous).candidates.size)
+    }
 }

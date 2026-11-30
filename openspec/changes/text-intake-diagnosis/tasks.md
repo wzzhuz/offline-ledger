@@ -77,3 +77,12 @@
 - [x] 版本号 0.2.75 → 0.2.76；`project.md` / 活文档 §7.77 / 提示词文档同步。
 - [ ] 真机：同商户第二笔直接带二级、改分类下笔自愈、新商户不误填、记一笔手选不被覆盖、补全后候选消失且推断仍通、备份往返、4 Tab 零回归。
 
+## 第 98 批（活跃 change 内补任务，仍不归档：微信支付成功页未验）
+
+- [x] 新增 `core/AccountNameNormalizer.kt`（纯 Kotlin）与 6 个 JVM 单测。
+- [x] `resolveAccount` 双口径（精确优先 + 卡种词归一兜底），`last4` 复合键消歧不变。
+- [x] `parseAccountCell` 兼容无空格 `(xxxx)` 后缀；`AccountCsvMatchTest` 扩 5 例。
+- [x] `TextIntakeInspector.ACCOUNT_LINE` 放宽为卡种词可选，账户名复用 `stripCardKind`；`TextIntakeInspectorTest` 扩 2 例。
+- [x] `AccountIconCatalog.iconKeyFor` 精确失败时归一再反查，图标不再退回中性圆。
+- [x] 主 spec 两条 Requirement 补实现约束与 2 个 Scenario；`check_text_intake.py` 加第 98 批断言；版本号 0.2.76 → 0.2.77。
+- [ ] 真机：本机账户「交通银行信用卡」与「中国银行储蓄卡」分别分享 / 导入，是否归对账户且图标正确；纯名账户零回归；同名两卡无尾号仍报歧义。

@@ -2030,3 +2030,29 @@ Firefly 手输偷懒 → **一次性数据清洗**，补全完不留规则，别
 已在交付里明说，可一句话改回。
 
 微信支付成功页仍未验，本 change 继续活跃、不归档。
+
+## 第 98 批：账户卡种词归一（v0.2.77，bug 修复直接做，未新建 change）
+
+**用户反馈**：本机账户名带「信用卡 / 储蓄卡」时，支付宝账单
+「交通银行信用卡(2203)」「中国银行储蓄卡(1122)」识别不了；改叫
+「交通银行」「中国银行」才识别。要求带词、不带词都能正确识别并关联图标。
+
+**清点**：`TextIntakeInspector` 第 87 批已把原文剥成纯名 + 尾号，
+但 design 决策 13 承诺的三件配套只做了半截——`resolveAccount` 精确比对
+（本机带词就 Missing）、`parseAccountCell` 要求括号前空格（第三方无空格拆不出
+尾号）、`iconKeyFor` 精确反查（带词退回中性圆）。且 `ACCOUNT_LINE` 把卡种词
+写成必需，纯银行名 `(尾号)` 行根本抽不到账户。
+
+**做法**：新增纯 JVM `stripCardKind`（信用卡 / 储蓄卡 / 借记卡，空结果保留原名）；
+`resolveAccount` 精确优先、无命中时双方归一再比，`last4` 复合键与 Ambiguous
+语义不变；后缀正则兼容无空格；`ACCOUNT_LINE` 卡种词变可选；`iconKeyFor`
+归一后再反查。四条链路（自动记账 / CSV 重建 / CSV 导入 / Firefly）共用同一份
+`resolveAccount`，一次修全受益。归一只用于匹配计算，MUST NOT 改写 `accounts.name`。
+
+**分级**：恢复第 87 批 design 已承诺但未实现的行为 → 修 bug，不建 change；
+按「改完代码 MUST 同步 spec」补了 `ledger-transactions` /
+`reporting-ui` 两条实现约束 + 2 个 Scenario、活跃 change design/tasks 修订注记、
+静态脚本断言、活文档 §7.78。
+
+不改：表结构（version 仍 9）、备份 DTO、CSV 列格式、自动落库门槛、4 Tab、
+分类清单 v3。零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.76。

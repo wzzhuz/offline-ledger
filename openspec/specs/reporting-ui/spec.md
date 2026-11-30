@@ -2209,6 +2209,9 @@ MUST NOT 为对齐截图新增 Gradle 依赖或图标资源
 
 `AccountEntity` SHALL 提供 `iconRef: String?`（`accounts` 表 version 9），
 取值 SHALL 为 `null` / `auto`（按账户名反查 `AccountTemplates` 自动推断）、
+**第 98 批**：`auto` 反查 SHALL 精确优先；账户名带「信用卡 / 储蓄卡 / 借记卡」
+而模板名不带时，SHALL 经 `stripCardKind` 归一后再反查一次，
+MUST NOT 退回中性圆图标。归一 SHALL 只用于反查，不改写账户名。
 `preset:<iconKey>`（显式关联预制品牌，改名 MUST NOT 丢）、
 `custom:<uuid>`（本机导入）。编辑账户 SHALL 随「保存」一次写回该列，
 MUST NOT 分两次事务导致图标与元信息不一致。

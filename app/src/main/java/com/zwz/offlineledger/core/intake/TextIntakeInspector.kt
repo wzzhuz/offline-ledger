@@ -1,5 +1,7 @@
 package com.zwz.offlineledger.core.intake
 
+import com.zwz.offlineledger.core.stripCardKind
+
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.engine.ExtraAmountRules
 import java.time.LocalDateTime
@@ -23,7 +25,8 @@ object TextIntakeInspector {
     private val MONEY_LINE = Regex("^-?\\d+\\.\\d{2}$")
     private val MONEY_PARSE = Regex("^(\\d+)\\.(\\d{2})$")
     private val DATE_TIME_LINE = Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$")
-    private val ACCOUNT_LINE = Regex("^(.+?(?:信用卡|储蓄卡|借记卡))\\((\\d{4})\\)$")
+    /** 第 98 批：卡种词改为可选项，纯银行名 + (尾号) 也能抽到。 */
+    private val ACCOUNT_LINE = Regex("""^(.+?)\((\d{4})\)$""")
     private val LONG_ORDER = Regex("^\\d{20,}$")
     private val MASK_LINE = Regex("^\\d{4} \\*{6}.*$")
     private val POINTS_LINE = Regex("^已领取\\d+积分$")
@@ -72,7 +75,8 @@ object TextIntakeInspector {
         val accountRaw = findValueAfterLabel(clean, "付款方式", 5) { ACCOUNT_LINE.matches(it) }
         val accountMatch = ACCOUNT_LINE.matchEntire(accountRaw)
         val accountName = accountMatch?.groupValues?.get(1)
-            ?.removeSuffix("信用卡")?.removeSuffix("储蓄卡")?.removeSuffix("借记卡")?.trim()
+            ?.let(::stripCardKind)
+            ?.takeIf { it.isNotBlank() && it.length <= 20 && !it.contains("*") }
             .orEmpty()
         val cardLast4 = accountMatch?.groupValues?.get(2).orEmpty()
 

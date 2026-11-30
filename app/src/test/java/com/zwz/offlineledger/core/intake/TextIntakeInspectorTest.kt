@@ -366,4 +366,26 @@ extend-icon
         assertFalse(b.readyForAutoCommit)
         assertTrue(a.missing.isNotEmpty())
     }
+
+    @Test
+    fun `account line without card kind still resolves plain bank name`() {
+        val noKind = qinggu.replace("交通银行信用卡(2203)", "交通银行(2203)")
+        assertTrue(noKind.contains("交通银行(2203)"))
+        val a = TextIntakeInspector.from("send", noKind).commitDraft!!
+        assertEquals("交通银行", a.accountName)
+        assertEquals("2203", a.cardLast4)
+        val debit = fubao.replace("中国银行储蓄卡(7375)", "中国银行(7375)")
+        assertTrue(debit.contains("中国银行(7375)"))
+        val b = TextIntakeInspector.from("send", debit).commitDraft!!
+        assertEquals("中国银行", b.accountName)
+        assertEquals("7375", b.cardLast4)
+    }
+
+    @Test
+    fun `account line with debit kind still strips to plain bank name`() {
+        val debit = fubao.replace("中国银行储蓄卡(7375)", "中国银行借记卡(7375)")
+        val b = TextIntakeInspector.from("send", debit).commitDraft!!
+        assertEquals("中国银行", b.accountName)
+        assertEquals("7375", b.cardLast4)
+    }
 }

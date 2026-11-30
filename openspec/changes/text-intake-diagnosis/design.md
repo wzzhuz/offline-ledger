@@ -282,3 +282,43 @@ Room version 仍 9、备份 DTO、CSV、自动落库严格门槛、4 Tab、
 虚拟账本预填语义、`TextIntakeInspector` 抽取逻辑、分类清单 v3。
 零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.75。
 
+---
+
+## 第 98 批修订：账户卡种词归一只做了半截，补齐
+
+**先认账**：本 design 决策表第 13 行（第 87 批）白纸黑字写着
+「账户先剥卡种词、保留尾号，再走 `resolveAccount`；支付宝是
+`交通银行信用卡(2203)`，既有 `parseAccountCell` 要求括号前有空格，
+不能直接复用」。实现时只做了**前半截**——`TextIntakeInspector`
+把原文剥成「交通银行」+ 2203 后直接构造 `ParsedAccount`，
+但三件配套都没落地：
+
+1. `resolveAccount` 仍是精确等值比对：本机账户若命名为
+   「交通银行信用卡」，外部导入的「交通银行」就判 Missing。
+   用户实测「《交通银行信用卡》不识别，《交通银行》才识别」即此。
+2. `parseAccountCell` 的 `CARD_SUFFIX` 仍要求 ` (xxxx)` **带空格**，
+   第三方 CSV 里的「交通银行信用卡(1234)」拆不出尾号。
+3. `AccountIconCatalog.iconKeyFor` 也是精确等值，本机账户名带卡种词
+   时反查不到「交通银行」模板 → 退回中性圆图标。
+
+另外 `ACCOUNT_LINE` 把卡种词写成**必需**（`(.+?(?:信用卡|储蓄卡|借记卡))`），
+导致「不带对应字样」的付款方式行（如 `交通银行(2203)`）根本抽不到账户。
+这与用户「不带对应字样也能正确关联」直接相悖，是第 87 批漏掉的反向用例。
+
+**本批做法**（恢复 design 已承诺行为，不新建 change）：
+
+- 新增 `core/AccountNameNormalizer.kt`（纯 JVM）：`stripCardKind` 剥尾部
+  信用卡 / 储蓄卡 / 借记卡，结果为空时保留原名，MUST NOT 抹掉
+  「信用卡」这种本身就是账户名的值。
+- `resolveAccount` 双口径：**精确优先**（第 63 批零回归），无命中时双方都
+  剥卡种词再比；仍有 `last4` 复合键消歧，归一后多条且无 last4 照旧报
+  Ambiguous，MUST NOT 静默取第一条。归一只用于匹配，不改写 `accounts.name`。
+- `parseAccountCell` 后缀正则改 `^(.*?)\s*\((\d{4})\)$`，兼容无空格。
+- `ACCOUNT_LINE` 放宽为 `^(.+?)\((\d{4})\)$`，卡种词变可选；账户名复用
+  同一份 `stripCardKind`，不再手写三个 `removeSuffix`。
+- `iconKeyFor` 精确失败时归一后再反查一次，本机「交通银行信用卡」也能
+  命中 `bocom` 图标。
+
+**覆盖矩阵**：原文带词/不带词 × 本机带词/不带词 四种组合全通；
+CSV、Firefly、自动记账三条导入路径共用 `resolveAccount`，一次修全受益。
+不碰表结构（version 仍 9）、备份 DTO、CSV 列格式、自动落库门槛。

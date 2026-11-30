@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.76"' not in gd_raw:
-        e.append("版本号未升 0.2.76")
+    if 'defaultVersionName = "0.2.77"' not in gd_raw:
+        e.append("版本号未升 0.2.77")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -187,6 +187,34 @@ def main():
         e.append("数据与备份页未接对方名称补全入口")
     if "replaceCounterparty" in inf:
         e.append("推断器 MUST NOT 直接刷库（补全是一次性事务，不是运行时归一）")
+
+    # ---- 第 98 批：账户卡种词归一（外部导入 + 图标反查） ----
+    norm = ROOT / "app/src/main/java/com/zwz/offlineledger/core/AccountNameNormalizer.kt"
+    if not norm.exists():
+        e.append("缺 AccountNameNormalizer")
+    else:
+        n = norm.read_text(encoding="utf-8")
+        for k in ["信用卡", "储蓄卡", "借记卡", "fun stripCardKind(", "MUST NOT 改写落库名称"]:
+            if k not in n:
+                e.append("AccountNameNormalizer 缺：" + k)
+    acm = C("app/src/main/java/com/zwz/offlineledger/backup/csv/AccountCsvMatch.kt")
+    for k in ["stripCardKind", "exactHits", r"\s*\((\d{4})\)$"]:
+        if k not in acm:
+            e.append("AccountCsvMatch 缺第 98 批双口径：" + k)
+    insp2 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    if "?:信用卡" in insp2:
+        e.append("ACCOUNT_LINE MUST NOT 把卡种词写成必需")
+    if "let(::stripCardKind)" not in insp2:
+        e.append("Inspector 未复用 stripCardKind")
+    icon = C("app/src/main/java/com/zwz/offlineledger/ui/assets/AccountIconCatalog.kt")
+    if "stripCardKind" not in icon:
+        e.append("AccountIconCatalog.iconKeyFor 未接卡种词归一")
+    for tp in ["app/src/test/java/com/zwz/offlineledger/core/AccountNameNormalizerTest.kt",
+               "app/src/test/java/com/zwz/offlineledger/backup/csv/AccountCsvMatchTest.kt"]:
+        if not (ROOT / tp).exists():
+            e.append("缺单测：" + tp)
+        elif "第 98 批" not in (ROOT / tp).read_text(encoding="utf-8") and tp.endswith("AccountCsvMatchTest.kt"):
+            e.append("AccountCsvMatchTest 缺第 98 批用例")
 
     if e:
         print("check_text_intake: FAIL")

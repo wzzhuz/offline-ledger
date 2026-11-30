@@ -1134,6 +1134,15 @@ Firefly 映射 SHALL 携带 `targetCardLast4`，源名同名多条时 SHALL
 `CsvRow.duplicateKey()` 契约 SHALL 不变。
 组合逻辑 SHALL 只有 `core/accountLabel` 一份实现，
 MUST NOT 在 SQL / Codec / Repository 里再拼一遍字符串。
+**第 98 批实现约束**：`parseAccountCell` SHALL 兼容**无空格**的 `(xxxx)` 后缀
+（支付宝 / 第三方账单写「交通银行信用卡(2203)」），显式 `cardLast4` 列仍优先。
+`resolveAccount` 精确等值匹配无命中时，SHALL 把待匹配名与候选名都经
+`stripCardKind` 剥「信用卡 / 储蓄卡 / 借记卡」再比一次；精确命中时
+MUST NOT 放宽到第二口径。归一 SHALL 只用于匹配计算，MUST NOT 改写
+`accounts.name`、MUST NOT 写回数据库。第二口径仍 MUST 遵守复合键唯一性：
+归一后多条且无 `last4` 时 SHALL 报歧义，MUST NOT 静默取第一条。
+自动记账 `TextIntakeInspector` 的付款方式行 SHALL 允许**不带卡种词**，
+抽出的账户名 SHALL 复用同一份 `stripCardKind`。
 
 #### Scenario: 同名两卡往返各自归位
 
@@ -1180,3 +1189,17 @@ MUST NOT 进 Room、备份 DTO 或 Migration；但流水标签 SHALL 随
 - **WHEN** 在设置页新建同名「结婚礼金」虚拟账本
 - **THEN** 台账页重新聚合出历史收礼 / 还礼流水
 - **AND** 不计入收支标志仍为 true
+
+#### Scenario: 支付宝账单带卡种词，本机账户不带也能归位
+
+- **GIVEN** 本机账户名为「交通银行」、`cardLast4 = "2203"`
+- **WHEN** 分享原文含「付款方式 / 交通银行信用卡(2203)」并自动落库
+- **THEN** 该笔流水落到「交通银行 (2203)」，MUST NOT 报「账户不存在」
+- **AND** 本机账户名保持「交通银行」不变
+
+#### Scenario: 本机账户带卡种词，原文不带也能归位并关联图标
+
+- **GIVEN** 本机账户名为「中国银行储蓄卡」、`cardLast4 = "1122"`
+- **WHEN** 导入含「中国银行 (1122)」的 CSV 或在原文里出现「中国银行(1122)」
+- **THEN** 流水归到该账户，且 `auto` 图标反查命中「中国银行」品牌图标，
+  MUST NOT 退回中性圆
