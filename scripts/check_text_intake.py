@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.79"' not in gd_raw:
-        e.append("版本号未升 0.2.79")
+    if 'defaultVersionName = "0.2.80"' not in gd_raw:
+        e.append("版本号未升 0.2.80")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -261,6 +261,66 @@ def main():
                    ("openspec/changes/text-intake-diagnosis/tasks.md", "第 100 批")]:
         if k2 not in C(p2):
             e.append("文档未登记：" + p2)
+
+    # ---- 第 101 批：一点即达入口 + 剪贴板时序 + 草稿选择器 ----
+    man2 = C("app/src/main/AndroidManifest.xml")
+    for k in ["activity-alias", ".ClipboardIntakeAlias",
+              'android:targetActivity=".ui.intake.TextIntakeActivity"',
+              "android.intent.action.MAIN", "android.intent.category.LAUNCHER"]:
+        if k not in man2:
+            e.append("Manifest 缺第 101 批独立桌面图标：" + k)
+    act4 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ["override fun onResume()", "override fun onNewIntent(", "maybeReadClipboard(",
+              "clipboardPending", "clipboardConsumed", "lockCleared", '"clipboard_pending"',
+              '"读取中"', "isClipboardLaunch(", "ALIAS_CLASS",
+              "从剪贴板识别（微信复制后用）", "CategorySelectDialog(", "AccountSelectDialog(",
+              "categoryTouched", "readOnly = true", "categoriesForPicker(", "accountsForPicker(",
+              "matchAccountId(", "inferCategoryId(d.counterparty"]:
+        if k not in act4:
+            e.append("Activity 缺第 101 批能力：" + k)
+    # 剪贴板 MUST NOT 在 extract() 里同步读（onCreate 阶段窗口无焦点，必空）
+    ex = act4.split("fun extract(context: Context")[1].split("fun copyRaw(")[0]
+    if "readClipboard(context)" in ex:
+        e.append("extract() MUST NOT 在 onCreate 阶段读剪贴板；必须返回 clipboard_pending")
+    if "OnPrimaryClipChangedListener" in act4:
+        e.append("MUST NOT 注册后台剪贴板监听")
+    models = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeModels.kt")
+    for k in ["val categoryId: Long? = null", "val categoryTouched: Boolean = false",
+              "val accountId: Long? = null"]:
+        if k not in models:
+            e.append("TextIntakeCommitDraft 缺第 101 批字段：" + k)
+    repo3 = C("app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt")
+    for k in ["suspend fun categoriesForPicker(", "suspend fun accountsForPicker(",
+              "suspend fun matchAccountId(", "resolvedAccountId", "draft.accountId != null",
+              "draft.categoryTouched ->", "fromAccountId = resolvedAccountId"]:
+        if k not in repo3:
+            e.append("Repository 缺第 101 批能力：" + k)
+    # 账户校验 MUST 移进「无 accountId」分支，不能无条件拦死零钱通
+    guard = repo3.split("suspend fun commitTextIntake(")[1].split("val resolvedAccountId")[0]
+    guard_code = "\\n".join(
+        line for line in guard.splitlines()
+        if not line.lstrip().startswith("//") and not line.lstrip().startswith("*")
+    )
+    if "账户信息缺失" in guard_code:
+        e.append("「账户信息缺失」校验 MUST 只在无 accountId 时生效")
+    ed = C("app/src/main/java/com/zwz/offlineledger/ui/record/RecordEditorDialog.kt")
+    for k in ["剪贴板记账", "TextIntakeActivity.ACTION_CLIPBOARD_INTAKE"]:
+        if k not in ed:
+            e.append("记一笔页顶部缺剪贴板入口：" + k)
+    dp = ROOT / "app/src/test/java/com/zwz/offlineledger/core/intake/TextIntakeDraftPickerTest.kt"
+    if not dp.is_file():
+        e.append("缺 TextIntakeDraftPickerTest.kt")
+    else:
+        dt = dp.read_text(encoding="utf-8")
+        for k in ["inspector keeps picker fields empty", "clearing category is distinguishable",
+                  "copy carries explicit account", "第 101 批"]:
+            if k not in dt:
+                e.append("草稿选择器单测缺场景：" + k)
+    for p3, k3 in [("openspec/project.md", "第 101 批"),
+                   ("docs/页面优化经验与避坑指南.md", "§7.81"),
+                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 101 批")]:
+        if k3 not in C(p3):
+            e.append("文档未登记：" + p3)
 
     if e:
         print("check_text_intake: FAIL")

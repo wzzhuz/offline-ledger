@@ -295,3 +295,48 @@ MUST NOT 据此自动落库、MUST NOT 写入 `discountCents`。
 - **WHEN** 走剪贴板入口
 - **THEN** 不生成草稿，只显示原文与「疑似微信资金流转，不预填收支方向」提示
 - **AND** 不写库、不记收入、不记转账
+
+
+### Requirement: 剪贴板入口可用性与预填草稿选择器
+
+系统 SHALL 提供独立桌面图标「剪贴板记账」（`activity-alias` 指向 `TextIntakeActivity`，
+自带 `MAIN/LAUNCHER`），使用者一点即达，MUST NOT 只依赖长按主图标的静态 shortcut；
+SHALL 同时在 `TextIntakeActivity` 标题行与记一笔页顶栏提供「从剪贴板识别」按钮。
+三种启动 SHALL 由 `isClipboardLaunch` 统一识别，MUST NOT 依赖 Intent action 字符串区分来源。
+
+剪贴板读取 MUST 在 Activity `onResume` 之后且应用锁解锁后执行，
+`extract()` MUST NOT 在 `onCreate` 阶段读 `primaryClip`（窗口无焦点时必为空）；
+SHALL 先显示「读取中」中间态，MUST NOT 闪一下「未收到文本」误导使用者；
+读空时 SHALL 给出「剪贴板为空或不是文本」的明确指引。
+Activity 已在前台再次被唤起时 SHALL 经 `onNewIntent` 重新读一次，
+且一次性标记 MUST 防止同一笔被处理两次。MUST NOT 注册后台剪贴板监听。
+
+预填草稿 SHALL 保留轻量表单，MUST NOT 换成完整记一笔页（会丢 `importSource + sourceId`
+去重键且拖长路径）。分类 SHALL 用 `CategorySelectDialog`（含二级），
+默认值 SHALL 为按交易对方从历史推断的分类，使用者可改可清空；
+账户 SHALL 用 `AccountSelectDialog`，带尾号且唯一命中时预选，
+不带尾号的支付方式 SHALL 留空由使用者选择，MUST NOT 猜账户。
+来源号 SHALL 只读，MUST NOT 允许编辑。
+`commitTextIntake` 在草稿给出明确 `accountId` 时 SHALL 直接使用该账户，
+MUST NOT 再以「账户信息缺失」拦下无尾号账户；
+使用者操作过分类时 SHALL 以选择器结果为准（清空即留空），
+MUST NOT 再跑历史推断把清空值回填。
+
+#### Scenario: 独立桌面图标一点即达
+
+- **GIVEN** 使用者已在微信「全选 → 复制」
+- **WHEN** 点桌面「剪贴板记账」图标（不是长按主图标）
+- **THEN** 页面显示「读取中」后一次读到原文，不再出现「未收到文本」
+- **AND** 形成可编辑预填草稿，不写库
+
+#### Scenario: 零钱通无尾号账户能保存
+
+- **GIVEN** 微信草稿的支付方式为「零钱通」，无尾号，`accountId` 初始为空
+- **WHEN** 使用者补金额、点账户选择器选一张卡、点手工保存
+- **THEN** 落库成功，不返回「账户信息缺失」，余额如实重算
+
+#### Scenario: 清空分类不被推断回填
+
+- **GIVEN** 草稿预填了按对方推断的分类
+- **WHEN** 使用者点「清空」后保存
+- **THEN** 该笔 `categoryId` 为空，MUST NOT 被历史推断重新填上

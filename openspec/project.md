@@ -2099,3 +2099,24 @@ MUST NOT 带进编辑态。顺带修正 `LedgerDate.yearMonth` 注释的时区�
 **顺带收口检视报告 3 处文档腐化**：decision 表第 13 行账户口径、
 `RecurringSchedule` 时区注释、`restructure-preset-categories/tasks.md` 的 v4/15 项。
 `text-intake-diagnosis` 仍活跃、不归档。
+
+
+## 第 101 批：一点即达入口、剪贴板时序、草稿选择器（v0.2.80）
+
+**问题**：v0.2.79 真机三条——桌面入口只能长按主图标不方便；shortcut 进来显示
+「未收到文本」但点结果页按钮能识别；草稿分类靠手输、账户靠「纯名 + 尾号」文本框。
+核查还发现 `commitTextIntake` 无条件要求尾号，导致「零钱通」草稿**一笔都存不进去**。
+
+**做法**：Manifest 加 `activity-alias .ClipboardIntakeAlias`（独立桌面图标，一点即达），
+桌面长按 shortcut 保留；`TextIntakeActivity` 标题行 + 记一笔页顶栏各加一枚
+「从剪贴板识别」。`isClipboardLaunch` 统一识别三种启动。
+时序改为 `extract` 只返回 `clipboard_pending`、在 `onResume` + `decorView.post` +
+应用锁解锁后读一次，带「读取中」中间态与读空指引，`onNewIntent` 重置重读。
+
+草稿保留轻表单，分类换 `CategorySelectDialog`（默认带出第 97 批历史推断、可改可清空）、
+账户换 `AccountSelectDialog`、来源号只读。`TextIntakeCommitDraft` 加
+`categoryId / categoryTouched / accountId`；`commitTextIntake` 有 `accountId` 时
+跳过尾号校验、分类以 `categoryTouched` 为最高优先，修好零钱通落库。
+
+零改表（version 仍 9）、零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.79。
+微信 `readyForAutoCommit` 仍恒 false，覆盖口径不变。`text-intake-diagnosis` 仍活跃、不归档。

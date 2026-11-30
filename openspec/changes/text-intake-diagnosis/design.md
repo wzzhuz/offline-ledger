@@ -381,3 +381,73 @@ MUST NOT 外推成收入（会虚增收入）、MUST NOT 外推成转账（没�
 
 检视报告里「自动落库覆盖窄」的结论本批后应改写为：**自动落库 1 个页面（支付宝账单详情）
 + 半自动草稿 1 个渠道（微信消费凭证）**，MUST NOT 写成「自动落库已覆盖微信」。
+
+
+---
+
+## 第 101 批：一点即达入口、剪贴板时序修复、草稿选择器（仍不归档）
+
+### 触发：v0.2.79 真机三条反馈
+
+1. 桌面「剪贴板记账」只能**长按主图标**唤出，长按不方便；
+2. 从 shortcut 进来显示「未收到文本」，但点结果页「从剪贴板识别」却读得到；
+3. 预填草稿里分类是**纯文本手输**、账户是「纯名 + 尾号」两个文本框，输错就 Rejected。
+
+另外核查时挖出一个连带硬伤：`commitTextIntake:149` 无条件要求 `accountName` 与
+`cardLast4` 都非空，而微信「零钱通」没有尾号 → 第 100 批说「匹配不到留空让用户改」
+根本做不到，补完金额点保存必报「账户信息缺失」。**零钱通那类草稿一笔都存不进去。**
+
+### 入口：三种启动统一识别
+
+| 入口 | 实现 | 操作 |
+|---|---|---|
+| 独立桌面图标 | Manifest `activity-alias .ClipboardIntakeAlias` → `TextIntakeActivity`，自带 MAIN/LAUNCHER，label「剪贴板记账」 | **一点即达** |
+| 桌面长按 shortcut | 保留 `clipboard_intake`，不删 | 长按（兼容旧习惯） |
+| App 内按钮 | `TextIntakeActivity` 标题行常驻「从剪贴板识别（微信复制后用）」（三个 Tab 都可见）+ 记一笔页顶栏「剪贴板记账」 | App 内一步 |
+
+`isClipboardLaunch(intent)` 统一判 `ACTION_CLIPBOARD_INTAKE` 或 `component.className == ALIAS_CLASS`，
+MUST NOT 依赖 action 字符串区分来源。设置主菜单保持 6 张卡不新增（第 96 批口径）。
+
+### 时序：读剪贴板 MUST 在窗口持焦点之后
+
+根因不是 ROM 玄学：`extract()` 在 **`onCreate`** 里读 `primaryClip`，那一刻 Activity
+还没 `onResume`、窗口没拿焦点；Android 10+ 只允许前台持焦点应用读，必返回 null/空。
+用户手动点按钮时早已 resume，所以读得到。
+
+- `extract()` 对剪贴板启动只返回 `"clipboard_pending" to ""`，**不再读**
+- `onCreate` 置 `UiStatus("读取中", "正在读取剪贴板…")` 中间态，不再闪「未收到文本」
+- `onResume()` → `window.decorView.post { maybeReadClipboard() }`（decorView.post 兜 ROM 差异）
+- 应用锁：`lockCleared` Activity 级标记；`onUnlocked` 里触发，锁未解 MUST NOT 碰剪贴板
+- `onNewIntent()`：Activity 已在前台再次被图标/按钮唤起时重置 `clipboardConsumed` 重读
+- `maybeReadClipboard()` 一次性，`clipboardConsumed` 防记两笔
+- `reloadClipboard()` 读空时给明确「剪贴板为空或不是文本」指引，不停在「读取中」
+
+### 草稿页：保留轻表单，只换「手输」为「选择器」
+
+**不换成 `RecordEditorDialog`**，三条硬约束：`RecordEditorViewModel:516` 保存走
+`insertRecord(entity)` 不带 `importSource/sourceId`，换页会丢去重键；现有 preset 参数
+只有 4 个，塞不下金额/时间/对方/备注/来源号/账户；轻路径会变重，撞铁律 3。
+
+| 字段 | 之前 | 现在 |
+|---|---|---|
+| 分类 | 文本框手输一级名 | `CategorySelectDialog`（一级 + 二级），默认带出第 97 批按对方推断值，可改可清空 |
+| 账户 | 纯名 + 尾号文本框 | `AccountSelectDialog`，带尾号唯一命中时预选，零钱通留空由用户选 |
+| 来源号 | 可编辑 | `readOnly = true`，MUST NOT 改（幂等键） |
+| 金额 / 对方 / 备注 | 文本框 | 保留 |
+
+`TextIntakeCommitDraft` 加 `categoryId / categoryTouched / accountId` 三个带默认值字段。
+`commitTextIntake`：有 `accountId` 时**直接用该 id**、跳过名称与尾号校验（零钱通靠它落库），
+没选才回落 `resolveAccount`；分类新增最高优先分支 `categoryTouched -> categoryId`
+（清空即留空，MUST NOT 再跑历史推断回填）；`withResolvedRoot` 仍统一重算 rootCategoryId。
+Activity 的 DRAFT 分支用 `matchAccountId` + `inferCategoryId` 预填，用户改过才置 touched。
+
+### 被否决
+
+整个草稿换成记一笔页；`onCreate` 继续读剪贴板；后台 `OnPrimaryClipChangedListener`；
+把来源号做成可编辑；为微信放宽金额门槛；无条件保留「账户信息缺失」校验；
+再给设置一级加第 7 张卡。
+
+### 口径不变
+
+微信 `readyForAutoCommit` 仍恒 false；自动落库仍只 1 页（支付宝）+ 半自动草稿 1 渠道（微信）。
+本批只修「入口好不好点、读不读得到、草稿能不能存」，**不改覆盖口径**。

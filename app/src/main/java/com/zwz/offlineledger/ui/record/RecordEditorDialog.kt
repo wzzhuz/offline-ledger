@@ -1,5 +1,6 @@
 package com.zwz.offlineledger.ui.record
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,7 @@ import com.zwz.offlineledger.core.time.YearMonthMath
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.model.RecordType
+import com.zwz.offlineledger.ui.intake.TextIntakeActivity
 import com.zwz.offlineledger.ui.assets.AccountIconBox
 import com.zwz.offlineledger.ui.components.AccountSelectDialog
 import com.zwz.offlineledger.ui.components.accountSecondaryLabel
@@ -168,6 +170,14 @@ fun RecordEditorDialog(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f)
                     )
+                    // 第 101 批：复制微信账单后从记一笔页一步进识别页，不用回桌面长按图标。
+                    TextButton(onClick = {
+                        context.startActivity(
+                            Intent(context, TextIntakeActivity::class.java).apply {
+                                action = TextIntakeActivity.ACTION_CLIPBOARD_INTAKE
+                            }
+                        )
+                    }) { Text("剪贴板记账") }
                 }
 
                 Column(

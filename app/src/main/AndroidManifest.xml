@@ -68,6 +68,26 @@
             </intent-filter>
         </activity>
 
+        <!--
+            第 101 批：独立桌面图标「剪贴板记账」，一点即达，不用长按主图标。
+            activity-alias 指向同一个 TextIntakeActivity，targetActivity 复用其
+            PROCESS_TEXT / SEND 两个 filter 之外的 MAIN/LAUNCHER，零新增组件类。
+            Activity 侧判 component.className 识别，MUST NOT 在 onCreate 读剪贴板。
+        -->
+        <activity-alias
+            android:name=".ClipboardIntakeAlias"
+            android:targetActivity=".ui.intake.TextIntakeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/shortcut_clipboard_short"
+            android:icon="@android:drawable/ic_input_add"
+            android:theme="@style/Theme.OfflineLedger">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- 第三批：趋势图全屏横屏页，仅内部调用，不导出、不新增权限。 -->
         <activity
             android:name=".ui.charts.ChartFullscreenActivity"

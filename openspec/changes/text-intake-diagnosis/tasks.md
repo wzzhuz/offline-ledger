@@ -97,4 +97,18 @@
 - [x] `WechatTextIntakeTest` 10 个 JVM 单测（7 笔实测 + 支付宝回归 + 空输入）。
 - [x] `check_text_intake.py` 加第 100 批断言；提示词文档 / RULE_PROMPT 同步微信口径；修正检视报告发现的 3 处文档腐化（决策表 13 行、RecurringSchedule 时区注释、清单 v4/15 项）。
 - [x] 版本号 0.2.78 → 0.2.79；`project.md` / 活文档 §7.80 同步。
-- [ ] 真机：复制微信消费原文 → 桌面 shortcut → 草稿带出 5 字段；第 2 笔 22.00 候选需手工保存；同笔两次不重复；`零钱通` 账户留空；转账类只显示原文；支付宝 6 笔零回归、覆盖安装零回归。
+- [x] 真机：复制微信消费原文 → 桌面 shortcut → 能读到原文并带出 5 字段；转账类只显示原文；支付宝 6 笔零回归、覆盖安装零回归（v0.2.79 回填）
+- [ ] 真机（第 101 批修）：独立图标一点即达、不再闪「未收到文本」、零钱通补金额能保存、分类选择器可改可清空
+
+
+## 第 101 批（活跃 change 内补任务，仍不归档）
+
+- [x] Manifest 加 `activity-alias .ClipboardIntakeAlias`（MAIN/LAUNCHER，一点即达）；桌面长按 shortcut 保留不删。
+- [x] `TextIntakeActivity` 标题行常驻「从剪贴板识别」；记一笔页顶栏加「剪贴板记账」；`isClipboardLaunch` 统一识别三种启动。
+- [x] 修剪贴板时序：`extract` 返回 `clipboard_pending` 不读；`onResume` + `decorView.post` + `onUnlocked` 后读一次；`onNewIntent` 重置重读；「读取中」中间态；读空给明确指引。
+- [x] `TextIntakeCommitDraft` 加 `categoryId / categoryTouched / accountId`；`TextIntakeDraftPickerTest` 4 个 JVM 单测。
+- [x] `commitTextIntake`：有 `accountId` 时跳过名称/尾号校验（修零钱通存不进去）；分类加 `categoryTouched` 最高优先分支；`fromAccountId = resolvedAccountId`。
+- [x] `LedgerRepository` 加 `categoriesForPicker` / `accountsForPicker` / `matchAccountId`；DRAFT 分支预填账户与历史推断分类。
+- [x] `DraftForm` 换 `CategorySelectDialog` / `AccountSelectDialog`，来源号 `readOnly`，分类可清空。
+- [x] `check_text_intake.py` 加第 101 批断言；版本号 0.2.79 → 0.2.80；`project.md` / 活文档 §7.81 同步。
+- [ ] 真机：独立图标一点即达且一次读到文本；App 内两枚按钮 100% 读到；零钱通选账户后补金额能保存；分类选择器带出历史推断值、清空后不被回填；同笔两次仍 DUPLICATE；支付宝 6 笔零回归。

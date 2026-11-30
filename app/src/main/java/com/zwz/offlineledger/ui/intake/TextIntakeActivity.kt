@@ -52,9 +52,15 @@ import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
 import com.zwz.offlineledger.core.intake.TextIntakeRules
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.data.local.entity.AccountEntity
+import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.data.repository.LedgerRepository
+import com.zwz.offlineledger.ui.assets.accountBaseLabel
+import com.zwz.offlineledger.ui.components.AccountSelectDialog
 import com.zwz.offlineledger.ui.components.AmountMask
+import com.zwz.offlineledger.ui.components.CategorySelectChoice
+import com.zwz.offlineledger.ui.components.CategorySelectDialog
 import com.zwz.offlineledger.ui.lock.AppLockScreen
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.theme.LedgerTheme
@@ -96,15 +102,24 @@ class TextIntakeActivity : FragmentActivity() {
     private val activeDraft = mutableStateOf<TextIntakeCommitDraft?>(null)
     /** 第 100 批：Activity 级原文 state，兜底按钮可重新写入并触发处理。 */
     private val rawTextState = mutableStateOf("")
+    /** 第 101 批：草稿页选择器数据源，Activity 级 state，Compose 只读订阅。 */
+    private val pickerCategories = mutableStateOf(emptyList<CategoryEntity>())
+    private val pickerAccounts = mutableStateOf(emptyList<AccountEntity>())
+    /** 剪贴板启动 MUST 等窗口持焦点后再读，MUST NOT 在 onCreate 读。 */
+    private var clipboardPending = false
+    private var clipboardConsumed = false
+    private var lockCleared = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = LedgerPrefs(this)
         val extracted = extract(this, intent)
-        source = extracted.first
+        clipboardPending = extracted.first == "clipboard_pending"
+        source = if (clipboardPending) "clipboard" else extracted.first
         initialRaw = extracted.second
         rawTextState.value = initialRaw
         intakeLog.value = prefs.textIntakeLog
+        lockCleared = !prefs.appLockEnabled
 
         LedgerColors.applyReverseColors(prefs.reverseColors)
         AmountMask.hidden = prefs.hideAmounts
@@ -113,9 +128,23 @@ class TextIntakeActivity : FragmentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
-        // 未开应用锁时立刻触发；开锁时由 AppLockScreen 的 onUnlocked 触发。
-        // 两者都只调一次，且完全不依赖 composition coroutine。
-        if (!prefs.appLockEnabled) triggerAutoCommit()
+        if (clipboardPending) {
+            // 中间态：别再闪一下「未收到文本」误导人。
+            intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…（拿到窗口焦点后自动识别）")
+        } else if (!prefs.appLockEnabled) {
+            // 未开应用锁时立刻触发；开锁时由 AppLockScreen 的 onUnlocked 触发。
+            // 两者都只调一次，且完全不依赖 composition coroutine。
+            triggerAutoCommit()
+        }
+
+        lifecycleScope.launch {
+            pickerCategories.value = runCatching {
+                repository.categoriesForPicker(RecordType.EXPENSE)
+            }.getOrDefault(emptyList())
+            pickerAccounts.value = runCatching {
+                repository.accountsForPicker()
+            }.getOrDefault(emptyList())
+        }
 
         setContent {
             LedgerTheme {
@@ -159,7 +188,8 @@ class TextIntakeActivity : FragmentActivity() {
                                 prefs = prefs,
                                 onUnlocked = {
                                     unlocked = true
-                                    triggerAutoCommit()
+                                    lockCleared = true
+                                    if (clipboardPending) maybeReadClipboard() else triggerAutoCommit()
                                 },
                                 onPrefsChanged = { applyFlagSecure(prefs.flagSecureEnabled) },
                             )
@@ -167,6 +197,9 @@ class TextIntakeActivity : FragmentActivity() {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                     Text("自动记账", style = MaterialTheme.typography.headlineSmall)
+                                    TextButton(onClick = { reloadClipboard() }) {
+                                        Text("从剪贴板识别（微信复制后用）")
+                                    }
                                     Text(
                                         "原文只在内存；规则与结果摘要不含原文，且已排除系统备份。",
                                         style = MaterialTheme.typography.bodySmall,
@@ -293,7 +326,11 @@ class TextIntakeActivity : FragmentActivity() {
                                                         listOf("原价 / 优惠" to "${draft.originalYuan} / ${draft.discountYuan}")
                                                     else rows
                                                 })
-                                                DraftForm(draft) { edited -> saveManual(edited) }
+                                                DraftForm(
+                                                    draft,
+                                                    pickerCategories.value,
+                                                    pickerAccounts.value,
+                                                ) { edited -> saveManual(edited) }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Button(onClick = { copyRaw(this@TextIntakeActivity, initialRaw) }) {
@@ -448,6 +485,37 @@ class TextIntakeActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * 第 101 批：Android 10+ 只有前台持焦点应用能读剪贴板，
+     * onCreate 阶段窗口还没 resume，读到的必然是 null/空。
+     * 改到 onResume 之后（再叠 decorView.post 兜 ROM 差异）且应用锁解锁后读一次。
+     */
+    override fun onResume() {
+        super.onResume()
+        if (clipboardPending && lockCleared) {
+            window.decorView.post { maybeReadClipboard() }
+        }
+    }
+
+    /** Activity 已在前台再次被桌面图标 / 按钮唤起时，重置并重新读。 */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (isClipboardLaunch(intent)) {
+            clipboardPending = true
+            clipboardConsumed = false
+            source = "clipboard"
+            intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…")
+            maybeReadClipboard()
+        }
+    }
+
+    private fun maybeReadClipboard() {
+        if (!clipboardPending || clipboardConsumed) return
+        clipboardConsumed = true
+        reloadClipboard()
+    }
+
     /** 第 100 批：显式点一下才读系统剪贴板；MUST NOT 后台监听。 */
     private fun reloadClipboard() {
         val t = readClipboard(this)
@@ -455,8 +523,15 @@ class TextIntakeActivity : FragmentActivity() {
         source = if (t.isBlank()) "empty" else "clipboard"
         rawTextState.value = t
         activeDraft.value = null
-        intakeStatus.value = null
         autoCommitStarted = false
+        if (t.isBlank()) {
+            intakeStatus.value = UiStatus(
+                "未收到文本",
+                "剪贴板为空或不是文本。请先在微信 / 支付宝里「全选 → 复制」，再点本入口。",
+            )
+            return
+        }
+        intakeStatus.value = null
         triggerAutoCommit()
     }
 
@@ -471,15 +546,28 @@ class TextIntakeActivity : FragmentActivity() {
         lifecycleScope.launch {
             val rules = TextIntakeRules.withPatch(prefs.textIntakeRulePatch).rules
             val p = TextIntakeInspector.from(source, initialRaw, rules)
-            activeDraft.value = p.commitDraft
             if (p.readyForAutoCommit && p.commitDraft != null) {
+                activeDraft.value = p.commitDraft
                 applyOutcome(commitSafely(p.commitDraft!!), "自动", p.commitDraft!!)
             } else {
+                // 第 101 批：草稿页预填「带尾号唯一命中的账户」与「按对方推断的分类」，
+                // 用户仍可改可清空；零钱通无尾号 → accountId 留空由用户选。
+                val d = p.commitDraft
+                val enriched = if (d == null) null else {
+                    val aid = runCatching {
+                        repository.matchAccountId(d.accountName, d.cardLast4)
+                    }.getOrNull()
+                    val cid = runCatching {
+                        repository.inferCategoryId(d.counterparty, RecordType.EXPENSE)
+                    }.getOrNull()?.first
+                    d.copy(accountId = aid, categoryId = cid)
+                }
+                activeDraft.value = enriched
                 intakeStatus.value = UiStatus(
                     "DRAFT",
                     "未达严格充分条件，已降级草稿：" + p.missing.joinToString("；"),
                 )
-                appendLog("草稿", p.commitDraft, "未达严格门槛")
+                appendLog("草稿", enriched, "未达严格门槛")
             }
         }
     }
@@ -558,6 +646,7 @@ class TextIntakeActivity : FragmentActivity() {
     companion object {
         const val ACTION_TEXT_INTAKE_DEBUG = "com.zwz.offlineledger.ACTION_TEXT_INTAKE_DEBUG"
         const val ACTION_CLIPBOARD_INTAKE = "com.zwz.offlineledger.ACTION_CLIPBOARD_INTAKE"
+        private const val ALIAS_CLASS = "com.zwz.offlineledger.ClipboardIntakeAlias"
         private const val ACTION_DEBUG = "debug"
 
         /** 只在用户显式点入口、且本 App 前台持焦点时读；空 / 非文本 / 异常一律返回空串。 */
@@ -570,13 +659,19 @@ class TextIntakeActivity : FragmentActivity() {
             ""
         }
 
+        /** 桌面 shortcut / 独立图标 / App 内按钮，三种启动统一识别。 */
+        fun isClipboardLaunch(intent: Intent?): Boolean {
+            if (intent == null) return false
+            if (intent.action == ACTION_CLIPBOARD_INTAKE) return true
+            return intent.component?.className == ALIAS_CLASS
+        }
+
         fun extract(context: Context, intent: Intent?): Pair<String, String> {
             if (intent == null) return ACTION_DEBUG to ""
             if (intent.action == ACTION_TEXT_INTAKE_DEBUG) return ACTION_DEBUG to ""
-            if (intent.action == ACTION_CLIPBOARD_INTAKE) {
-                val t = readClipboard(context)
-                return (if (t.isBlank()) "empty" else "clipboard") to t
-            }
+            // 第 101 批：onCreate 阶段窗口未持焦点，读剪贴板必空。
+            // 只返回 pending，由 Activity 在 onResume / onUnlocked 后读一次。
+            if (isClipboardLaunch(intent)) return "clipboard_pending" to ""
             val process = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
             if (!process.isNullOrEmpty()) return "process_text" to process
             val send = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
@@ -686,36 +781,89 @@ private fun InfoCard(title: String, rows: List<Pair<String, String>>) {
 }
 
 @Composable
-private fun DraftForm(initial: TextIntakeCommitDraft, onSave: (TextIntakeCommitDraft) -> Unit) {
+private fun DraftForm(
+    initial: TextIntakeCommitDraft,
+    categories: List<CategoryEntity>,
+    accounts: List<AccountEntity>,
+    onSave: (TextIntakeCommitDraft) -> Unit,
+) {
     var amount by remember { mutableStateOf(initial.amountYuan) }
     var sourceId by remember { mutableStateOf(initial.sourceId) }
     var counterparty by remember { mutableStateOf(initial.counterparty) }
-    var accountName by remember { mutableStateOf(initial.accountName) }
-    var cardLast4 by remember { mutableStateOf(initial.cardLast4) }
-    var categoryRoot by remember { mutableStateOf(initial.categoryRoot.orEmpty()) }
+    var categoryId by remember { mutableStateOf(initial.categoryId) }
+    var categoryTouched by remember { mutableStateOf(false) }
+    var accountId by remember { mutableStateOf(initial.accountId) }
     var note by remember { mutableStateOf(initial.note) }
     var error by remember { mutableStateOf("") }
+    var showCategoryPicker by remember { mutableStateOf(false) }
+    var showAccountPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initial.sourceId, initial.amountYuan, initial.counterparty, initial.accountName, initial.cardLast4) {
+    LaunchedEffect(initial.sourceId, initial.amountYuan, initial.counterparty, initial.categoryId, initial.accountId) {
         amount = initial.amountYuan
         sourceId = initial.sourceId
         counterparty = initial.counterparty
-        accountName = initial.accountName
-        cardLast4 = initial.cardLast4
-        categoryRoot = initial.categoryRoot.orEmpty()
+        categoryId = initial.categoryId
+        categoryTouched = false
+        accountId = initial.accountId
         note = initial.note
         error = ""
+    }
+
+    val categoryLabel = categories.firstOrNull { it.id == categoryId }?.name ?: "未选择（可留空）"
+    val accountLabel = accounts.firstOrNull { it.id == accountId }
+        ?.let { accountBaseLabel(it) } ?: "未选择账户，请点右侧选择"
+
+    if (showCategoryPicker) {
+        CategorySelectDialog(
+            categories = categories,
+            type = RecordType.EXPENSE,
+            selectedId = categoryId,
+            allowAll = false,
+            title = "选择分类",
+            onSelect = { c: CategorySelectChoice ->
+                categoryId = c.categoryId
+                categoryTouched = true
+                showCategoryPicker = false
+            },
+            onDismiss = { showCategoryPicker = false },
+        )
+    }
+    if (showAccountPicker) {
+        AccountSelectDialog(
+            accounts = accounts,
+            selectedId = accountId,
+            allowNone = false,
+            title = "选择付款账户",
+            onSelect = { id -> accountId = id; showAccountPicker = false },
+            onDismiss = { showAccountPicker = false },
+        )
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("预填草稿（未自动写库）", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("实付金额") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = sourceId, onValueChange = { sourceId = it }, label = { Text("来源号 / 订单号") }, modifier = Modifier.fillMaxWidth())
+            // 来源号是幂等键，MUST NOT 让使用者编辑。
+            OutlinedTextField(
+                value = sourceId,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("来源号 / 订单号（只读）") },
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(value = counterparty, onValueChange = { counterparty = it }, label = { Text("收款方") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = accountName, onValueChange = { accountName = it }, label = { Text("账户纯名") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = cardLast4, onValueChange = { cardLast4 = it }, label = { Text("账户尾号") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = categoryRoot, onValueChange = { categoryRoot = it }, label = { Text("一级分类（可留空）") }, modifier = Modifier.fillMaxWidth())
+
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { showAccountPicker = true }, modifier = Modifier.weight(1f)) {
+                    Text("账户：$accountLabel")
+                }
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { showCategoryPicker = true }, modifier = Modifier.weight(1f)) {
+                    Text("分类：$categoryLabel")
+                }
+                TextButton(onClick = { categoryId = null; categoryTouched = true }) { Text("清空") }
+            }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（可留空）") }, modifier = Modifier.fillMaxWidth())
             if (error.isNotBlank()) Text(error, style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
@@ -734,9 +882,9 @@ private fun DraftForm(initial: TextIntakeCommitDraft, onSave: (TextIntakeCommitD
                         discountYuan = if (amountEdited) "" else initial.discountYuan,
                         originalYuan = if (amountEdited) "" else initial.originalYuan,
                         counterparty = counterparty.trim(),
-                        accountName = accountName.trim(),
-                        cardLast4 = cardLast4.trim(),
-                        categoryRoot = categoryRoot.trim().takeIf { it.isNotBlank() },
+                        categoryId = categoryId,
+                        categoryTouched = categoryTouched,
+                        accountId = accountId,
                         note = note,
                         warnings = initial.warnings + if (amountEdited) listOf("手工改金额后已清除优惠") else emptyList(),
                     )
@@ -767,6 +915,7 @@ private fun sourceText(source: String): String = when (source) {
     "process_text" -> "文本选择菜单（PROCESS_TEXT）"
     "send" -> "系统分享（ACTION_SEND）"
     "clipboard" -> "系统剪贴板（显式读取）"
+    "clipboard_pending" -> "系统剪贴板（等待窗口焦点）"
     "debug" -> "内部试解析"
     "empty" -> "入口已打开，但未收到文本"
     else -> "无 Intent"

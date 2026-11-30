@@ -146,9 +146,6 @@ class LedgerRepository @Inject constructor(
             if (draft.amountCents <= 0L || draft.localDate <= 0 || draft.timestamp <= 0L) {
                 return@withTransaction TextIntakeCommitOutcome.Rejected("金额或时间缺失")
             }
-            if (draft.accountName.isBlank() || draft.cardLast4.isBlank()) {
-                return@withTransaction TextIntakeCommitOutcome.Rejected("账户信息缺失")
-            }
             if (draft.sourceId.isBlank() || draft.importSource.isBlank()) {
                 return@withTransaction TextIntakeCommitOutcome.Rejected("缺少稳定来源号")
             }
@@ -164,12 +161,22 @@ class LedgerRepository @Inject constructor(
             if (recordDao.countByImportSource(draft.importSource, draft.sourceId) > 0) {
                 return@withTransaction TextIntakeCommitOutcome.Duplicate("同一来源号已存在，未重复记账")
             }
-            val refs = toAccountRefs(accountDao.all().filter { !it.isArchived })
-            val parsedAccount = ParsedAccount(draft.accountName, draft.cardLast4)
-            val accountId = when (val m = resolveAccount(refs, parsedAccount)) {
-                is AccountMatch.Unique -> m.ref.id
-                is AccountMatch.Missing -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
-                is AccountMatch.Ambiguous -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
+            // 第 101 批：草稿页账户选择器给了明确 id 就直接用。
+            // 「零钱通」这类不带尾号的支付方式靠它落库，不再被「账户信息缺失」拦死；
+            // 没选账户时才回落到名称 + 尾号复合匹配，MUST NOT 猜账户。
+            val resolvedAccountId: Long = if (draft.accountId != null) {
+                draft.accountId
+            } else {
+                if (draft.accountName.isBlank() || draft.cardLast4.isBlank()) {
+                    return@withTransaction TextIntakeCommitOutcome.Rejected("账户信息缺失")
+                }
+                val refs = toAccountRefs(accountDao.all().filter { !it.isArchived })
+                val parsedAccount = ParsedAccount(draft.accountName, draft.cardLast4)
+                when (val m = resolveAccount(refs, parsedAccount)) {
+                    is AccountMatch.Unique -> m.ref.id
+                    is AccountMatch.Missing -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
+                    is AccountMatch.Ambiguous -> return@withTransaction TextIntakeCommitOutcome.Rejected(m.reason)
+                }
             }
             // 第 97 批：分类优先级 = 历史推断 > 原文规则映射 > 留空。
             // 历史是用户真实选择，可带二级；支付宝「餐饮美食」只有一级。
@@ -181,6 +188,11 @@ class LedgerRepository @Inject constructor(
             var categoryId: Long? = null
             var rootCategoryId: Long? = null
             when {
+                // 第 101 批：用户操作过草稿页选择器 → 以选择器为准，清空即留空，
+                // MUST NOT 再跑历史推断把清掉的分类填回来。
+                draft.categoryTouched -> {
+                    categoryId = draft.categoryId
+                }
                 inferred != null -> {
                     categoryId = inferred.first
                     rootCategoryId = inferred.second
@@ -201,7 +213,7 @@ class LedgerRepository @Inject constructor(
                 amountCents = draft.amountCents,
                 categoryId = categoryId,
                 rootCategoryId = rootCategoryId,
-                fromAccountId = accountId,
+                fromAccountId = resolvedAccountId,
                 toAccountId = null,
                 timestamp = draft.timestamp,
                 localDate = draft.localDate,
@@ -244,6 +256,23 @@ class LedgerRepository @Inject constructor(
             rows.map { CategoryInference.HistoryRow(it.categoryId, it.rootCategoryId, it.counterparty) },
             type.name, cats,
         )?.let { it.categoryId to it.rootCategoryId }
+    }
+
+    /** 第 101 批：草稿页选择器只读数据源，复用既有 DAO，不新建查询表。 */
+    suspend fun categoriesForPicker(type: RecordType): List<CategoryEntity> =
+        categoryDao.all().filter { !it.isArchived && it.type == type }
+
+    suspend fun accountsForPicker(): List<AccountEntity> =
+        accountDao.all().filter { !it.isArchived }
+
+    /** 草稿预选账户：带尾号且唯一命中才给 id；零钱通等无尾号返回 null，由用户选。 */
+    suspend fun matchAccountId(name: String, last4: String): Long? {
+        if (name.isBlank() || last4.isBlank()) return null
+        val refs = toAccountRefs(accountDao.all().filter { !it.isArchived })
+        return when (val m = resolveAccount(refs, ParsedAccount(name, last4))) {
+            is AccountMatch.Unique -> m.ref.id
+            else -> null
+        }
     }
 
     /** 结果页「改分类」用：只列该收支类型下启用/未归档的一级。 */

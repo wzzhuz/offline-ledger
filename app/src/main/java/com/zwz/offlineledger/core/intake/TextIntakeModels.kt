@@ -43,6 +43,12 @@ data class TextIntakeCommitDraft(
     val warnings: List<String>,
     /** 第 100 批：微信实付由「原价 − 优惠」推导，只是可改候选，MUST NOT 自动落库。 */
     val amountNeedsReview: Boolean = false,
+    /** 第 101 批：草稿页分类选择器选中的分类（可含二级）；MUST NOT 靠手输名字。 */
+    val categoryId: Long? = null,
+    /** 用户是否在草稿页操作过分类；true 时以 categoryId 为准，清空即留空。 */
+    val categoryTouched: Boolean = false,
+    /** 草稿页账户选择器选中的账户 id；零钱通等无尾号账户靠它落库。 */
+    val accountId: Long? = null,
 )
 
 data class TextIntakePreview(
