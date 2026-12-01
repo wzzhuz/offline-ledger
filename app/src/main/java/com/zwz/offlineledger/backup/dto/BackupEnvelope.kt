@@ -12,7 +12,9 @@ object BackupSchema {
     // v1/v2/v3 备份缺键时靠默认值解析成空列表 / null / HKD。
     // 第 43 批：BackupRecord 增加 description（带默认值），CURRENT 升 5；
     // MIN_SUPPORTED 仍为 1，旧备份缺 description 键按空串解析。
-    const val CURRENT: Int = 5
+    // 第 103 批：BackupPayload 增加 installmentPlans（带默认空列表），CURRENT 升 6；
+    // MIN_SUPPORTED 仍为 1，旧备份缺该键解析为空列表，分期对账行不显示。
+    const val CURRENT: Int = 6
     const val MIN_SUPPORTED: Int = 1
 }
 
@@ -39,5 +41,7 @@ data class BackupCounts(
     val balanceAdjustments: Int = 0,
     val templates: Int = 0,
     val recurringRules: Int = 0,
-    val budgets: Int = 0
+    val budgets: Int = 0,
+    /** 第 103 批：分期计划条数；旧备份缺键为 0。 */
+    val installmentPlans: Int = 0
 )

@@ -2138,3 +2138,22 @@ MUST NOT 带进编辑态。顺带修正 `LedgerDate.yearMonth` 注释的时区�
 
 零改表（version 仍 9）、零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.80。
 微信仍只到半自动草稿，`text-intake-diagnosis` 仍活跃、不归档。
+
+---
+
+## 第 103 批：信用卡分期一次性记账 + 只读对账金额（v0.2.82）
+
+**真机口径**：分期 1000 元（5 × 200）+ 其他消费 380，银行账单只显示当期 -580；
+一次性全额记账后信用卡显示 -1380，逐月对账都要手算扣未到期期数。
+
+**做法**：消费仍一次性记全额 EXPENSE（净资产正确体现负债，统计口径零改动）；
+记一笔新增「每期金额 / 总期数」，保存后登记分期计划到 SharedPreferences。
+资产页卡片与账户详情显示第二行只读「本期对账 = 余额 + Σ 未到期金额」，
+`InstallmentMath` 纯 JVM 按当前年月自动推算已出期数，结清后归零。
+3B 允许「每期×期数」不等于本笔金额，差额存 `feeOrTailCents` 作手续费 / 尾差。
+
+**换机口径（使用者强调）**：分期计划写入 `BackupPayload.installmentPlans`，
+`BackupSchema.CURRENT` 升 6、MIN_SUPPORTED 保持 1；卸载重装后恢复加密备份
+即无需重新设置分期信息。Hilt 补 `provideLedgerPrefs` 绑定（避免第 91 批同类
+MissingBinding）。零改表（version 仍 9）、零改余额引擎 / 统计 SQL / CSV，
+可直接覆盖 v0.2.81。

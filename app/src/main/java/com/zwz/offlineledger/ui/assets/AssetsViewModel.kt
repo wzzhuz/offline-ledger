@@ -2,8 +2,11 @@ package com.zwz.offlineledger.ui.assets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.model.AccountType
@@ -27,7 +30,9 @@ data class AssetsUiState(
     val accounts: List<AccountEntity> = emptyList(),
     val groups: List<CurrencyGroup> = emptyList(),
     /** 第三批：归档账户不再消失，可一键显示 / 恢复。 */
-    val showArchived: Boolean = false
+    val showArchived: Boolean = false,
+    /** 第 103 批：账户 id → 该账户未到期分期金额；只读显示用，不改余额。 */
+    val unbilledByAccount: Map<Long, Long> = emptyMap()
 )
 
 class AssetsViewModel(
@@ -55,7 +60,20 @@ class AssetsViewModel(
                     })
                     CurrencyGroup(cc, totals.totalAssetsCents, totals.totalLiabilitiesCents)
                 }
-            _state.value = _state.value.copy(accounts = accounts, groups = groups)
+            // 第 103 批：只读推算，MUST NOT 写流水 / 改余额；按账户币种严格不混算，
+            // 计划自带 currencyCode，账户侧筛选在 UI 用 accountId 对齐。
+            val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).yearMonth
+            val unbilledByAccount = InstallmentCodec.decode(prefs.installmentPlansRaw)
+                .groupBy { it.accountId }
+                .mapValues { (_, plans) ->
+                    plans.sumOf { InstallmentMath.unbilledCents(it, currentYm) }
+                }
+                .filterValues { it > 0L }
+            _state.value = _state.value.copy(
+                accounts = accounts,
+                groups = groups,
+                unbilledByAccount = unbilledByAccount
+            )
         }
     }
 

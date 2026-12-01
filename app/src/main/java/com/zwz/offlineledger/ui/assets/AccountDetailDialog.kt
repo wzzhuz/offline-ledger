@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentMath
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.ui.components.CategoryIcon
 import com.zwz.offlineledger.ui.components.formatCents
@@ -54,6 +58,13 @@ fun AccountDetailDialog(
     val state by vm.state.collectAsState()
 
     var showAdjustments by remember { mutableStateOf(false) }
+    // 第 103 批：分期计划存 SharedPreferences，结清后靠版本号强制重读。
+    val prefs = remember { LedgerPrefs(context) }
+    var planVersion by remember { mutableStateOf(0) }
+    val plans = remember(planVersion, accountId) {
+        InstallmentCodec.decode(prefs.installmentPlansRaw)
+            .filter { it.accountId == accountId }
+    }
 
     // 第三批：标题直接用资产页列表传入的实时名称，去掉详情里重复的名称输入框，
     // 避免「详情名称栏」与列表改名后不同步。改账户统一走资产页的编辑弹窗。
@@ -83,6 +94,55 @@ fun AccountDetailDialog(
                     text = "当前余额 " + formatCents(acc.balanceCents) + " 元",
                     style = MaterialTheme.typography.titleMedium
                 )
+                // 第 103 批：主行是全额欠款（进净资产），这一行是银行账单口径的只读对账金额。
+                // formatCents 是隐藏金额唯一出口，两行 MUST 同步遮蔽。
+                val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).yearMonth
+                val unbilled = plans.sumOf { InstallmentMath.unbilledCents(it, currentYm) }
+                if (unbilled > 0L) {
+                    Text(
+                        text = "本期对账 " + formatCents(acc.balanceCents + unbilled) +
+                            " 元 · 不含未到期分期（主行仍为全额欠款）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral
+                    )
+                }
+                if (plans.isNotEmpty()) {
+                    Text(
+                        text = "分期计划（${plans.size}）",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    plans.forEach { p ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "每期 " + formatCents(p.perPeriodCents) + " 元 × " +
+                                        p.totalPeriods + " 期 · 首期 " + p.firstYearMonth +
+                                        if (p.settled) " · 已结清" else "",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    text = "本笔 " + formatCents(p.amountCents) +
+                                        " 元 · 差额 " + formatCents(p.feeOrTailCents) + " 元",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            }
+                            if (!p.settled) {
+                                TextButton(onClick = {
+                                    val updated = InstallmentCodec.decode(prefs.installmentPlansRaw)
+                                        .map { if (it.id == p.id) it.copy(settled = true) else it }
+                                    prefs.installmentPlansRaw = InstallmentCodec.encode(updated)
+                                    planVersion++
+                                    onChanged()
+                                }) { Text("标记结清") }
+                            }
+                        }
+                    }
+                }
                 acc.lastReconciledAt?.let {
                     Text(
                         text = "上次对账：" + MonthRange.dateLabel(

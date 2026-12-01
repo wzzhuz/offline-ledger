@@ -187,6 +187,7 @@ fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
                             AccountCard(
                                 account = account,
                                 dragModifier = dragHandle,
+                                unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
                                 onDetail = { detailId = account.id },
                                 onReconcile = { reconcileId = account.id },
                                 onEdit = { editError = null; editAccount = account },
@@ -201,6 +202,7 @@ fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
                         item(key = "archived-account-" + account.id) {
                             AccountCard(
                                 account = account,
+                                unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
                                 onDetail = { detailId = account.id },
                                 onReconcile = { reconcileId = account.id },
                                 onEdit = { editError = null; editAccount = account },
@@ -454,7 +456,9 @@ private fun AccountCard(
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
     onArchived: (Boolean) -> Unit,
-    dragModifier: Modifier? = null
+    dragModifier: Modifier? = null,
+    /** 第 103 批：该账户未到期分期金额；0 表示不显示第二行。 */
+    unbilledCents: Long = 0L
 ) {
     var menu by remember { mutableStateOf(false) }
     // 第 60 批 Q2A：DropdownMenu 的 Popup dismiss 与 AlertDialog 新窗口同帧会竞争，
@@ -516,6 +520,18 @@ private fun AccountCard(
                 if (extra.isNotBlank()) {
                     Text(
                         text = extra,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                // 第 103 批：主行是全额欠款（进净资产），第二行是银行账单口径的只读对账金额。
+                // formatCents 是隐藏金额唯一出口，两行 MUST 同步遮蔽。
+                if (unbilledCents > 0L) {
+                    Text(
+                        text = "本期对账 " + formatCents(account.balanceCents + unbilledCents) +
+                            " 元 · 不含未到期分期",
                         style = MaterialTheme.typography.labelSmall,
                         color = LedgerColors.Neutral,
                         maxLines = 1,

@@ -3,6 +3,9 @@ package com.zwz.offlineledger.ui.record
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.core.AccountQuickCandidates
+import com.zwz.offlineledger.core.currency.LedgerCurrency
+import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
@@ -44,7 +47,13 @@ data class EditorState(
     /** 第 75 批：一笔可挂多个标签，按名存储、保存时整体替换关联。 */
     val tagNames: List<String> = emptyList(),
     val excludeFromStats: Boolean = false,
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    /** 第 103 批：分期仅对「新建 EXPENSE」开放；编辑态不重复建计划。 */
+    val isEditing: Boolean = false,
+    val installmentEnabled: Boolean = false,
+    val installmentPerYuan: String = "",
+    val installmentPeriods: String = "",
+    val installmentFirstYm: Int = 0
 )
 
 class RecordEditorViewModel(
@@ -187,6 +196,7 @@ class RecordEditorViewModel(
                 } else {
                     _state.value = EditorState(
                         type = r.type,
+                        isEditing = true,
                         amountExpr = Cents(r.amountCents).toYuanString(),
                         categoryId = r.categoryId,
                         expandedRootId = r.rootCategoryId,
@@ -402,6 +412,23 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(excludeFromStats = v)
     }
 
+    /** 第 103 批：分期区块的四个纯 state 入口，落库前统一校验。 */
+    fun setInstallmentEnabled(v: Boolean) {
+        _state.value = _state.value.copy(installmentEnabled = v)
+    }
+
+    fun setInstallmentPerYuan(v: String) {
+        _state.value = _state.value.copy(installmentPerYuan = v)
+    }
+
+    fun setInstallmentPeriods(v: String) {
+        _state.value = _state.value.copy(installmentPeriods = v)
+    }
+
+    fun setInstallmentFirstYm(v: Int) {
+        _state.value = _state.value.copy(installmentFirstYm = v)
+    }
+
     /** 返回 null 表示保存成功，否则返回可直接展示给用户的错误文案。 */
     suspend fun save(): String? {
         // 第 6 批：模板全字段可选，未指定账户用「默认账户 / 常用首个」兜底，
@@ -439,6 +466,29 @@ class RecordEditorViewModel(
             return e.message ?: "金额格式非法"
         }
         if (amountCents <= 0L) return "金额必须大于 0"
+
+        // 第 103 批：分期参数先校验，避免「流水已写、计划非法」的半截状态。
+        // 3B：每期 × 期数允许不等于本笔金额，差额作手续费 / 尾差显式留存，不拦保存。
+        val installmentPerCents: Long?
+        val installmentPeriods: Int?
+        val installmentCurrency: String
+        if (s.installmentEnabled && s.type == RecordType.EXPENSE && editingId == null) {
+            installmentPerCents = try {
+                Cents.fromYuan(s.installmentPerYuan.trim()).value
+            } catch (e: IllegalArgumentException) {
+                return e.message ?: "每期金额格式非法"
+            }
+            if (installmentPerCents <= 0L) return "每期金额必须大于 0"
+            val n = s.installmentPeriods.trim().toIntOrNull()
+            if (n == null || n !in 2..60) return "总期数需为 2~60 的整数"
+            installmentPeriods = n
+            installmentCurrency = s.fromAccountId?.let { accountDao.byId(it) }?.currencyCode
+                ?: prefs.defaultCurrency
+        } else {
+            installmentPerCents = null
+            installmentPeriods = null
+            installmentCurrency = prefs.defaultCurrency
+        }
 
         // 第 67 批：附加金额解析与唯一校验入口。amountCents 仍是实付真相源。
         val extraCents = if (s.extraExpr.isBlank()) null else try {
@@ -515,6 +565,27 @@ class RecordEditorViewModel(
             if (editingId == null) {
                 val newId = repository.insertRecord(entity)
                 repository.setRecordTags(newId, s.tagNames)
+                // 第 103 批：消费一次性全额记账后登记分期计划，只影响只读对账显示。
+                val perCents = installmentPerCents
+                val periods = installmentPeriods
+                val fromId = s.fromAccountId
+                if (perCents != null && periods != null && fromId != null) {
+                    val plan = InstallmentPlan(
+                        id = InstallmentCodec.newId(),
+                        recordId = newId,
+                        accountId = fromId,
+                        amountCents = amountCents,
+                        perPeriodCents = perCents,
+                        totalPeriods = periods,
+                        firstYearMonth = ld.yearMonth,
+                        currencyCode = installmentCurrency,
+                        feeOrTailCents = amountCents - perCents * periods,
+                        createdAt = System.currentTimeMillis()
+                    )
+                    prefs.installmentPlansRaw = InstallmentCodec.encode(
+                        InstallmentCodec.decode(prefs.installmentPlansRaw) + plan
+                    )
+                }
             } else {
                 repository.updateRecord(entity)
                 repository.setRecordTags(editingId!!, s.tagNames)

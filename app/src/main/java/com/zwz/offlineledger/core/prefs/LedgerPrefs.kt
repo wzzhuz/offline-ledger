@@ -77,6 +77,15 @@ class LedgerPrefs(context: Context) {
         set(value) = sp.edit()
             .putString(KEY_ACCOUNT_PICKER_LAYOUT, value).apply()
 
+    /**
+     * 第 103 批：信用卡分期计划原始串（InstallmentCodec 控制字符分隔）。
+     * 存 SharedPreferences，但**随加密备份往返**：导出写入 BackupPayload，
+     * 恢复时整体写回。卸载重装后恢复备份即无需重新录入分期信息。
+     */
+    var installmentPlansRaw: String
+        get() = sp.getString(KEY_INSTALLMENT_PLANS, null) ?: ""
+        set(value) = sp.edit().putString(KEY_INSTALLMENT_PLANS, value).apply()
+
     fun hasPin(): Boolean = sp.getString(KEY_PIN_HASH, null)?.isNotBlank() == true
 
     /**
@@ -133,6 +142,7 @@ class LedgerPrefs(context: Context) {
     private const val KEY_TEXT_INTAKE_RULE_PATCH = "text_intake_rule_patch"
     private const val KEY_TEXT_INTAKE_AUTO_COMMIT = "text_intake_auto_commit"
     private const val KEY_TEXT_INTAKE_LOG = "text_intake_log"
+        private const val KEY_INSTALLMENT_PLANS = "installment_plans"
         const val MAX_THRESHOLD_CENTS = 100_000L // 1000.00 元
     }
 }

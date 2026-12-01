@@ -290,6 +290,45 @@ fun RecordEditorDialog(
                     errorText?.let {
                         Text(text = it, color = LedgerColors.ExpenseRed)
                     }
+
+                    // 第 103 批：分期只在「新建支出」出现，编辑态不重复建计划。
+                    if (!state.isEditing && state.type == RecordType.EXPENSE) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "分期（一次性记全额，另显示对账金额）",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = state.installmentEnabled,
+                                onCheckedChange = { vm.setInstallmentEnabled(it) }
+                            )
+                        }
+                        if (state.installmentEnabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = state.installmentPerYuan,
+                                    onValueChange = { vm.setInstallmentPerYuan(it) },
+                                    label = { Text("每期金额") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                OutlinedTextField(
+                                    value = state.installmentPeriods,
+                                    onValueChange = { vm.setInstallmentPeriods(it) },
+                                    label = { Text("总期数") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                                )
+                            }
+                            Text(
+                                text = "首期按本笔所在月自动推算；每期×期数与本笔金额的差额记为手续费 / 尾差，统计口径不变。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
+                    }
                 }
 
                 // 第 80 批：低频项由键盘上方单行 5 枚 chips 直达，撤掉「更多」这一层。

@@ -64,6 +64,10 @@ import com.zwz.offlineledger.backup.csv.ParsedAccount
 import com.zwz.offlineledger.core.intake.CategoryInference
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
+import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.toDto
+import com.zwz.offlineledger.core.installment.toPlan
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.engine.ExtraAmountRules
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -96,7 +100,8 @@ class LedgerRepository @Inject constructor(
     private val templateDao: TemplateDao,
     private val ruleDao: RecurringRuleDao,
     private val budgetDao: BudgetDao,
-    private val aliasDao: CounterpartyAliasDao
+    private val aliasDao: CounterpartyAliasDao,
+    private val prefs: LedgerPrefs
 ) {
     fun observeNetWorth(): Flow<Long> = accountDao.observeNetWorth()
 
@@ -452,6 +457,8 @@ class LedgerRepository @Inject constructor(
                 tagNames = splitTagNames(it.tagNames)
             )
         },
+        installmentPlans = InstallmentCodec.decode(prefs.installmentPlansRaw)
+            .map { it.toDto() },
         exportedAtEpochMilli = System.currentTimeMillis(),
         currencyCode = LedgerCurrency.DEFAULT
     )
@@ -547,6 +554,11 @@ class LedgerRepository @Inject constructor(
             fkCursor.close()
         }
         rebuildAllBalancesInternal()
+        // 第 103 批：所有 DB 校验通过后，把备份里的分期计划写回 SharedPreferences。
+        // 卸载重装 → 恢复加密备份即无需重新录入分期信息；旧备份缺键解析为空列表。
+        prefs.installmentPlansRaw = InstallmentCodec.encode(
+            InstallmentCodec.normalize(file.payload.installmentPlans.map { it.toPlan() })
+        )
     }
 
 

@@ -93,6 +93,7 @@ jobs:
           python3 scripts/check_transaction_annotations.py
           python3 scripts/check_stat_rules.py
           python3 scripts/check_workflow_syntax.py
+          python3 scripts/check_installment.py
 
       - name: 校验固定签名密钥存在
         run: |

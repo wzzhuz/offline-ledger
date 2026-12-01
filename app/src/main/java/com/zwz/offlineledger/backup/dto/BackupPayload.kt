@@ -87,6 +87,27 @@ data class BackupRule(
     val definitionJson: String = ""
 )
 
+/**
+ * 第 103 批：信用卡分期对账计划随加密备份往返。
+ * 全部字段带默认值，v1~v5 旧备份缺键时解析为空列表，不破坏兼容。
+ * 计划只影响资产页「本期对账」只读显示，不写流水、不进余额 / 统计。
+ */
+@Serializable
+data class BackupInstallmentPlan(
+    val id: String = "",
+    val recordId: Long = 0L,
+    val accountId: Long = 0L,
+    val amountCents: Long = 0L,
+    val perPeriodCents: Long = 0L,
+    val totalPeriods: Int = 0,
+    val firstYearMonth: Int = 0,
+    val currencyCode: String = "HKD",
+    /** 3B：本笔金额与「每期×期数」的差额，作手续费 / 尾差显式留存。 */
+    val feeOrTailCents: Long = 0L,
+    val settled: Boolean = false,
+    val createdAt: Long = 0L
+)
+
 @Serializable
 data class BackupPayload(
     val accounts: List<BackupAccount> = emptyList(),
@@ -104,7 +125,9 @@ data class BackupPayload(
     /** 第 36 批：旧备份缺此键时解析为空列表，规则不会凭空出现。 */
     val ruleGroups: List<BackupRuleGroup> = emptyList(),
     /** 第 75 批：标签定义；旧备份缺键按空列表兼容。 */
-    val tags: List<BackupTag> = emptyList()
+    val tags: List<BackupTag> = emptyList(),
+    /** 第 103 批：分期计划；旧备份缺键按空列表兼容。 */
+    val installmentPlans: List<BackupInstallmentPlan> = emptyList()
 )
 
 /** 顶层信封。BackupEnvelope 的四项头部字段一个字不改。 */
@@ -128,6 +151,8 @@ data class LedgerSnapshot(
     val ruleGroups: List<BackupRuleGroup> = emptyList(),
     /** 第 75 批：标签定义；缺键按空列表兼容。 */
     val tags: List<BackupTag> = emptyList(),
+    /** 第 103 批：分期计划；缺键按空列表兼容。 */
+    val installmentPlans: List<BackupInstallmentPlan> = emptyList(),
     val exportedAtEpochMilli: Long = 0L,
     val currencyCode: String = "HKD",
     val schemaVersion: Int = BackupSchema.CURRENT

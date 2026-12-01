@@ -3,6 +3,7 @@ package com.zwz.offlineledger.data.di
 import android.content.Context
 import androidx.room.Room
 import com.zwz.offlineledger.core.StartupTrace
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.data.local.AppDatabase
 import com.zwz.offlineledger.data.local.Migrations
 import com.zwz.offlineledger.data.local.SeedCallback
@@ -52,6 +53,15 @@ object DatabaseModule {
             .build()
             .also { StartupTrace.mark(3) }
     }
+
+    /**
+     * 第 103 批：Repository 的导出 / 恢复要读写分期计划（SharedPreferences）。
+     * 不提供这个绑定会重现第 91 批 VirtualBookDao 的 MissingBinding。
+     */
+    @Provides
+    @Singleton
+    fun provideLedgerPrefs(@ApplicationContext context: Context): LedgerPrefs =
+        LedgerPrefs(context)
 
     @Provides fun provideAccountDao(db: AppDatabase): AccountDao = db.accountDao()
     @Provides fun provideCategoryDao(db: AppDatabase): CategoryDao = db.categoryDao()
