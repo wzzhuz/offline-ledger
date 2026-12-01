@@ -16,14 +16,15 @@ v0.2.82 上线后五条真机反馈：
   `InstallmentMath` 改按「第 k 期出账日 <= 今天」逐期比较，新增 `addMonths` /
   `clampDay` / `periodBillingDate` / `inferFirstYearMonth` / `remainingPeriods`。
 - 记一笔编辑态按 `recordId` 回填并原地更新计划；关开关 / 改类型 / 改账户同步删除。
-- 分期区块保持主表单内（2B），默认折叠成一行；四个输入框走数字键盘。
-- `BottomPickerSheet` 用 Column 分区实现点上部空白关闭（3A），字段即时写 state、关闭不回滚；优惠 sheet 加「不设置 / 清空」。
+- 分期入口改为**支出态第 6 枚 chip（2A）**，点击弹底部 sheet；主表单不再有平铺的分期区块。chips 权重重配为 1.8 / 1.4 / 1.1 / 0.9 / 0.9 / 0.9，总权重仍 7.0 守住 360dp 窄屏 40dp 点击区；收入 5 枚 / 转账 4 枚零改动。
+- sheet 内四个输入框走数字键盘；编辑态也走同一 sheet（问题 1 的入口）；切到收入 / 转账时关闭分期 sheet。
+- `BottomPickerSheet` 用 Column 分区实现点上部空白关闭（3A），字段即时写 state、关闭不回滚；优惠与分期 sheet 都加「不设置 / 清空」。
 - 资产卡片写「已扣未到期 N 期（共 M 期 / P 笔）」；账户详情逐笔列已出 / 剩余 / 未到期金额 / 首期出账日 / 每月账单日，并接 `openEditor` 跳到那笔流水。
 - `BackupInstallmentPlan` 加 `billingDayOfMonth: Int = 1`；`BackupSchema.CURRENT` 6 → 7，`MIN_SUPPORTED` 保持 1。
 
 ## Capabilities
 
-- `reporting-ui`：MODIFIED 三条分期 Requirement + 「记一笔保持低摩擦」补点空白关闭约束。
+- `reporting-ui`：MODIFIED 五条 Requirement —— 三条分期、 「记一笔保持低摩擦」补点空白关闭约束、「记一笔低频项由键盘上方芯片直达」补支出态第 6 枚分期 chip 与权重空间账。
 
 ## Impact
 

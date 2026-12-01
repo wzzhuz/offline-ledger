@@ -56,7 +56,8 @@ def main():
         e.append("Scaffold 未置 contentWindowInsets=0（双重 padding）")
 
     rec=read("app/src/main/java/com/zwz/offlineledger/ui/record/RecordEditorDialog.kt")
-    # 第 80 批：撤掉「更多」层，低频项由键盘上方单行 5 枚 chips 各自直达底部 sheet。
+    # 第 80 批：撤掉「更多」层，低频项由键盘上方单行 chips 各自直达底部 sheet。
+    # 第 104 批 2A 起枚数按类型变（支出 6 / 收入 5 / 转账 4），收入 / 转账权重零改动。
     for k in ["EntryChipBar(","BottomPickerSheet(","AccountPickerSheet(","NoteSheet(",
               "CounterpartySuggestionRow(","TemplatePickerSheet(","onFocusChanged",
               "statusBarsPadding()","navigationBarsPadding()","Color.Transparent"]:

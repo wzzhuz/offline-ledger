@@ -141,8 +141,6 @@ fun RecordEditorDialog(
     var showTagPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    /** 第 104 批 2B：分期保持主表单内，默认折叠成一行，点标题展开。 */
-    var installmentExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val localDate = LedgerClock.fromEpochMilli(state.timestamp).localDate
     val todayLocalDate = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
@@ -191,7 +189,14 @@ fun RecordEditorDialog(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp)
                 ) {
-                    TypeTabs(state.type) { vm.setType(it) }
+                    TypeTabs(state.type) { t ->
+        vm.setType(t)
+        // 第 104 批：分期只对支出开放，切到收入 / 转账时 MUST NOT 留着它的 sheet，
+        // 否则切回支出会立刻弹出，且分期参数会在非支出类型上残留。
+        if (t != RecordType.EXPENSE && activeSheet == EntrySheet.INSTALLMENT) {
+            activeSheet = null
+        }
+    }
 
                     Text(
                         text = if (state.amountExpr.isBlank()) "0.00" else state.amountExpr,
@@ -296,109 +301,12 @@ fun RecordEditorDialog(
                         Text(text = it, color = LedgerColors.ExpenseRed)
                     }
 
-                    // 第 104 批：编辑态 MUST 能改未结束的分期；2B 保持主表单内，
-                    // 默认折叠成一行，点标题展开，不占首屏也不新增第 6 枚 chip。
-                    if (state.type == RecordType.EXPENSE) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 40.dp)
-                                        .clickable { installmentExpanded = !installmentExpanded },
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = (if (state.installmentEnabled)
-                                            "分期 · " + (state.installmentPeriods.ifBlank { "?" }) +
-                                                " 期 × " + (state.installmentPerYuan.ifBlank { "?" }) + " 元"
-                                        else "分期（一次性记全额，另显示对账金额）") +
-                                            if (installmentExpanded) " ⌃" else " ⌄",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                                Switch(
-                                    checked = state.installmentEnabled,
-                                    onCheckedChange = {
-                                        vm.setInstallmentEnabled(it)
-                                        if (it) installmentExpanded = true
-                                    }
-                                )
-                            }
-                            if (installmentExpanded) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(
-                                        value = state.installmentPerYuan,
-                                        onValueChange = { vm.setInstallmentPerYuan(it) },
-                                        label = { Text("每期金额") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Decimal
-                                        ),
-                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    OutlinedTextField(
-                                        value = state.installmentPeriods,
-                                        onValueChange = { vm.setInstallmentPeriods(it) },
-                                        label = { Text("总期数") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Number
-                                        ),
-                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(
-                                        value = state.installmentFirstYm,
-                                        onValueChange = { vm.setInstallmentFirstYm(it) },
-                                        label = { Text("首期出账月 YYYYMM") },
-                                        placeholder = { Text("留空自动推算") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Number
-                                        ),
-                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    OutlinedTextField(
-                                        value = state.installmentBillingDay,
-                                        onValueChange = { vm.setInstallmentBillingDay(it) },
-                                        label = { Text("每月账单日") },
-                                        placeholder = { Text("1~28，留空按 1 日") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Number
-                                        ),
-                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "首期出账日 = 首期出账月的账单日；消费日晚于账单日则首期自动落到次月。" +
-                                        "每期×期数与本笔金额的差额记为手续费 / 尾差，统计口径不变。",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerColors.Neutral
-                                )
-                                if (state.isEditing && state.installmentEnabled) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "标记结清（未到期金额归零）",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Switch(
-                                            checked = state.installmentSettled,
-                                            onCheckedChange = { vm.setInstallmentSettled(it) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    // 第 104 批 2A：分期整块搬进底部 sheet，主表单零占用、不挤压首屏。
+                    // 入口与优惠 / 标签 / 模板同构，放在键盘上方的 chips 栏。
                 }
 
-                // 第 80 批：低频项由键盘上方单行 5 枚 chips 直达，撤掉「更多」这一层。
+                // 第 80 批：低频项由键盘上方单行 chips 直达，撤掉「更多」这一层。
+                // 第 104 批：支出态补第 6 枚「分期」chip，收入 / 转账态枚数不变。
                 // chips 与键盘同属固定底部区，不进滚动表单，不挤压首屏。
                 EntryChipBar(
                     state = state,
@@ -407,7 +315,8 @@ fun RecordEditorDialog(
                     onTemplate = { activeSheet = EntrySheet.TEMPLATE },
                     onNote = { activeSheet = EntrySheet.NOTE },
                     onTag = { showTagPicker = true },
-                    onExtra = { activeSheet = EntrySheet.EXTRA }
+                    onExtra = { activeSheet = EntrySheet.EXTRA },
+                    onInstallment = { activeSheet = EntrySheet.INSTALLMENT }
                 )
                 CalculatorKeypad { key -> vm.onKey(key) }
 
@@ -473,6 +382,14 @@ fun RecordEditorDialog(
             TextButton(onClick = { vm.setExtra(""); activeSheet = null }) {
                 Text("不设置 / 清空")
             }
+        }
+        // 第 104 批 2A：编辑态也走这里（问题 1），与新建共用同一份表单。
+        EntrySheet.INSTALLMENT -> if (state.type == RecordType.EXPENSE) {
+            InstallmentSheet(
+                state = state,
+                vm = vm,
+                onDismiss = { activeSheet = null }
+            )
         }
         null -> Unit
     }
@@ -920,8 +837,11 @@ private fun borderlessFieldColors() = OutlinedTextFieldDefaults.colors(
     disabledContainerColor = Color.Transparent
 )
 
-/** 第 80 批：键盘上方 chip 的目标；标签直接复用既有 TagPickerDialog，不进枚举。 */
-private enum class EntrySheet { ACCOUNT, TEMPLATE, NOTE, EXTRA }
+/**
+ * 第 80 批：键盘上方 chip 的目标；标签直接复用既有 TagPickerDialog，不进枚举。
+ * 第 104 批 2A：补 INSTALLMENT，与优惠 / 备注 / 模板共用 BottomPickerSheet 壳。
+ */
+private enum class EntrySheet { ACCOUNT, TEMPLATE, NOTE, EXTRA, INSTALLMENT }
 
 /**
  * 一羽式底部 sheet：沿用项目既有 `Dialog` + `Alignment.BottomCenter` + `Surface`，
@@ -1001,9 +921,15 @@ fun BottomPickerSheet(
  * 备注固定「备注」、优惠固定「优惠 / 手续费」，有值一律用**右上角小圆点**提示，
  * 完整值进各自 sheet 查看修改；账户给最大宽度显示完整名称。
  *
- * 顺序（收支 5 枚）：账户 → 备注 → 优惠 → 标签 → 模板；
- * 转账 4 枚：备注 → 手续费 → 标签 → 模板（账户已常驻首屏两卡）。
- * 左宽右窄、由主到次、两个最窄的收在右端，避免窄项夹在中间把一排切碎。
+ * 第 104 批 2A：支出态补第 6 枚「分期」chip（收入 / 转账态枚数不变）。
+ * 360dp 窄屏空间账：左右 padding 24dp + 6 枚间隔 5×4=20dp → 可用约 316dp，
+ * 总权重仍压在 **7.0**，每权重约 45dp，最窄 0.9 ≈ 40.1dp 刚好守住点击区；
+ * 账户从 2.2 降到 1.8 让出宽度，其余按比例缩，MUST NOT 让窄项跌破 40dp。
+ *
+ * 顺序：支出 6 枚 账户 → 备注 → 优惠 → 分期 → 标签 → 模板；
+ * 收入 5 枚 账户 → 备注 → 优惠 → 标签 → 模板（2.2 / 1.7 / 1.3 / 0.9 / 0.9）；
+ * 转账 4 枚 备注 → 手续费 → 标签 → 模板（账户已常驻首屏两卡）。
+ * 左宽右窄、由主到次、最窄的收在右端，避免窄项夹在中间把一排切碎。
  * 每枚仍 ≥40dp 点击区、`labelMedium`、`RoundedCornerShape(12.dp)`。
  */
 private data class EntryChip(
@@ -1021,7 +947,8 @@ private fun EntryChipBar(
     onTemplate: () -> Unit,
     onNote: () -> Unit,
     onTag: () -> Unit,
-    onExtra: () -> Unit
+    onExtra: () -> Unit,
+    onInstallment: () -> Unit
 ) {
     val isTransfer = state.type == RecordType.TRANSFER
     val chosenId = if (state.type == RecordType.EXPENSE)
@@ -1030,15 +957,24 @@ private fun EntryChipBar(
     val tagLabel = if (state.tagNames.isEmpty()) "标签" else "#" + state.tagNames.size
     val extraLabel = if (isTransfer) "手续费" else "优惠"
     val noteMarked = state.note.isNotBlank() || state.excludeFromStats
-    val chips: List<EntryChip> = if (isTransfer) {
-        listOf(
+    val chips: List<EntryChip> = when {
+        isTransfer -> listOf(
             EntryChip("备注", 2.0f, noteMarked, onNote),
             EntryChip(extraLabel, 1.6f, state.extraExpr.isNotBlank(), onExtra),
             EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag),
             EntryChip("模板", 0.9f, false, onTemplate)
         )
-    } else {
-        listOf(
+        state.type == RecordType.EXPENSE -> listOf(
+            EntryChip(accountLabel, 1.8f, false, onAccount),
+            EntryChip("备注", 1.4f, noteMarked, onNote),
+            EntryChip(extraLabel, 1.1f, state.extraExpr.isNotBlank(), onExtra),
+            // 第 82 批教训：chip 只固定显示「分期」，值一律走右上角小圆点，
+            // MUST NOT 把「3 期 × 200」拼进 label 造成 ellipsis。
+            EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
+            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag),
+            EntryChip("模板", 0.9f, false, onTemplate)
+        )
+        else -> listOf(
             EntryChip(accountLabel, 2.2f, false, onAccount),
             EntryChip("备注", 1.7f, noteMarked, onNote),
             EntryChip(extraLabel, 1.3f, state.extraExpr.isNotBlank(), onExtra),
@@ -1141,6 +1077,101 @@ private fun AccountPickerSheet(
         },
         onDismiss = onDismiss
     )
+}
+
+/**
+ * 第 104 批 2A：分期从主表单搬进底部 sheet，与优惠 / 备注 / 模板同构。
+ *
+ * 所有字段都经 `vm.setXxx` **即时写 state**（3A 的前提）：点上部空白关闭
+ * MUST NOT 回滚已输入内容，也 MUST NOT 弹二次确认。
+ * 编辑态也走这里，`recordId` 回填后原地修改未结束的分期（问题 1）。
+ */
+@Composable
+private fun InstallmentSheet(
+    state: EditorState,
+    vm: RecordEditorViewModel,
+    onDismiss: () -> Unit
+) {
+    BottomPickerSheet(title = "分期设置", onDismiss = onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "启用分期（一次性记全额，另显示对账金额）",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = state.installmentEnabled,
+                onCheckedChange = { vm.setInstallmentEnabled(it) }
+            )
+        }
+        if (state.installmentEnabled) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = state.installmentPerYuan,
+                    onValueChange = { vm.setInstallmentPerYuan(it) },
+                    label = { Text("每期金额") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                OutlinedTextField(
+                    value = state.installmentPeriods,
+                    onValueChange = { vm.setInstallmentPeriods(it) },
+                    label = { Text("总期数") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = state.installmentFirstYm,
+                    onValueChange = { vm.setInstallmentFirstYm(it) },
+                    label = { Text("首期出账月 YYYYMM") },
+                    placeholder = { Text("留空自动推算") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                OutlinedTextField(
+                    value = state.installmentBillingDay,
+                    onValueChange = { vm.setInstallmentBillingDay(it) },
+                    label = { Text("每月账单日") },
+                    placeholder = { Text("1~28，留空按 1 日") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                )
+            }
+            Text(
+                text = "首期出账日 = 首期出账月的账单日；消费日晚于账单日则首期自动落到次月。" +
+                    "每期×期数与本笔金额的差额记为手续费 / 尾差，统计口径不变。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+            if (state.isEditing) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "标记结清（未到期金额归零）",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = state.installmentSettled,
+                        onCheckedChange = { vm.setInstallmentSettled(it) }
+                    )
+                }
+            }
+        }
+        // 3A：「点进来但不想设置」除了点空白关闭，也给显式一键关掉。
+        TextButton(onClick = {
+            vm.setInstallmentEnabled(false)
+            onDismiss()
+        }) { Text("不设置 / 清空") }
+    }
 }
 
 /** 备注 + 不计入收支：开关本就与备注同一行，一并搬进 chip 的 sheet。 */

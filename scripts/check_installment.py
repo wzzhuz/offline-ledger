@@ -81,14 +81,27 @@ def main():
         e.append("分期校验 MUST NOT 只放行新建（编辑态要能改未结束的分期）")
 
     dlg = read(MAIN + "ui/record/RecordEditorDialog.kt")
+    # 2A：分期 MUST 与优惠 / 标签 / 模板同构，走 chip → BottomPickerSheet。
     for k in ["分期", "每期金额", "总期数", "首期出账月 YYYYMM", "每月账单日",
-              "setInstallmentEnabled", "installmentExpanded",
+              "setInstallmentEnabled", "InstallmentSheet(",
+              "EntrySheet.INSTALLMENT", "onInstallment",
+              'EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment)',
               "KeyboardType.Decimal", "KeyboardType.Number", "KeyboardOptions(",
               "installmentSettled", "标记结清"]:
         if k not in dlg:
-            e.append("记一笔表单缺: " + k)
+            e.append("记一笔分期 chip / sheet 缺: " + k)
+    # 空间账：支出态 6 枚总权重压在 7.0，最窄 0.9 仍 ≥40dp；收入态保持 5 枚原权重。
+    for k in ["EntryChip(accountLabel, 1.8f, false, onAccount)",
+              "EntryChip(accountLabel, 2.2f, false, onAccount)",
+              'EntryChip("模板", 0.9f, false, onTemplate)']:
+        if k not in dlg:
+            e.append("chips 权重未按 2A 重配: " + k)
+    if "installmentExpanded" in dlg:
+        e.append("2B 主表单折叠态残留，2A MUST 整块搬进 sheet")
     if "!state.isEditing && state.type" in dlg:
         e.append("分期区块 MUST NOT 再用 !state.isEditing 把编辑态整块挡掉")
+    if "if (t != RecordType.EXPENSE && activeSheet == EntrySheet.INSTALLMENT)" not in dlg:
+        e.append("切到收入 / 转账 MUST 关闭分期 sheet，否则切回支出会立刻弹出")
     # 3A：scrim 分区 + 即时写 state，不做「点完成才提交」
     for k in ["MutableInteractionSource", "indication = null",
               "Column(modifier = Modifier.fillMaxSize())", "不设置 / 清空"]:
