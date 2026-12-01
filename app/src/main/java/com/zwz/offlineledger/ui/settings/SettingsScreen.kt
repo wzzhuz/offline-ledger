@@ -2,6 +2,7 @@ package com.zwz.offlineledger.ui.settings
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +22,7 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  * 第 96 批：撤掉第 95 批那 4 个分组小节标题（用户反馈「冗余信息更多了」），
  * 并把**层级本身**理顺——不再靠视觉分组掩饰混乱：
  *
- * - 一级只放「用户会主动找、且是完整独立功能域」的入口（6 张卡）
+ * - 一级只放「用户会主动找、且是完整独立功能域」的入口（7 张卡，第 108 批加入「关于」）
  * - 「怎么记一笔」的五项元数据（分类 / 标签 / 模板 / 规则 / 预算）
  *   收进二级 `记账配置`
  * - 「已删数据与诊断」（回收站 / 健康自检）从旧「账本」页迁进二级
@@ -85,13 +86,12 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             summary = "应用锁 / PIN / 最近任务防泄露"
         ) { onOpen("security") }
 
-        Text(
-            text = "隐私基线：不声明 INTERNET 权限 · 关闭系统自动备份并排除数据库 · " +
-                "本地库为明文（第 50 批起，自用可信设备）· " +
-                "导出备份为口令加密，口令不落盘，由使用者自行保管。",
-            style = MaterialTheme.typography.bodySmall,
-            color = LedgerColors.Neutral,
-            modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)
-        )
+        // 第 108 批：隐私基线搬进「关于」页，设置页不再重复一整段灰字。
+        SettingGroupCard(
+            title = "关于",
+            summary = "版本 / 隐私基线 / 机制速查 / 常见问题"
+        ) { onOpen("about") }
+
+        Spacer(modifier = Modifier.padding(bottom = 12.dp))
     }
 }

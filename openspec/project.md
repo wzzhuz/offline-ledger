@@ -2275,3 +2275,29 @@ label 改「账单分类映射」。
 零改表（version 仍 9）、零改备份 DTO（CURRENT 仍 8）、零改 CSV / 统计 SQL /
 4 Tab / 自动落库门槛，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.85。
 静态脚本 18 → 19（新增 `check_text_category_config.py`）。
+
+
+## 第 108 批：关于页与自有应用图标（v0.2.87）
+
+**关于页（1A / 2A）**：设置一级 6 → 7 张卡，新增三段式独立页
+「关于（版本 + 隐私基线）/ 机制速查（默认收起可展开）/ 常见问题（排查型）」。
+不做纯 FAQ——分类生效顺序是一条顺序链，写成问答会变成一段长文字。
+内容克制，只收常用机制 + 换机注意 + 隐私基线。版本号 MUST 从
+`BuildConfig.VERSION_NAME` 读（AGP 8 需显式 `buildFeatures.buildConfig = true`），
+MUST NOT 硬编码。底部那段隐私基线文字从设置页搬进关于页，不再两处重复。
+
+**口径单一真相**：新增纯 JVM `core/AppFacts`，`CATEGORY_PRIORITY` 一处定义；
+规则页说明、`RULE_PROMPT`（`const val` 改 `val` 后用模板 `${...}`）、
+关于页机制速查三处引用同一常量。此前两处措辞已分叉（「本列表」vs
+「我在草稿里手选 > 文本分类规则」），静态脚本断言旧字面串 MUST 清除。
+
+**图标（3A / 4A）**：`minSdk 26` 全覆盖 Adaptive Icon，用纯矢量
+`mipmap-anydpi-v26` + foreground / background / monochrome 三层，零 PNG、
+零新增依赖。主 App 深墨蓝账本 + 勾；剪贴板记账同族前景 + 角标 + 墨绿底，
+两个桌面入口一眼可分；长按 shortcut 也拆成两个图标，不再共用系统加号。
+先出 3 版概念预览（A 账本+勾 / B 账本+小锁 / C 账本+断云，圆/方/完整画布）
+供挑选，本批落地推荐版 A；改选 B/C 只需替换前景矢量与其 monochrome 副本。
+
+零改表（version 仍 9）、零改备份 DTO / CSV / 统计 SQL / 4 Tab /
+自动记账逻辑，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.86。
+静态脚本 19 → 20（新增 `check_about_and_launcher.py`）。

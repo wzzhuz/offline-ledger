@@ -57,6 +57,7 @@ import com.zwz.offlineledger.ui.settings.RecordConfigSettingsScreen
 import com.zwz.offlineledger.ui.settings.CounterpartyCleanupScreen
 import com.zwz.offlineledger.ui.settings.PreferenceSettingsScreen
 import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
+import com.zwz.offlineledger.ui.settings.AboutScreen
 import com.zwz.offlineledger.ui.settings.SettingsScreen
 import com.zwz.offlineledger.ui.settings.SnapshotSettingsScreen
 import com.zwz.offlineledger.ui.settings.TagManagerScreen
@@ -246,6 +247,8 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("settings") {
                 SettingsScreen(onOpen = { route -> navController.navigate(route) })
             }
+            // 第 108 批：三段式「关于」独立页，版本号从 BuildConfig 读。
+            composable("about") { AboutScreen(onBack = { goBack() }) }
             composable("backup") {
                 BackupSettingsScreen(
                     onBack = { goBack() },

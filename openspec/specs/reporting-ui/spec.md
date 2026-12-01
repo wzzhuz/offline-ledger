@@ -3035,3 +3035,15 @@ MUST NOT 要求用户手打 `文本分类 A = B` 语法；列表配置 SHALL 单
 删除默认 key SHALL 软禁用而非物理移除，避免代码基线复活。
 设置一级菜单标题 MUST NOT 含「文本诊断」。
 完整 Scenario 见活跃 change `text-intake-diagnosis` 的 delta spec。
+
+
+---
+
+### Requirement: 关于页与自有自适应图标（第 108 批）
+
+设置一级 SHALL 含「关于」独立页，采用「关于 / 机制速查 / 常见问题」三段式，
+版本号从 `BuildConfig.VERSION_NAME` 读取；常用口径 SHALL 集中在纯 JVM
+`core/AppFacts`，关于页、规则页与提示词共用同一份常量。
+`AndroidManifest` launcher icon SHALL 为自有矢量自适应图标，
+MUST NOT 使用系统默认 drawable；主 App 与剪贴板记账入口 MUST 视觉可区分。
+完整 Scenario 见归档 change `2026-12-01-about-page-and-launcher-icon`。

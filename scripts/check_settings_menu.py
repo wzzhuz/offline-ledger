@@ -2,7 +2,7 @@
 """第 96 批：设置菜单**层级**静态契约检查。
 
 判据（写进 design，避免又变成凭感觉排）：
-- 一级只放「用户会主动找、且是完整独立功能域」的入口（6 张卡，无组标题）
+- 一级只放「用户会主动找、且是完整独立功能域」的入口（第 108 批起 7 张卡，无组标题）
 - 「怎么记一笔」的五项元数据收进二级「记账配置」
 - 「已删数据与诊断」收进二级「数据与备份」
 - 所有 route 字符串逐字不变，只改调用点所在层级
@@ -27,17 +27,17 @@ def main():
     pages = read("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
     app = read("app/src/main/java/com/zwz/offlineledger/ui/LedgerApp.kt")
 
-    # ---- 一级：6 张卡，MUST NOT 有组标题 ----
+    # ---- 一级：7 张卡（含「关于」），MUST NOT 有组标题 ----
     if "SectionTitle(" in top or "fun SectionTitle" in top:
         e.append("设置一级 MUST NOT 有分组小节标题（第 95 批已撤）")
     for card in ['onOpen("backup")', 'onOpen("ledger")',
                  'onOpen("virtual-book-settings")', 'onOpen("prefs")',
-                 'onOpen("security")',
+                 'onOpen("security")', 'onOpen("about")',
                  'TextIntakeActivity.ACTION_TEXT_INTAKE_DEBUG']:
         if card not in top:
             e.append("设置一级丢入口：" + card)
     for label in ['数据与备份', '自动记账', '记账配置',
-                  '虚拟账本', '偏好', '安全']:
+                  '虚拟账本', '偏好', '安全', '关于']:
         if 'title = "%s"' % label not in top:
             e.append("设置一级缺卡片：" + label)
     # 五项元数据入口 MUST NOT 再直接挂一级

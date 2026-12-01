@@ -17,7 +17,7 @@ plugins {
 // versionCode 由版本名推导（major*10000 + minor*100 + patch），
 // 不再恒为 1 —— 否则系统判不出新旧、装不上覆盖升级。
 // ---------------------------------------------------------------
-val defaultVersionName = "0.2.86"
+val defaultVersionName = "0.2.87"
 
 fun versionCodeFrom(name: String): Int {
     val parts = name.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
@@ -68,6 +68,9 @@ android {
         targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
+        // 第 108 批：AGP 8 起 BuildConfig.VERSION_NAME 默认不再生成，
+        // 关于页要读版本 MUST 显式声明，否则编译 Unresolved reference。
+        buildConfigField("String", "VERSION_NAME", "\"${versionNameValue}\"")
     }
 
     signingConfigs {
@@ -123,6 +126,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // 第 108 批：关于页从 BuildConfig.VERSION_NAME 读版本，AGP 8 默认关闭。
+        buildConfig = true
     }
     packaging {
         resources {

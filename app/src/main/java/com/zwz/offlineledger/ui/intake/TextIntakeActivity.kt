@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.zwz.offlineledger.MainActivity
+import com.zwz.offlineledger.core.AppFacts
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
@@ -437,7 +438,7 @@ class TextIntakeActivity : FragmentActivity() {
                                                     Text("文本分类规则（按原文关键词预填分类）", style = MaterialTheme.typography.titleSmall)
                                                     Text(
                                                         "原文含关键词就自动带出分类；「车牌号」按车牌格式匹配。" +
-                                                            "优先级：草稿里手选 > 本列表 > 按交易对方的历史推断 > 账单分类映射。",
+                                                            "优先级：" + AppFacts.CATEGORY_PRIORITY + "。",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -905,7 +906,7 @@ class TextIntakeActivity : FragmentActivity() {
         }
 
         /** 离开本会话后，复制这段给任意 AI，即可生成可粘贴的规则增补行。 */
-        const val RULE_PROMPT = """你是「离线账本」Android App 的自动记账规则助手。
+        val RULE_PROMPT = """你是「离线账本」Android App 的自动记账规则助手。
 
 我会贴一段从手机系统「全选 → 分享 / 复制」得到的账单原文（我会先手动删掉订单号、卡号尾号等敏感信息），以及 App 里显示的「未达标」提示。
 
@@ -931,7 +932,7 @@ class TextIntakeActivity : FragmentActivity() {
 「文本分类」按原文任意位置是否包含关键词命中；关键词写「车牌号」时改为匹配车牌号格式（如 苏A777XG）。
 可只写一级分类（如 `文本分类 话费 = 日常`），也可写「一级 > 二级」。
 默认已内置停车与车牌号两条；用同名 key 可改目标分类，写「= 留空」可软禁用。
-分类优先级：我在草稿里手选 > 文本分类规则 > 按交易对方的历史推断 > 账单分类映射。
+分类优先级：${AppFacts.CATEGORY_PRIORITY}。
 第 107 批：App 内「规则与试解析」页已经提供「文本分类规则」列表，点「+ 添加」选一级 / 二级分类即可，用户不必手写这一行；下面的格式仍供复制提示词时兼容使用。
 
 约束：
