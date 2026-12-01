@@ -2245,3 +2245,33 @@ MUST NOT 依赖内嵌流水 LIMIT；`accountRecords` 改用与明细页同一份
 零改表（version 仍 9）、零改备份 DTO（CURRENT 仍 8）、零改 CSV / 统计 SQL /
 4 Tab / ⋮ 五项，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.84。
 静态脚本 17 → 18（新增 `check_account_detail_ia.py`）。
+
+
+## 第 107 批：「文本分类」结构化可配列表（v0.2.86）
+
+第 102 批加的第五种指令 `文本分类 A = B` 只活在「复制规则生成提示词」里，
+规则框 label / 示例只列四种，设置一级菜单还叫「自动记账 / 文本诊断」，
+用户站在页面上找不到入口。本批把这张映射表做成**结构化列表**：
+
+① 新增纯 JVM `core/intake/TextCategoryConfig`：`TextCategoryEntry(key, path)`、
+控制符编解码、`sanitizeKey`、`buildPath`、**一次性迁移** `migrateFromPatch`
+（把旧手写 `文本分类` 行收进列表并从 patch 剥离）、`upsert / replaceKey /
+removeOrDisable / restore`。单独存 `LedgerPrefs.textIntakeTextCategoryRules`，
+与手写 patch 分开，避免互相漂移。
+② 「规则与试解析」页最上方新增「文本分类规则」卡：点「+ 添加」输关键词、
+点现成 `CategorySelectDialog` 选一级 / 二级，列表可改 / 删 / 恢复；
+「车牌号」给快捷 chip。首次进入以代码基线两条（停车 / 车牌号 → 养车 > 停车）
+作种子。设置一级菜单标题去掉「/ 文本诊断」，副标题点明新入口。
+③ **零改解析引擎**：Activity 把列表生成 `文本分类 K = V` 行追加到手写 patch
+之后，`TextIntakeRules.withPatch` 一字未动；结构化行在后 → 同名 key 由列表优先。
+删除默认 key MUST 留一条 `= 留空` 软禁用，否则代码里的默认规则会复活。
+④ 分类路径 MUST 用 `一级 > 二级`：第 29 批 `CategoryDisplay.resolve` 的显示名是
+「一级 / 二级」，`resolveCategoryByPath` 只按 `>` 切，MUST 从实体重拼，
+不能直接用 `displayLabel`。
+⑤ 提示词 / `RULE_PROMPT` 五种格式保留（向后兼容外部 AI 流程），补一句
+「App 内可用列表点 + 添加，不必手写」。规则增补框改叫「其他规则增补」，
+label 改「账单分类映射」。
+
+零改表（version 仍 9）、零改备份 DTO（CURRENT 仍 8）、零改 CSV / 统计 SQL /
+4 Tab / 自动落库门槛，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.85。
+静态脚本 18 → 19（新增 `check_text_category_config.py`）。

@@ -103,7 +103,7 @@ def main():
             e.append("LedgerPrefs 缺: " + k)
 
     settings = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsScreen.kt")
-    for k in ["自动记账 / 文本诊断", "TextIntakeActivity.ACTION_TEXT_INTAKE_DEBUG"]:
+    for k in ["自动记账", "TextIntakeActivity.ACTION_TEXT_INTAKE_DEBUG"]:
         if k not in settings:
             e.append("SettingsScreen 缺内部入口: " + k)
 
@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.85"' not in gd_raw:
-        e.append("版本号未升 0.2.85")
+    if 'defaultVersionName = "0.2.86"' not in gd_raw:
+        e.append("版本号未升 0.2.86")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -322,7 +322,19 @@ def main():
         if k3 not in C(p3):
             e.append("文档未登记：" + p3)
 
-    # ---- 第 102 批：整数金额 / 桌面图标可进 / 返回主账本 / 文本特征分类 ----
+        # ---- 第 107 批：文本分类结构化可配列表 ----
+    act107 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ["TextCategoryConfig.migrateFromPatch", "textCategoryEntries",
+              "effectivePatch", "handBudget", "文本分类规则（按原文关键词预填分类）",
+              "+ 添加", "buildPath(rootName, c.tileName)", "其他规则增补（手写一行词）"]:
+        if k not in act107:
+            e.append("Activity 缺第 107 批结构化规则能力：" + k)
+    if "TextIntakeRules.withPatch(rulePatch)" in act107:
+        e.append("第 107 批 MUST 用 effectivePatch，不能只吃手写 patch")
+    set107 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsScreen.kt")
+    if 'title = "自动记账"' not in set107:
+        e.append("第 107 批设置一级菜单 MUST 去掉「/ 文本诊断」")
+# ---- 第 102 批：整数金额 / 桌面图标可进 / 返回主账本 / 文本特征分类 ----
     man5 = C("app/src/main/AndroidManifest.xml")
     for k in ['android:launchMode="singleTask"',
               'android:taskAffinity="com.zwz.offlineledger.intake"']:

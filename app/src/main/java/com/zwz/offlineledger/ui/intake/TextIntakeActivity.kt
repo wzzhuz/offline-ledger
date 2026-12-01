@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,8 @@ import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
 import com.zwz.offlineledger.core.intake.TextIntakeRules
+import com.zwz.offlineledger.core.intake.TextCategoryConfig
+import com.zwz.offlineledger.core.intake.TextCategoryEntry
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
@@ -123,6 +127,14 @@ class TextIntakeActivity : FragmentActivity() {
         initialRaw = extracted.second
         rawTextState.value = initialRaw
         intakeLog.value = prefs.textIntakeLog
+        // 第 107 批：旧版把「文本分类」手写进 patch，首次启动一次性收进结构化列表，
+        // 并从 patch 剥离。之后列表是唯一入口，MUST NOT 每次组合都重复迁移。
+        if (prefs.textIntakeTextCategoryRules.isBlank()) {
+            val (migrated, cleaned) = TextCategoryConfig.migrateFromPatch(prefs.textIntakeRulePatch)
+            val seed = migrated.ifEmpty { TextCategoryConfig.defaults() }
+            prefs.textIntakeTextCategoryRules = TextCategoryConfig.encode(seed)
+            if (cleaned != prefs.textIntakeRulePatch) prefs.textIntakeRulePatch = cleaned
+        }
         lockCleared = !prefs.appLockEnabled
         lastLaunchWasClipboard = clipboardPending || isClipboardLaunch(intent)
         // 第 102 批：从桌面图标/剪贴板进来时，系统返回键回主账本而不是直接退桌面；
@@ -167,13 +179,38 @@ class TextIntakeActivity : FragmentActivity() {
                 var rulePatch by remember { mutableStateOf(prefs.textIntakeRulePatch.take(TextIntakeRules.MAX_PATCH_CHARS)) }
                 var autoEnabled by remember { mutableStateOf(prefs.textIntakeAutoCommitEnabled) }
                 var tab by remember { mutableStateOf(if (source == ACTION_DEBUG) 1 else 0) }
+                // 第 107 批：结构化「文本分类」列表，点 + 增删，不再手打语法。
+                var textCategoryEntries by remember {
+                    mutableStateOf(TextCategoryConfig.decode(prefs.textIntakeTextCategoryRules))
+                }
+                /** null = 关闭；first = 被编辑的原 key（null 表示新增）；second = 初值。 */
+                var tcDialog by remember { mutableStateOf<Pair<String?, TextCategoryEntry>?>(null) }
+                var tcKeyword by remember { mutableStateOf("") }
+                var tcPath by remember { mutableStateOf("") }
+                var tcShowCategorySheet by remember { mutableStateOf(false) }
+                var tcError by remember { mutableStateOf("") }
+                /** 列表写回 LedgerPrefs 的唯一出口，MUST NOT 直接改 state 不落盘。 */
+                val persistEntries: (List<TextCategoryEntry>) -> Unit = { next ->
+                    textCategoryEntries = next
+                    prefs.textIntakeTextCategoryRules = TextCategoryConfig.encode(next)
+                }
                 // 第 97 批：落库后一键改分类 / 补全对方名，不用跳明细编辑。
                 var showCategoryEditor by remember { mutableStateOf(false) }
                 var categoryOptions by remember { mutableStateOf(emptyList<Pair<Long, String>>()) }
                 var shortcutMessage by remember { mutableStateOf("") }
 
                 val lifecycleOwner = LocalLifecycleOwner.current
-                val patchResult = remember(rulePatch) { TextIntakeRules.withPatch(rulePatch) }
+                // 结构化行追加在手写 patch 之后：同名 key 由列表优先，
+                // 默认基线被删时生成的「= 留空」也能盖住代码里的默认规则。
+                // withPatch 内部会 take(MAX_PATCH_CHARS)，MUST 给结构化行留足预算，
+                // 否则手写规则写多了会把列表整体截掉、静默失效。
+                val structuredLines = TextCategoryConfig.toPatchLines(textCategoryEntries)
+                val handBudget = (TextIntakeRules.MAX_PATCH_CHARS - structuredLines.length - 1)
+                    .coerceAtLeast(0)
+                val effectivePatch = rulePatch.take(handBudget) + "\n" + structuredLines
+                val patchResult = remember(rulePatch, textCategoryEntries) {
+                    TextIntakeRules.withPatch(effectivePatch)
+                }
                 val rules = patchResult.rules
                 val external = initialRaw.isNotBlank() && source != ACTION_DEBUG
                 val previewSource = if (manualMode) ACTION_DEBUG else source
@@ -394,9 +431,139 @@ class TextIntakeActivity : FragmentActivity() {
                                                     )
                                                 }
                                             }
+                                            // ── 第 107 批：结构化「文本分类」列表，入口不再藏在提示词里 ──
                                             Card(modifier = Modifier.fillMaxWidth()) {
                                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text("规则增补（可粘贴 AI 生成的一行词）", style = MaterialTheme.typography.titleSmall)
+                                                    Text("文本分类规则（按原文关键词预填分类）", style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        "原文含关键词就自动带出分类；「车牌号」按车牌格式匹配。" +
+                                                            "优先级：草稿里手选 > 本列表 > 按交易对方的历史推断 > 账单分类映射。",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            "已配置 ${textCategoryEntries.size} 条",
+                                                            modifier = Modifier.weight(1f),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                        )
+                                                        TextButton(onClick = {
+                                                            tcKeyword = ""
+                                                            tcPath = ""
+                                                            tcError = ""
+                                                            tcDialog = null to TextCategoryEntry("", "")
+                                                        }) { Text("+ 添加") }
+                                                    }
+                                                    if (textCategoryEntries.isEmpty()) {
+                                                        Text(
+                                                            "还没有规则。点「+ 添加」，例如关键词「停车场」→「养车 > 停车」。",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                    textCategoryEntries.forEach { e ->
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(e.key, style = MaterialTheme.typography.bodyMedium)
+                                                                Text(
+                                                                    if (TextCategoryConfig.isDisabled(e)) "已禁用" else "→ " + e.path,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = if (TextCategoryConfig.isDisabled(e)) LedgerColors.Neutral
+                                                                    else MaterialTheme.colorScheme.primary,
+                                                                )
+                                                            }
+                                                            if (TextCategoryConfig.isDisabled(e)) {
+                                                                TextButton(onClick = {
+                                                                    persistEntries(TextCategoryConfig.restore(textCategoryEntries, e.key))
+                                                                }) { Text("恢复") }
+                                                            } else {
+                                                                TextButton(onClick = {
+                                                                    tcKeyword = e.key
+                                                                    tcPath = e.path
+                                                                    tcError = ""
+                                                                    tcDialog = e.key to e
+                                                                }) { Text("改") }
+                                                            }
+                                                            TextButton(onClick = {
+                                                                persistEntries(TextCategoryConfig.removeOrDisable(textCategoryEntries, e.key))
+                                                            }) { Text("删除", color = LedgerColors.ExpenseRed) }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            // 添加 / 修改弹窗：关键词 + 现成的一级/二级分类选择器，MUST NOT 手打路径。
+                                            if (tcDialog != null) {
+                                                AlertDialog(
+                                                    onDismissRequest = { tcDialog = null; tcShowCategorySheet = false },
+                                                    title = {
+                                                        Text(if (tcDialog!!.first == null) "添加文本分类规则" else "修改文本分类规则")
+                                                    },
+                                                    text = {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            OutlinedTextField(
+                                                                value = tcKeyword,
+                                                                onValueChange = { tcKeyword = it; tcError = "" },
+                                                                label = { Text("原文关键词") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                            )
+                                                            TextButton(onClick = { tcKeyword = "车牌号"; tcError = "" }) {
+                                                                Text("用「车牌号」")
+                                                            }
+                                                            TextButton(onClick = { tcShowCategorySheet = true }) {
+                                                                Text("分类：" + tcPath.ifBlank { "未选择，点这里选" })
+                                                            }
+                                                            if (tcError.isNotEmpty()) {
+                                                                Text(tcError, style = MaterialTheme.typography.labelSmall, color = LedgerColors.ExpenseRed)
+                                                            }
+                                                        }
+                                                    },
+                                                    confirmButton = {
+                                                        TextButton(onClick = {
+                                                            val key = TextCategoryConfig.sanitizeKey(tcKeyword)
+                                                            if (key == null) { tcError = "关键词不能为空或含 = 号"; return@TextButton }
+                                                            if (tcPath.isBlank() || tcPath == TextCategoryConfig.DISABLED) {
+                                                                tcError = "请先点上面选一个一级 / 二级分类"; return@TextButton
+                                                            }
+                                                            val old = tcDialog!!.first
+                                                            val next = if (old == null)
+                                                                TextCategoryConfig.upsert(textCategoryEntries, key, tcPath)
+                                                            else
+                                                                TextCategoryConfig.replaceKey(textCategoryEntries, old, key, tcPath)
+                                                            persistEntries(next)
+                                                            tcDialog = null
+                                                            tcShowCategorySheet = false
+                                                        }) { Text("保存") }
+                                                    },
+                                                    dismissButton = {
+                                                        TextButton(onClick = { tcDialog = null; tcShowCategorySheet = false }) { Text("取消") }
+                                                    },
+                                                )
+                                            }
+                                            if (tcShowCategorySheet) {
+                                                CategorySelectDialog(
+                                                    categories = pickerCategories.value,
+                                                    type = RecordType.EXPENSE,
+                                                    selectedId = null,
+                                                    allowAll = false,
+                                                    title = "选择分类",
+                                                    onSelect = { c: CategorySelectChoice ->
+                                                        // 第 29 批 displayLabel 是「一级 / 二级」，resolveCategoryByPath 只认 ">"，
+                                                        // MUST 从实体重新拼「一级 > 二级」，不能直接用 displayLabel。
+                                                        val rootName = if (c.level == 1)
+                                                            pickerCategories.value.firstOrNull { it.id == c.rootId }?.name else null
+                                                        tcPath = TextCategoryConfig.buildPath(rootName, c.tileName)
+                                                        tcError = ""
+                                                        tcShowCategorySheet = false
+                                                    },
+                                                    onDismiss = { tcShowCategorySheet = false },
+                                                )
+                                            }
+
+                                            Card(modifier = Modifier.fillMaxWidth()) {
+                                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text("其他规则增补（手写一行词）", style = MaterialTheme.typography.titleSmall)
                                                     OutlinedTextField(
                                                         value = rulePatch,
                                                         onValueChange = {
@@ -405,10 +572,10 @@ class TextIntakeActivity : FragmentActivity() {
                                                             prefs.textIntakeRulePatch = next
                                                         },
                                                         modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
-                                                        label = { Text("状态词 / 优惠词 / 噪声 / 分类映射") },
+                                                        label = { Text("状态词 / 优惠词 / 噪声 / 账单分类映射") },
                                                     )
                                                     Text(
-                                                        "示例：状态词 += 付款完成　优惠词 += 立减金　噪声 += 查看购物详情　分类 文化休闲 = 学习娱乐",
+                                                        "示例：状态词 += 付款完成　优惠词 += 立减金　噪声 += 查看购物详情　分类 文化休闲 = 学习娱乐\n文本分类请用上面的列表点「+ 添加」，不必再手写。",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -765,6 +932,7 @@ class TextIntakeActivity : FragmentActivity() {
 可只写一级分类（如 `文本分类 话费 = 日常`），也可写「一级 > 二级」。
 默认已内置停车与车牌号两条；用同名 key 可改目标分类，写「= 留空」可软禁用。
 分类优先级：我在草稿里手选 > 文本分类规则 > 按交易对方的历史推断 > 账单分类映射。
+第 107 批：App 内「规则与试解析」页已经提供「文本分类规则」列表，点「+ 添加」选一级 / 二级分类即可，用户不必手写这一行；下面的格式仍供复制提示词时兼容使用。
 
 约束：
 1. 只增补词表与分类映射，不要改金额规则、主金额位置、优惠算术校验或自动落库门槛。

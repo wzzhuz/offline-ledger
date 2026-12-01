@@ -53,8 +53,8 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             summary = "加密备份 / CSV / 账单导入 / Firefly III / 快照 / 回收站 / 健康自检"
         ) { onOpen("backup") }
         SettingGroupCard(
-            title = "自动记账 / 文本诊断",
-            summary = "规则增补 / 粘贴原文试解析 / 自动与仅草稿开关 / 结果摘要"
+            title = "自动记账",
+            summary = "文本分类规则 / 规则增补 / 粘贴原文试解析 / 自动与仅草稿开关"
         ) {
             context.startActivity(
                 Intent(context, TextIntakeActivity::class.java).apply {

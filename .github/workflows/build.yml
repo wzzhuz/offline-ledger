@@ -54,6 +54,7 @@ jobs:
           python3 scripts/check_record_order.py
           python3 scripts/check_installment.py
           python3 scripts/check_account_detail_ia.py
+          python3 scripts/check_text_category_config.py
 
       - name: 校验固定签名密钥存在
         run: |

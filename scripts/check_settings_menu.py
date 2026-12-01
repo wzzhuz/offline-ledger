@@ -36,7 +36,7 @@ def main():
                  'TextIntakeActivity.ACTION_TEXT_INTAKE_DEBUG']:
         if card not in top:
             e.append("设置一级丢入口：" + card)
-    for label in ['数据与备份', '自动记账 / 文本诊断', '记账配置',
+    for label in ['数据与备份', '自动记账', '记账配置',
                   '虚拟账本', '偏好', '安全']:
         if 'title = "%s"' % label not in top:
             e.append("设置一级缺卡片：" + label)

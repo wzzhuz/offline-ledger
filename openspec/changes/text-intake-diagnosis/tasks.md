@@ -124,3 +124,11 @@
 - [x] `TextCategoryRulesTest` 9 个 JVM 单测；`check_text_intake.py` 加第 102 批断言；提示词文档 / `RULE_PROMPT` / delta spec 同步为五种格式。
 - [x] 版本号 0.2.80 → 0.2.81；`project.md` / 活文档 §7.82 登记；修提示词文档里「长按图标」过期描述。
 - [ ] 真机：草稿输 `12` 能保存；主 App 打开时点桌面图标能进；返回键与「← 返回主账本」都回主账本；停车原文分类预填「养车 > 停车」且可改可清空；同名规则覆盖生效；第二次分享刷新；支付宝 6 笔零回归。
+
+- [x] 第 107 批：纯 JVM `TextCategoryConfig`（编解码 / 迁移 / upsert / replaceKey / removeOrDisable / restore）
+- [x] 第 107 批：`LedgerPrefs.textIntakeTextCategoryRules` 独立键 + 首次启动一次性迁移
+- [x] 第 107 批：规则页「文本分类规则」卡（+ 添加 / 改 / 删 / 恢复 / 车牌号快捷）与两个并列 Dialog
+- [x] 第 107 批：effectivePatch 追加结构化行，`withPatch` 零改动；设置一级菜单标题去掉「文本诊断」
+- [x] 第 107 批：提示词文档 / `RULE_PROMPT` 补列表入口说明；delta spec / project.md / 活文档 §7.87
+- [x] 第 107 批：`TextCategoryConfigTest` 7 个 JVM 单测；静态脚本 18 → 19；版本 0.2.85 → 0.2.86
+- [ ] 真机：点 + 添加「停车场」选养车 > 停车后试解析命中；删默认停车后不复活且可恢复；旧手写行迁移后 patch 干净；360dp 列表行不截字

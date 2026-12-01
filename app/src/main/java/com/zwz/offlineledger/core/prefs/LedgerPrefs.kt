@@ -63,7 +63,12 @@ class LedgerPrefs(context: Context) {
         get() = sp.getString(KEY_TEXT_INTAKE_RULE_PATCH, null) ?: ""
         set(value) = sp.edit().putString(KEY_TEXT_INTAKE_RULE_PATCH, value).apply()
 
-    var textIntakeAutoCommitEnabled: Boolean
+    /** 第 107 批：结构化「文本分类」规则表，与手写 patch 分开存，避免互相漂移。 */
+    var textIntakeTextCategoryRules: String
+        get() = sp.getString(KEY_TEXT_INTAKE_TEXT_CATEGORY_RULES, null) ?: ""
+        set(value) = sp.edit().putString(KEY_TEXT_INTAKE_TEXT_CATEGORY_RULES, value).apply()
+
+var textIntakeAutoCommitEnabled: Boolean
         get() = sp.getBoolean(KEY_TEXT_INTAKE_AUTO_COMMIT, true)
         set(value) = sp.edit().putBoolean(KEY_TEXT_INTAKE_AUTO_COMMIT, value).apply()
 
@@ -151,6 +156,7 @@ class LedgerPrefs(context: Context) {
         private const val KEY_HIDE_AMOUNTS = "hide_amounts"
         private const val KEY_ACCOUNT_PICKER_LAYOUT = "account_picker_layout"
     private const val KEY_TEXT_INTAKE_RULE_PATCH = "text_intake_rule_patch"
+    private const val KEY_TEXT_INTAKE_TEXT_CATEGORY_RULES = "text_intake_text_category_rules"
     private const val KEY_TEXT_INTAKE_AUTO_COMMIT = "text_intake_auto_commit"
     private const val KEY_TEXT_INTAKE_LOG = "text_intake_log"
         private const val KEY_INSTALLMENT_PLANS = "installment_plans"

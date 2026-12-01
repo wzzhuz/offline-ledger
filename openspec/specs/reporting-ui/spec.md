@@ -3023,3 +3023,15 @@ MUST NOT 留在 active 列表（否则资产页本期对账会凭空多出未到
 - **THEN** 每行 SHALL 显示主标题 / 副行 / 时间 · 账户 / 标签 / 带符号金额，
   与明细页 `RecordRowCard` 完全一致，整行可点进编辑
 - **AND** 内嵌 MUST 最多 10 条，点「查看全部流水」跳明细按账户筛选、不限时间
+
+
+---
+
+### Requirement: 文本分类规则结构化入口（第 107 批）
+
+「文本分类」规则 SHALL 以结构化列表配置（点 + 添加关键词 + 选一级 / 二级分类），
+MUST NOT 要求用户手打 `文本分类 A = B` 语法；列表配置 SHALL 单独存
+`LedgerPrefs`，生成行追加到覆盖层末尾，`TextIntakeRules.withPatch` 零改动。
+删除默认 key SHALL 软禁用而非物理移除，避免代码基线复活。
+设置一级菜单标题 MUST NOT 含「文本诊断」。
+完整 Scenario 见活跃 change `text-intake-diagnosis` 的 delta spec。
