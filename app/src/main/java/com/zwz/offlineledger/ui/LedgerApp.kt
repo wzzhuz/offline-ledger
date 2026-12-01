@@ -209,7 +209,8 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("assets") {
                 AssetsScreen(
                     refreshTick = refreshTick,
-                    onOpenQuickSort = { navController.navigate("account-quick-sort") }
+                    onOpenQuickSort = { navController.navigate("account-quick-sort") },
+                    onEditRecord = { id -> openEditor(id) }
                 )
             }
             // 第 60 批 Q4A：独立「全部账户排序」页，不改 4 Tab 结构。

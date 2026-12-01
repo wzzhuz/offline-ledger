@@ -98,7 +98,12 @@ private val AccountTemplatesCount: Int get() = AccountTemplates.ALL.size
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
+fun AssetsScreen(
+    refreshTick: Int = 0,
+    onOpenQuickSort: () -> Unit = {},
+    /** 第 104 批：账户详情逐笔分期「编辑」跳到那笔流水。 */
+    onEditRecord: (Long) -> Unit = {}
+) {
     val context = LocalContext.current
     val vm: AssetsViewModel = viewModel(
         factory = ledgerFactory(context) { ep ->
@@ -188,6 +193,7 @@ fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
                                 account = account,
                                 dragModifier = dragHandle,
                                 unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
+                                installmentSummary = state.installmentSummaryByAccount[account.id],
                                 onDetail = { detailId = account.id },
                                 onReconcile = { reconcileId = account.id },
                                 onEdit = { editError = null; editAccount = account },
@@ -203,6 +209,7 @@ fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
                             AccountCard(
                                 account = account,
                                 unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
+                                installmentSummary = state.installmentSummaryByAccount[account.id],
                                 onDetail = { detailId = account.id },
                                 onReconcile = { reconcileId = account.id },
                                 onEdit = { editError = null; editAccount = account },
@@ -298,7 +305,8 @@ fun AssetsScreen(refreshTick: Int = 0, onOpenQuickSort: () -> Unit = {}) {
             accountName = state.accounts.firstOrNull { it.id == id }
                 ?.let { accountBaseLabel(it) } ?: "账户详情",
             onDismiss = { detailId = null },
-            onChanged = { vm.reload() }
+            onChanged = { vm.reload() },
+            onEditRecord = { recordId -> detailId = null; onEditRecord(recordId) }
         )
     }
 
@@ -458,7 +466,9 @@ private fun AccountCard(
     onArchived: (Boolean) -> Unit,
     dragModifier: Modifier? = null,
     /** 第 103 批：该账户未到期分期金额；0 表示不显示第二行。 */
-    unbilledCents: Long = 0L
+    unbilledCents: Long = 0L,
+    /** 第 104 批：剩余期数 / 总期数 / 笔数，写进对账行，多笔不逐条铺在卡片上。 */
+    installmentSummary: InstallmentAccountSummary? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     // 第 60 批 Q2A：DropdownMenu 的 Popup dismiss 与 AlertDialog 新窗口同帧会竞争，
@@ -529,9 +539,14 @@ private fun AccountCard(
                 // 第 103 批：主行是全额欠款（进净资产），第二行是银行账单口径的只读对账金额。
                 // formatCents 是隐藏金额唯一出口，两行 MUST 同步遮蔽。
                 if (unbilledCents > 0L) {
+                    val s = installmentSummary
+                    // 第 104 批：3 期首期出账后扣的是剩余 2 期，写清楚，别像「凭空消失」。
+                    val tail = if (s == null) "不含未到期分期"
+                    else "已扣未到期 " + s.remainingPeriods + " 期（共 " + s.totalPeriods +
+                        " 期" + (if (s.planCount > 1) " / " + s.planCount + " 笔" else "") + "）"
                     Text(
                         text = "本期对账 " + formatCents(account.balanceCents + unbilledCents) +
-                            " 元 · 不含未到期分期",
+                            " 元 · " + tail,
                         style = MaterialTheme.typography.labelSmall,
                         color = LedgerColors.Neutral,
                         maxLines = 1,

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.core.AccountQuickCandidates
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -48,12 +49,17 @@ data class EditorState(
     val tagNames: List<String> = emptyList(),
     val excludeFromStats: Boolean = false,
     val loaded: Boolean = false,
-    /** 第 103 批：分期仅对「新建 EXPENSE」开放；编辑态不重复建计划。 */
+    /** 第 104 批：编辑态 MUST 回填并按 recordId 原地更新计划，MUST NOT 只挡不修。 */
     val isEditing: Boolean = false,
     val installmentEnabled: Boolean = false,
     val installmentPerYuan: String = "",
     val installmentPeriods: String = "",
-    val installmentFirstYm: Int = 0
+    /** 首期出账月 YYYYMM 文本；留空 = 按消费日与账单日自动推断。 */
+    val installmentFirstYm: String = "",
+    /** 每月账单日 1~28 文本；留空 = 按 1 日。 */
+    val installmentBillingDay: String = "",
+    /** 编辑态回填的结清标记；关闭分期 / 改类型时计划整体删除。 */
+    val installmentSettled: Boolean = false
 )
 
 class RecordEditorViewModel(
@@ -194,6 +200,9 @@ class RecordEditorViewModel(
                 if (r == null) {
                     _state.value = EditorState(loaded = true)
                 } else {
+                    // 第 104 批：按 recordId 找回未结束（或已结清）的分期计划并回填。
+                    val existingPlan = InstallmentCodec.decode(prefs.installmentPlansRaw)
+                        .firstOrNull { it.recordId == recordId }
                     _state.value = EditorState(
                         type = r.type,
                         isEditing = true,
@@ -216,7 +225,15 @@ class RecordEditorViewModel(
                         extraAsDiscount = (r.feeCents ?: 0L) < 0L,
                         tagNames = repository.tagNames(recordId),
                         excludeFromStats = r.excludeFromStats,
-                        loaded = true
+                        loaded = true,
+                        installmentEnabled = existingPlan != null,
+                        installmentPerYuan = existingPlan?.let {
+                            Cents(it.perPeriodCents).toYuanString()
+                        } ?: "",
+                        installmentPeriods = existingPlan?.totalPeriods?.toString() ?: "",
+                        installmentFirstYm = existingPlan?.firstYearMonth?.toString() ?: "",
+                        installmentBillingDay = existingPlan?.billingDayOfMonth?.toString() ?: "",
+                        installmentSettled = existingPlan?.settled ?: false
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -412,9 +429,12 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(excludeFromStats = v)
     }
 
-    /** 第 103 批：分期区块的四个纯 state 入口，落库前统一校验。 */
+    /** 第 104 批：分期区块即时写 state（误关面板不回滚），落库前统一校验。 */
     fun setInstallmentEnabled(v: Boolean) {
-        _state.value = _state.value.copy(installmentEnabled = v)
+        _state.value = _state.value.copy(
+            installmentEnabled = v,
+            installmentSettled = if (v) _state.value.installmentSettled else false
+        )
     }
 
     fun setInstallmentPerYuan(v: String) {
@@ -425,8 +445,16 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(installmentPeriods = v)
     }
 
-    fun setInstallmentFirstYm(v: Int) {
+    fun setInstallmentFirstYm(v: String) {
         _state.value = _state.value.copy(installmentFirstYm = v)
+    }
+
+    fun setInstallmentBillingDay(v: String) {
+        _state.value = _state.value.copy(installmentBillingDay = v)
+    }
+
+    fun setInstallmentSettled(v: Boolean) {
+        _state.value = _state.value.copy(installmentSettled = v)
     }
 
     /** 返回 null 表示保存成功，否则返回可直接展示给用户的错误文案。 */
@@ -466,13 +494,17 @@ class RecordEditorViewModel(
             return e.message ?: "金额格式非法"
         }
         if (amountCents <= 0L) return "金额必须大于 0"
+        val ld = LedgerClock.fromEpochMilli(s.timestamp)
 
-        // 第 103 批：分期参数先校验，避免「流水已写、计划非法」的半截状态。
+        // 第 104 批：分期参数先校验，避免「流水已写、计划非法」的半截状态。
+        // 编辑态也走这里（MUST 允许改未结束的分期）；关闭开关 / 改成非支出 → 删除计划。
         // 3B：每期 × 期数允许不等于本笔金额，差额作手续费 / 尾差显式留存，不拦保存。
         val installmentPerCents: Long?
         val installmentPeriods: Int?
+        val installmentFirstYmVal: Int?
+        val installmentBillingDayVal: Int?
         val installmentCurrency: String
-        if (s.installmentEnabled && s.type == RecordType.EXPENSE && editingId == null) {
+        if (s.installmentEnabled && s.type == RecordType.EXPENSE) {
             installmentPerCents = try {
                 Cents.fromYuan(s.installmentPerYuan.trim()).value
             } catch (e: IllegalArgumentException) {
@@ -482,11 +514,25 @@ class RecordEditorViewModel(
             val n = s.installmentPeriods.trim().toIntOrNull()
             if (n == null || n !in 2..60) return "总期数需为 2~60 的整数"
             installmentPeriods = n
+            val rawDay = s.installmentBillingDay.trim()
+            val day = if (rawDay.isBlank()) 1 else rawDay.toIntOrNull()
+            if (day == null || day !in 1..28) return "每月账单日需为 1~28 的整数"
+            installmentBillingDayVal = day
+            val rawYm = s.installmentFirstYm.trim()
+            val explicitYm = if (rawYm.isBlank()) null else rawYm.toIntOrNull()
+            if (!rawYm.isBlank() &&
+                (explicitYm == null || explicitYm !in 190001..999912 || explicitYm % 100 !in 1..12)
+            ) return "首期出账月需为 YYYYMM（如 202612）"
+            // 留空则按「消费日晚于账单日 → 次月」推断，用户可填覆盖。
+            installmentFirstYmVal = explicitYm
+                ?: InstallmentMath.inferFirstYearMonth(ld.localDate, day)
             installmentCurrency = s.fromAccountId?.let { accountDao.byId(it) }?.currencyCode
                 ?: prefs.defaultCurrency
         } else {
             installmentPerCents = null
             installmentPeriods = null
+            installmentFirstYmVal = null
+            installmentBillingDayVal = null
             installmentCurrency = prefs.defaultCurrency
         }
 
@@ -542,7 +588,6 @@ class RecordEditorViewModel(
             }
         }
 
-        val ld = LedgerClock.fromEpochMilli(s.timestamp)
         val entity = RecordEntity(
             id = editingId ?: 0L,
             type = s.type,
@@ -562,14 +607,19 @@ class RecordEditorViewModel(
             feeCents = feeCents
         )
         return try {
+            val perCents = installmentPerCents
+            val periods = installmentPeriods
+            val firstYm = installmentFirstYmVal
+            val billingDay = installmentBillingDayVal
+            val fromId = s.fromAccountId
+            val plans = InstallmentCodec.decode(prefs.installmentPlansRaw)
             if (editingId == null) {
                 val newId = repository.insertRecord(entity)
                 repository.setRecordTags(newId, s.tagNames)
                 // 第 103 批：消费一次性全额记账后登记分期计划，只影响只读对账显示。
-                val perCents = installmentPerCents
-                val periods = installmentPeriods
-                val fromId = s.fromAccountId
-                if (perCents != null && periods != null && fromId != null) {
+                if (perCents != null && periods != null && firstYm != null &&
+                    billingDay != null && fromId != null
+                ) {
                     val plan = InstallmentPlan(
                         id = InstallmentCodec.newId(),
                         recordId = newId,
@@ -577,18 +627,42 @@ class RecordEditorViewModel(
                         amountCents = amountCents,
                         perPeriodCents = perCents,
                         totalPeriods = periods,
-                        firstYearMonth = ld.yearMonth,
+                        firstYearMonth = firstYm,
                         currencyCode = installmentCurrency,
                         feeOrTailCents = amountCents - perCents * periods,
+                        billingDayOfMonth = billingDay,
+                        settled = s.installmentSettled,
                         createdAt = System.currentTimeMillis()
                     )
-                    prefs.installmentPlansRaw = InstallmentCodec.encode(
-                        InstallmentCodec.decode(prefs.installmentPlansRaw) + plan
-                    )
+                    prefs.installmentPlansRaw = InstallmentCodec.encode(plans + plan)
                 }
             } else {
                 repository.updateRecord(entity)
                 repository.setRecordTags(editingId!!, s.tagNames)
+                // 第 104 批：按 recordId 原地更新，MUST NOT 新建重复计划。
+                // 关掉分期 / 把支出改成收入或转账 / 改了账户 → 同步或整体删除。
+                val old = plans.firstOrNull { it.recordId == editingId }
+                val keep = plans.filterNot { it.recordId == editingId }
+                val next = if (perCents != null && periods != null && firstYm != null &&
+                    billingDay != null && fromId != null
+                ) {
+                    val updated = InstallmentPlan(
+                        id = old?.id ?: InstallmentCodec.newId(),
+                        recordId = editingId!!,
+                        accountId = fromId,
+                        amountCents = amountCents,
+                        perPeriodCents = perCents,
+                        totalPeriods = periods,
+                        firstYearMonth = firstYm,
+                        currencyCode = installmentCurrency,
+                        feeOrTailCents = amountCents - perCents * periods,
+                        billingDayOfMonth = billingDay,
+                        settled = s.installmentSettled,
+                        createdAt = old?.createdAt ?: System.currentTimeMillis()
+                    )
+                    keep + updated
+                } else keep
+                prefs.installmentPlansRaw = InstallmentCodec.encode(next)
             }
             null
         } catch (e: Exception) {

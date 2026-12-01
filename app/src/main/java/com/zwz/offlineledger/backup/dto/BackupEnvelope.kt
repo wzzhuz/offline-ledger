@@ -14,7 +14,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，旧备份缺 description 键按空串解析。
     // 第 103 批：BackupPayload 增加 installmentPlans（带默认空列表），CURRENT 升 6；
     // MIN_SUPPORTED 仍为 1，旧备份缺该键解析为空列表，分期对账行不显示。
-    const val CURRENT: Int = 6
+    // 第 104 批：BackupInstallmentPlan 增加 billingDayOfMonth（默认 1），CURRENT 升 7；
+    // MIN_SUPPORTED 仍为 1，v6 备份缺该键按 1 兼容。
+    const val CURRENT: Int = 7
     const val MIN_SUPPORTED: Int = 1
 }
 

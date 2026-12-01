@@ -104,6 +104,8 @@ data class BackupInstallmentPlan(
     val currencyCode: String = "HKD",
     /** 3B：本笔金额与「每期×期数」的差额，作手续费 / 尾差显式留存。 */
     val feeOrTailCents: Long = 0L,
+    /** 第 104 批：每月账单日 1~28；v6 备份缺键按 1 兼容（当月 1 日出账）。 */
+    val billingDayOfMonth: Int = 1,
     val settled: Boolean = false,
     val createdAt: Long = 0L
 )

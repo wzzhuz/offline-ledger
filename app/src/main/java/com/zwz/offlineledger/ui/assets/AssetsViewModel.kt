@@ -32,7 +32,17 @@ data class AssetsUiState(
     /** 第三批：归档账户不再消失，可一键显示 / 恢复。 */
     val showArchived: Boolean = false,
     /** 第 103 批：账户 id → 该账户未到期分期金额；只读显示用，不改余额。 */
-    val unbilledByAccount: Map<Long, Long> = emptyMap()
+    val unbilledByAccount: Map<Long, Long> = emptyMap(),
+    /** 第 104 批：卡片上写清剩余期数 / 笔数，避免「3 期怎么只剩 1 期」的困惑。 */
+    val installmentSummaryByAccount: Map<Long, InstallmentAccountSummary> = emptyMap()
+)
+
+/** 第 104 批：多笔分期的卡片级摘要，逐笔明细在账户详情看。 */
+data class InstallmentAccountSummary(
+    val unbilledCents: Long,
+    val remainingPeriods: Int,
+    val totalPeriods: Int,
+    val planCount: Int
 )
 
 class AssetsViewModel(
@@ -62,17 +72,31 @@ class AssetsViewModel(
                 }
             // 第 103 批：只读推算，MUST NOT 写流水 / 改余额；按账户币种严格不混算，
             // 计划自带 currencyCode，账户侧筛选在 UI 用 accountId 对齐。
-            val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).yearMonth
-            val unbilledByAccount = InstallmentCodec.decode(prefs.installmentPlansRaw)
+            // 第 104 批：按「出账日 <= 今天」比较，MUST NOT 再按月份粗算
+            // （账单日与消费日错开时会差整整一期）。
+            val currentLocalDate = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
+            val grouped = InstallmentCodec.decode(prefs.installmentPlansRaw)
                 .groupBy { it.accountId }
-                .mapValues { (_, plans) ->
-                    plans.sumOf { InstallmentMath.unbilledCents(it, currentYm) }
-                }
-                .filterValues { it > 0L }
+            val unbilledByAccount = grouped.mapValues { (_, plans) ->
+                plans.sumOf { InstallmentMath.unbilledCents(it, currentLocalDate) }
+            }.filterValues { it > 0L }
+            val summaryByAccount = grouped.mapValues { (_, plans) ->
+                InstallmentAccountSummary(
+                    unbilledCents = plans.sumOf {
+                        InstallmentMath.unbilledCents(it, currentLocalDate)
+                    },
+                    remainingPeriods = plans.sumOf {
+                        InstallmentMath.remainingPeriods(it, currentLocalDate)
+                    },
+                    totalPeriods = plans.sumOf { it.totalPeriods },
+                    planCount = plans.size
+                )
+            }.filterValues { it.unbilledCents > 0L }
             _state.value = _state.value.copy(
                 accounts = accounts,
                 groups = groups,
-                unbilledByAccount = unbilledByAccount
+                unbilledByAccount = unbilledByAccount,
+                installmentSummaryByAccount = summaryByAccount
             )
         }
     }

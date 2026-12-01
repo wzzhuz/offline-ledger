@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -43,7 +46,9 @@ fun AccountDetailDialog(
     accountId: Long,
     accountName: String,
     onDismiss: () -> Unit,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    /** 第 104 批：逐笔分期「编辑」跳到那笔流水，复用记一笔编辑态的分期设置。 */
+    onEditRecord: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm: AccountDetailViewModel = viewModel(
@@ -96,8 +101,11 @@ fun AccountDetailDialog(
                 )
                 // 第 103 批：主行是全额欠款（进净资产），这一行是银行账单口径的只读对账金额。
                 // formatCents 是隐藏金额唯一出口，两行 MUST 同步遮蔽。
-                val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).yearMonth
-                val unbilled = plans.sumOf { InstallmentMath.unbilledCents(it, currentYm) }
+                // 第 104 批：按「出账日 <= 今天」比较，不再按月份粗算。
+                val currentLocalDate = LedgerClock.fromEpochMilli(
+                    System.currentTimeMillis()
+                ).localDate
+                val unbilled = plans.sumOf { InstallmentMath.unbilledCents(it, currentLocalDate) }
                 if (unbilled > 0L) {
                     Text(
                         text = "本期对账 " + formatCents(acc.balanceCents + unbilled) +
@@ -108,37 +116,65 @@ fun AccountDetailDialog(
                 }
                 if (plans.isNotEmpty()) {
                     Text(
-                        text = "分期计划（${plans.size}）",
+                        text = "分期计划（${plans.size} 笔）",
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(top = 8.dp)
                     )
-                    plans.forEach { p ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "每期 " + formatCents(p.perPeriodCents) + " 元 × " +
-                                        p.totalPeriods + " 期 · 首期 " + p.firstYearMonth +
-                                        if (p.settled) " · 已结清" else "",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = "本笔 " + formatCents(p.amountCents) +
-                                        " 元 · 差额 " + formatCents(p.feeOrTailCents) + " 元",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerColors.Neutral
-                                )
-                            }
-                            if (!p.settled) {
+                    // 多笔时给分期块独立滚动上限，避免把下方流水列表挤出屏幕。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        plans.forEach { p ->
+                            val elapsed = InstallmentMath.elapsedPeriods(p, currentLocalDate)
+                            val remaining = InstallmentMath.remainingPeriods(p, currentLocalDate)
+                            val firstDate = InstallmentMath.periodBillingDate(p, 1)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "每期 " + formatCents(p.perPeriodCents) + " 元 × " +
+                                            p.totalPeriods + " 期 · 已出 " + elapsed +
+                                            " 期 / 剩余 " + remaining + " 期" +
+                                            if (p.settled) " · 已结清" else "",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        text = "首期出账 " + MonthRange.dateLabel(firstDate) +
+                                            " · 每月 " + p.billingDayOfMonth + " 日 · 未到期 " +
+                                            formatCents(
+                                                InstallmentMath.unbilledCents(p, currentLocalDate)
+                                            ) + " 元",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LedgerColors.Neutral
+                                    )
+                                    Text(
+                                        text = "本笔 " + formatCents(p.amountCents) +
+                                            " 元 · 差额 " + formatCents(p.feeOrTailCents) + " 元",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LedgerColors.Neutral
+                                    )
+                                }
                                 TextButton(onClick = {
-                                    val updated = InstallmentCodec.decode(prefs.installmentPlansRaw)
-                                        .map { if (it.id == p.id) it.copy(settled = true) else it }
-                                    prefs.installmentPlansRaw = InstallmentCodec.encode(updated)
-                                    planVersion++
-                                    onChanged()
-                                }) { Text("标记结清") }
+                                    onDismiss()
+                                    onEditRecord(p.recordId)
+                                }) { Text("编辑") }
+                                if (!p.settled) {
+                                    TextButton(onClick = {
+                                        val updated = InstallmentCodec.decode(
+                                            prefs.installmentPlansRaw
+                                        ).map {
+                                            if (it.id == p.id) it.copy(settled = true) else it
+                                        }
+                                        prefs.installmentPlansRaw = InstallmentCodec.encode(updated)
+                                        planVersion++
+                                        onChanged()
+                                    }) { Text("标记结清") }
+                                }
                             }
                         }
                     }
