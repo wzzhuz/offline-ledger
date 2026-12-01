@@ -182,3 +182,54 @@ fun BackupInstallmentPlan.toPlan(): InstallmentPlan = InstallmentPlan(
     billingDayOfMonth = billingDayOfMonth,
     settled = settled, createdAt = createdAt
 )
+
+/**
+ * 第 105 批 2C：分期计划随回收站生命周期搬移的纯 JVM 出口。
+ *
+ * 删除流水 MUST NOT 物理删计划（回收站恢复后要原样回来），也 MUST NOT
+ * 把计划留在 active 列表里（否则资产页对账金额会凭空多出未到期金额）。
+ * 三个动作全部在这里成对返回，Repository 只负责把两串写回 LedgerPrefs。
+ */
+object InstallmentTrash {
+
+    /** 删除流水：active 去掉该 recordId，命中的计划并入 trashed（按 id 去重）。 */
+    fun moveToTrash(
+        active: List<InstallmentPlan>,
+        trashed: List<InstallmentPlan>,
+        recordId: Long
+    ): Pair<List<InstallmentPlan>, List<InstallmentPlan>> {
+        val moved = active.filter { it.recordId == recordId }
+        if (moved.isEmpty()) return active to trashed
+        val kept = active.filterNot { it.recordId == recordId }
+        val nextTrash = (trashed + moved).distinctBy { it.id }
+        return kept to nextTrash
+    }
+
+    /** 从回收站恢复流水：trashed 去掉该 recordId，命中的计划搬回 active。 */
+    fun restoreFromTrash(
+        active: List<InstallmentPlan>,
+        trashed: List<InstallmentPlan>,
+        recordId: Long
+    ): Pair<List<InstallmentPlan>, List<InstallmentPlan>> {
+        val moved = trashed.filter { it.recordId == recordId }
+        if (moved.isEmpty()) return active to trashed
+        val keptTrash = trashed.filterNot { it.recordId == recordId }
+        val nextActive = (active + moved).distinctBy { it.id }
+        return nextActive to keptTrash
+    }
+
+    /** 彻底清除单条回收站条目：配套计划一并丢弃。 */
+    fun purge(
+        trashed: List<InstallmentPlan>,
+        recordId: Long
+    ): List<InstallmentPlan> = trashed.filterNot { it.recordId == recordId }
+
+    /** 账户被物理删除：两个列表里挂在该账户上的计划都 MUST NOT 残留。 */
+    fun dropByAccount(
+        active: List<InstallmentPlan>,
+        trashed: List<InstallmentPlan>,
+        accountId: Long
+    ): Pair<List<InstallmentPlan>, List<InstallmentPlan>> =
+        active.filterNot { it.accountId == accountId } to
+            trashed.filterNot { it.accountId == accountId }
+}

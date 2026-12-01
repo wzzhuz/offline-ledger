@@ -16,7 +16,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，旧备份缺该键解析为空列表，分期对账行不显示。
     // 第 104 批：BackupInstallmentPlan 增加 billingDayOfMonth（默认 1），CURRENT 升 7；
     // MIN_SUPPORTED 仍为 1，v6 备份缺该键按 1 兼容。
-    const val CURRENT: Int = 7
+    // 第 105 批：BackupPayload 增加 installmentTrashPlans（回收站配套分期计划），
+    // CURRENT 升 8；MIN_SUPPORTED 仍为 1，v7 及更早备份缺键按空列表兼容。
+    const val CURRENT: Int = 8
     const val MIN_SUPPORTED: Int = 1
 }
 
@@ -45,5 +47,6 @@ data class BackupCounts(
     val recurringRules: Int = 0,
     val budgets: Int = 0,
     /** 第 103 批：分期计划条数；旧备份缺键为 0。 */
-    val installmentPlans: Int = 0
+    val installmentPlans: Int = 0,
+    val installmentTrashPlans: Int = 0
 )

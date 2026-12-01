@@ -111,6 +111,51 @@ class InstallmentMathTest {
         assertEquals(-38000L, InstallmentMath.reconcileCents(-138000L, listOf(p), 20261114))
     }
 
+    /**
+     * 第 105 批 2C：删除流水后计划 MUST NOT 留在 active（否则资产页对账金额虚高），
+     * 也 MUST NOT 被物理删（回收站恢复后要原样回来）。
+     */
+    @Test
+    fun installmentTrashMoveRestoreAndPurge() {
+        val p = plan()
+        val other = plan(id = "ip-other").copy(recordId = 2L)
+        val today = 20261114
+
+        // 删流水 1：active 只剩另一笔，未到期金额从 1000+1000 降到 1000 元
+        val (active1, trashed1) = InstallmentTrash.moveToTrash(
+            listOf(p, other), emptyList(), 1L
+        )
+        assertEquals(listOf(other.id), active1.map { it.id })
+        assertEquals(listOf(p.id), trashed1.map { it.id })
+        assertEquals(100000L, InstallmentMath.unbilledCents(other, today))
+        assertEquals(0L, active1.filter { it.recordId == 1L }.sumOf {
+            InstallmentMath.unbilledCents(it, today)
+        })
+
+        // 重复删同一笔 MUST NOT 把计划复制两份
+        val (active1b, trashed1b) = InstallmentTrash.moveToTrash(active1, trashed1, 1L)
+        assertEquals(active1.map { it.id }, active1b.map { it.id })
+        assertEquals(1, trashed1b.size)
+
+        // 从回收站恢复：计划原样回来，未到期金额恢复
+        val (active2, trashed2) = InstallmentTrash.restoreFromTrash(active1, trashed1, 1L)
+        assertEquals(setOf(p.id, other.id), active2.map { it.id }.toSet())
+        assertTrue(trashed2.isEmpty())
+        assertEquals(200000L, active2.sumOf { InstallmentMath.unbilledCents(it, today) })
+
+        // 彻底清除单条回收站条目：配套计划一并丢弃，另一笔不受影响
+        val (_, trashed3) = InstallmentTrash.moveToTrash(active2, emptyList(), 1L)
+        val kept = InstallmentTrash.purge(trashed3, 1L)
+        assertTrue(kept.isEmpty())
+
+        // 账户被物理删除：两个列表里挂它的计划都清掉
+        val (a4, t4) = InstallmentTrash.dropByAccount(
+            listOf(p, other), listOf(p), 7L
+        )
+        assertTrue(a4.isEmpty())
+        assertTrue(t4.isEmpty())
+    }
+
     @Test
     fun codecRoundTripDirtyRowsAndLegacyElevenSegments() {
         val list = listOf(plan(), plan(id = "ip-test-2", firstYm = 202701))

@@ -57,7 +57,8 @@ class TrashViewModel(
 
     fun purge(originalId: Long) {
         viewModelScope.launch {
-            trashDao.deleteByOriginalId(originalId)
+            // 第 105 批 2C：走 Repository 事务，配套分期计划一并丢弃。
+            repository.purgeTrashRecord(originalId)
             reload()
         }
     }

@@ -395,9 +395,10 @@ fun RecordEditorDialog(
     }
 
     if (showTagPicker) {
+        // 第 105 批 1A：标签改底部 sheet + 即时写 state，关闭 MUST NOT 回滚已选标签。
         TagPickerDialog(
             selected = state.tagNames,
-            onConfirm = { vm.setTags(it); showTagPicker = false },
+            onTagsChange = { vm.setTags(it) },
             onDismiss = { showTagPicker = false }
         )
     }
@@ -957,13 +958,16 @@ private fun EntryChipBar(
     val tagLabel = if (state.tagNames.isEmpty()) "标签" else "#" + state.tagNames.size
     val extraLabel = if (isTransfer) "手续费" else "优惠"
     val noteMarked = state.note.isNotBlank() || state.excludeFromStats
+    // 第 105 批：模板是预填草稿、不关联历史流水。编辑态那枚 chip 点了什么都不弹
+    // （when 分支被 recordId == null 挡掉），是死入口，MUST NOT 渲染。
+    val templateChips = if (state.isEditing) emptyList()
+    else listOf(EntryChip("模板", 0.9f, false, onTemplate))
     val chips: List<EntryChip> = when {
         isTransfer -> listOf(
             EntryChip("备注", 2.0f, noteMarked, onNote),
             EntryChip(extraLabel, 1.6f, state.extraExpr.isNotBlank(), onExtra),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag),
-            EntryChip("模板", 0.9f, false, onTemplate)
-        )
+            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
+        ) + templateChips
         state.type == RecordType.EXPENSE -> listOf(
             EntryChip(accountLabel, 1.8f, false, onAccount),
             EntryChip("备注", 1.4f, noteMarked, onNote),
@@ -971,16 +975,14 @@ private fun EntryChipBar(
             // 第 82 批教训：chip 只固定显示「分期」，值一律走右上角小圆点，
             // MUST NOT 把「3 期 × 200」拼进 label 造成 ellipsis。
             EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag),
-            EntryChip("模板", 0.9f, false, onTemplate)
-        )
+            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
+        ) + templateChips
         else -> listOf(
             EntryChip(accountLabel, 2.2f, false, onAccount),
             EntryChip("备注", 1.7f, noteMarked, onNote),
             EntryChip(extraLabel, 1.3f, state.extraExpr.isNotBlank(), onExtra),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag),
-            EntryChip("模板", 0.9f, false, onTemplate)
-        )
+            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
+        ) + templateChips
     }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

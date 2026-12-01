@@ -129,7 +129,9 @@ data class BackupPayload(
     /** 第 75 批：标签定义；旧备份缺键按空列表兼容。 */
     val tags: List<BackupTag> = emptyList(),
     /** 第 103 批：分期计划；旧备份缺键按空列表兼容。 */
-    val installmentPlans: List<BackupInstallmentPlan> = emptyList()
+    val installmentPlans: List<BackupInstallmentPlan> = emptyList(),
+    /** 第 105 批 2C：回收站里流水配套的分期计划；v7 及更早备份缺键按空列表兼容。 */
+    val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList()
 )
 
 /** 顶层信封。BackupEnvelope 的四项头部字段一个字不改。 */
@@ -155,6 +157,8 @@ data class LedgerSnapshot(
     val tags: List<BackupTag> = emptyList(),
     /** 第 103 批：分期计划；缺键按空列表兼容。 */
     val installmentPlans: List<BackupInstallmentPlan> = emptyList(),
+    /** 第 105 批 2C：回收站配套分期计划，随 trash 一起往返。 */
+    val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList(),
     val exportedAtEpochMilli: Long = 0L,
     val currencyCode: String = "HKD",
     val schemaVersion: Int = BackupSchema.CURRENT

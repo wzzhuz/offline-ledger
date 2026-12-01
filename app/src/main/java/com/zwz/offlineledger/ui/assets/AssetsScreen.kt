@@ -101,8 +101,8 @@ private val AccountTemplatesCount: Int get() = AccountTemplates.ALL.size
 fun AssetsScreen(
     refreshTick: Int = 0,
     onOpenQuickSort: () -> Unit = {},
-    /** 第 104 批：账户详情逐笔分期「编辑」跳到那笔流水。 */
-    onEditRecord: (Long) -> Unit = {}
+    /** 第 105 批 3A：短按整张账户卡直接进独立详情页，不再点右侧 ⋮。 */
+    onOpenDetail: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm: AssetsViewModel = viewModel(
@@ -119,11 +119,8 @@ fun AssetsScreen(
 
     var showAdd by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
-    var detailId by remember { mutableStateOf<Long?>(null) }
-    var reconcileId by remember { mutableStateOf<Long?>(null) }
-    var editAccount by remember { mutableStateOf<AccountEntity?>(null) }
-    var editError by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<AccountEntity?>(null) }
+    // 第 105 批 3A：对账 / 编辑 / 删除 / 归档 / 详情 / 上移下移全部收敛到
+    // 独立「账户详情」页右上角的 ⋮；资产页不再持有这些弹窗状态。
 
     // 第 20 批：资产页 LazyColumn + reorderable 3.1.0，本批原样保留。
     val listState = rememberLazyListState()
@@ -194,12 +191,7 @@ fun AssetsScreen(
                                 dragModifier = dragHandle,
                                 unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
                                 installmentSummary = state.installmentSummaryByAccount[account.id],
-                                onDetail = { detailId = account.id },
-                                onReconcile = { reconcileId = account.id },
-                                onEdit = { editError = null; editAccount = account },
-                                onDelete = { deleting = account },
-                                onMove = { d -> scope.launch { vm.moveAccount(account.id, d) } },
-                                onArchived = { a -> scope.launch { vm.setArchived(account.id, a) } }
+                                onClick = { onOpenDetail(account.id) }
                             )
                         }
                     }
@@ -210,12 +202,7 @@ fun AssetsScreen(
                                 account = account,
                                 unbilledCents = state.unbilledByAccount[account.id] ?: 0L,
                                 installmentSummary = state.installmentSummaryByAccount[account.id],
-                                onDetail = { detailId = account.id },
-                                onReconcile = { reconcileId = account.id },
-                                onEdit = { editError = null; editAccount = account },
-                                onDelete = { deleting = account },
-                                onMove = { d -> scope.launch { vm.moveAccount(account.id, d) } },
-                                onArchived = { a -> scope.launch { vm.setArchived(account.id, a) } }
+                                onClick = { onOpenDetail(account.id) }
                             )
                         }
                     }
@@ -249,74 +236,6 @@ fun AssetsScreen(
         )
     }
 
-    editAccount?.let { account ->
-        EditAccountDialog(
-            account = account,
-            onDismiss = { editAccount = null },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef ->
-                scope.launch {
-                    val err = vm.editAccount(
-                        account, name, type, initial, limit, cc, include, last4, cardKind, iconRef
-                    )
-                    if (err == null) { editAccount = null; editError = null } else editError = err
-                }
-            },
-            errorText = editError
-        )
-    }
-
-    deleting?.let { account ->
-        // 第 60 批 Q2A：真机反馈「点删除没弹窗」。除了在 AccountCard 里用
-        // pendingDelete + LaunchedEffect(menu) 把触发与 DropdownMenu dismiss 解耦，
-        // 弹窗本身也补上账户名 / 余额 / 红字警示 /「确认删除」四个明确要素。
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("删除账户") },
-            text = {
-                Column {
-                    // 第 62 批：删除确认也要能看出删的是哪张卡。
-                    Text("账户：" + accountBaseLabel(account), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "当前余额：" + formatCents(account.balanceCents),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "⚠ 有流水的账户不能删除，只能归档；此操作不可撤销。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerColors.ExpenseRed
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch { vm.deleteAccount(account.id) }
-                    deleting = null
-                }) { Text("确认删除", color = LedgerColors.ExpenseRed) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }
-        )
-    }
-
-    detailId?.let { id ->
-        AccountDetailDialog(
-            accountId = id,
-            // 第 62 批：账户详情标题带卡号，多张同名卡不混淆。
-            accountName = state.accounts.firstOrNull { it.id == id }
-                ?.let { accountBaseLabel(it) } ?: "账户详情",
-            onDismiss = { detailId = null },
-            onChanged = { vm.reload() },
-            onEditRecord = { recordId -> detailId = null; onEditRecord(recordId) }
-        )
-    }
-
-    reconcileId?.let { id ->
-        ReconcileDialog(
-            accountId = id,
-            onDismiss = { reconcileId = null },
-            onDone = { vm.reload() }
-        )
-    }
 }
 
 /**
@@ -451,36 +370,22 @@ private fun EmptyHint(text: String) {
 /**
  * 第 59 批：紧凑账户行。
  * - 仍是纯行 + `ListDivider()`，MUST NOT 用 Card / 阴影（基线）。
- * - 5 个横排 MiniAction 删除，7 项操作收进单「⋮」菜单。
+ * - 第 105 批 3A：卡片右侧 ⋮ 与 7 项菜单整体撤掉，操作收进独立详情页右上角 ⋮。
+ * - 整卡短按进详情页；长按仍由 dragModifier 拖动排序，上移 / 下移菜单项已砍。
  * - 图标复用 `CategoryIcon`（中性圆 + 首字），零新增资源、零在线下载。
  * - 拖柄挂整格，MUST NOT 再显示「≡」。
  */
 @Composable
 private fun AccountCard(
     account: AccountEntity,
-    onDetail: () -> Unit,
-    onReconcile: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onMove: (Int) -> Unit,
-    onArchived: (Boolean) -> Unit,
+    /** 第 105 批 3A：整卡短按进独立详情页；长按仍由 dragModifier 拖动排序。 */
+    onClick: () -> Unit,
     dragModifier: Modifier? = null,
     /** 第 103 批：该账户未到期分期金额；0 表示不显示第二行。 */
     unbilledCents: Long = 0L,
     /** 第 104 批：剩余期数 / 总期数 / 笔数，写进对账行，多笔不逐条铺在卡片上。 */
     installmentSummary: InstallmentAccountSummary? = null
 ) {
-    var menu by remember { mutableStateOf(false) }
-    // 第 60 批 Q2A：DropdownMenu 的 Popup dismiss 与 AlertDialog 新窗口同帧会竞争，
-    // 真机表现为「点删除没弹窗」。把触发延迟到 menu 完全关闭之后。
-    var pendingDelete by remember { mutableStateOf(false) }
-    LaunchedEffect(menu) {
-        if (!menu && pendingDelete) {
-            pendingDelete = false
-            onDelete()
-        }
-    }
-
     // 第 60 批 Q3A：cardLast4 是单一真相源；旧库 name 已含 " (1122)" 时
     // 不再追加，MUST NOT 出现「中行储蓄卡(1122)(1122)」。
     // 第 61 批：与记一笔 / 独立排序页共用同一组合点，旧库后缀去重逻辑只留一份。
@@ -492,6 +397,7 @@ private fun AccountCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(dragModifier ?: Modifier)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -560,29 +466,6 @@ private fun AccountCard(
                 color = if (account.balanceCents < 0) LedgerColors.ExpenseRed
                 else LedgerColors.IncomeGreen
             )
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("详情") },
-                        onClick = { menu = false; onDetail() })
-                    DropdownMenuItem(text = { Text("对账") },
-                        onClick = { menu = false; onReconcile() })
-                    DropdownMenuItem(text = { Text("编辑") },
-                        onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(
-                        text = { Text(if (account.isArchived) "恢复" else "归档") },
-                        onClick = { menu = false; onArchived(!account.isArchived) }
-                    )
-                    DropdownMenuItem(text = { Text("删除", color = LedgerColors.ExpenseRed) },
-                        onClick = { menu = false; pendingDelete = true })
-                    DropdownMenuItem(text = { Text("上移") },
-                        onClick = { menu = false; onMove(-1) })
-                    DropdownMenuItem(text = { Text("下移") },
-                        onClick = { menu = false; onMove(1) })
-                }
-            }
         }
         ListDivider(Modifier.padding(horizontal = 16.dp))
     }
@@ -809,7 +692,7 @@ private fun AddAccountDialog(
 
 /** 第三批：账户类型可改，解决「类型选错只能重建」。本批零改动。 */
 @Composable
-private fun EditAccountDialog(
+fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
     onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?) -> Unit,

@@ -40,10 +40,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.zwz.offlineledger.ui.assets.AccountDetailScreen
 import com.zwz.offlineledger.ui.assets.AccountQuickSortScreen
 import com.zwz.offlineledger.ui.assets.AssetsScreen
 import com.zwz.offlineledger.ui.budget.BudgetManagerScreen
 import com.zwz.offlineledger.ui.detail.DetailScreen
+import com.zwz.offlineledger.ui.detail.DetailFilterLauncher
 import com.zwz.offlineledger.ui.detail.DetailViewModel
 import com.zwz.offlineledger.ui.record.RecordEditorDialog
 import com.zwz.offlineledger.ui.settings.BackupSettingsScreen
@@ -210,7 +212,22 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 AssetsScreen(
                     refreshTick = refreshTick,
                     onOpenQuickSort = { navController.navigate("account-quick-sort") },
-                    onEditRecord = { id -> openEditor(id) }
+                    onOpenDetail = { id -> navController.navigate("account-detail/$id") }
+                )
+            }
+            // 第 105 批 3A：账户详情独立页，短按整卡直达，系统返回回资产页。
+            composable("account-detail/{accountId}") { entry ->
+                val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
+                AccountDetailScreen(
+                    accountId = id,
+                    onBack = { goBack() },
+                    onEditRecord = { rid -> openEditor(rid) },
+                    onViewAllRecords = { aid, name, currency ->
+                        // 4A：走唯一筛选出口，MUST NOT 把跨 Tab 注入散回 LedgerApp。
+                        DetailFilterLauncher.forAccount(detailVm, aid, name, currency)
+                        navController.navigate("detail") { launchSingleTop = true }
+                    },
+                    onChanged = { refreshTick += 1 }
                 )
             }
             // 第 60 批 Q4A：独立「全部账户排序」页，不改 4 Tab 结构。

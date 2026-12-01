@@ -32,7 +32,8 @@ object BackupExporter {
                 templates = snapshot.templates.size,
                 recurringRules = snapshot.recurringRules.size,
                 budgets = snapshot.budgets.size,
-                installmentPlans = snapshot.installmentPlans.size
+                installmentPlans = snapshot.installmentPlans.size,
+                installmentTrashPlans = snapshot.installmentTrashPlans.size
             )
         )
         return json.encodeToString(
@@ -50,7 +51,8 @@ object BackupExporter {
                     counterpartyAliases = snapshot.counterpartyAliases,
                     ruleGroups = snapshot.ruleGroups,
                     tags = snapshot.tags,
-                    installmentPlans = snapshot.installmentPlans
+                    installmentPlans = snapshot.installmentPlans,
+                    installmentTrashPlans = snapshot.installmentTrashPlans
                 )
             )
         )

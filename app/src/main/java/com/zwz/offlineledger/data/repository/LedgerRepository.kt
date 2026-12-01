@@ -65,6 +65,7 @@ import com.zwz.offlineledger.core.intake.CategoryInference
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentTrash
 import com.zwz.offlineledger.core.installment.toDto
 import com.zwz.offlineledger.core.installment.toPlan
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -363,6 +364,8 @@ class LedgerRepository @Inject constructor(
         val snapshot = joinTagNames(db.tagDao().namesForRecord(id))
         trashDao.insert(record.toTrash(System.currentTimeMillis(), snapshot))
         recordDao.deleteById(id)
+        // 第 105 批 2C：分期计划随回收站搬移，MUST NOT 物理删、MUST NOT 留在 active。
+        moveInstallmentToTrash(id)
         rebuildAllBalancesInternal()
     }
 
@@ -372,7 +375,40 @@ class LedgerRepository @Inject constructor(
         recordDao.insert(trash.toRecord())
         bindTags(originalId, splitTagNames(trash.tagNames))
         trashDao.deleteByOriginalId(originalId)
+        // 第 105 批 2C：从回收站恢复后分期计划原样回来，MUST NOT 要求重录。
+        restoreInstallmentFromTrash(originalId)
         rebuildAllBalancesInternal()
+    }
+
+    /** 第 105 批 2C：回收站单条彻底清除，配套分期计划一并丢弃。 */
+    suspend fun purgeTrashRecord(originalId: Long) = db.withTransaction {
+        trashDao.deleteByOriginalId(originalId)
+        val kept = InstallmentTrash.purge(
+            InstallmentCodec.decode(prefs.installmentTrashRaw), originalId
+        )
+        prefs.installmentTrashRaw = InstallmentCodec.encode(kept)
+    }
+
+    private fun moveInstallmentToTrash(recordId: Long) {
+        val activeBefore = InstallmentCodec.decode(prefs.installmentPlansRaw)
+        val (active, trashed) = InstallmentTrash.moveToTrash(
+            activeBefore,
+            InstallmentCodec.decode(prefs.installmentTrashRaw),
+            recordId
+        )
+        if (active.size == activeBefore.size) return
+        prefs.installmentPlansRaw = InstallmentCodec.encode(active)
+        prefs.installmentTrashRaw = InstallmentCodec.encode(trashed)
+    }
+
+    private fun restoreInstallmentFromTrash(recordId: Long) {
+        val (active, trashed) = InstallmentTrash.restoreFromTrash(
+            InstallmentCodec.decode(prefs.installmentPlansRaw),
+            InstallmentCodec.decode(prefs.installmentTrashRaw),
+            recordId
+        )
+        prefs.installmentPlansRaw = InstallmentCodec.encode(active)
+        prefs.installmentTrashRaw = InstallmentCodec.encode(trashed)
     }
 
     suspend fun addAdjustment(a: BalanceAdjustmentEntity): Long = db.withTransaction {
@@ -458,6 +494,8 @@ class LedgerRepository @Inject constructor(
             )
         },
         installmentPlans = InstallmentCodec.decode(prefs.installmentPlansRaw)
+            .map { it.toDto() },
+        installmentTrashPlans = InstallmentCodec.decode(prefs.installmentTrashRaw)
             .map { it.toDto() },
         exportedAtEpochMilli = System.currentTimeMillis(),
         currencyCode = LedgerCurrency.DEFAULT
@@ -558,6 +596,11 @@ class LedgerRepository @Inject constructor(
         // 卸载重装 → 恢复加密备份即无需重新录入分期信息；旧备份缺键解析为空列表。
         prefs.installmentPlansRaw = InstallmentCodec.encode(
             InstallmentCodec.normalize(file.payload.installmentPlans.map { it.toPlan() })
+        )
+        // 第 105 批 2C：回收站配套计划与 payload.trash 一起恢复；
+        // v7 及更早备份缺键解析为空列表，回收站流水仍可恢复（只是没有配套分期）。
+        prefs.installmentTrashRaw = InstallmentCodec.encode(
+            InstallmentCodec.normalize(file.payload.installmentTrashPlans.map { it.toPlan() })
         )
     }
 
@@ -664,6 +707,14 @@ class LedgerRepository @Inject constructor(
     suspend fun deleteAccountIfUnused(id: Long) = db.withTransaction {
         require(accountDao.linkedRecordCount(id) == 0) { "该账户已有流水，请改用归档" }
         accountDao.deleteById(id)
+        // 第 105 批 2C：账户没了，两个列表里挂它的计划 MUST NOT 残留成孤儿。
+        val (active, trashed) = InstallmentTrash.dropByAccount(
+            InstallmentCodec.decode(prefs.installmentPlansRaw),
+            InstallmentCodec.decode(prefs.installmentTrashRaw),
+            id
+        )
+        prefs.installmentPlansRaw = InstallmentCodec.encode(active)
+        prefs.installmentTrashRaw = InstallmentCodec.encode(trashed)
         rebuildAllBalancesInternal()
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第 103 + 104 批：信用卡分期「一次性记账 + 只读对账金额 + 账单日精确推算 + 备份往返」静态校验。"""
+"""第 103~105 批：分期对账 / 账单日 / 回收站搬移 / 记一笔 chip / 账户详情独立页 静态校验。"""
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -15,29 +15,44 @@ def main():
     payload = read(MAIN + "backup/dto/BackupPayload.kt")
     for k in ["data class BackupInstallmentPlan",
               "val installmentPlans: List<BackupInstallmentPlan> = emptyList()",
+              "val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList()",
               "val feeOrTailCents: Long = 0L",
               "val billingDayOfMonth: Int = 1"]:
         if k not in payload:
             e.append("BackupPayload 缺: " + k)
 
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if "const val CURRENT: Int = 7" not in env:
-        e.append("账单日字段进备份后 BackupSchema.CURRENT 必须升 7")
+    if "const val CURRENT: Int = 8" not in env:
+        e.append("回收站配套分期计划进备份后 BackupSchema.CURRENT 必须升 8")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED 必须保持 1（旧备份缺键按默认值兼容）")
-    if "val installmentPlans: Int = 0" not in env:
-        e.append("BackupCounts 未登记 installmentPlans")
+    for k in ["val installmentPlans: Int = 0", "val installmentTrashPlans: Int = 0"]:
+        if k not in env:
+            e.append("BackupCounts 未登记: " + k)
 
     exp = read("app/src/main/java/com/zwz/offlineledger/backup/BackupExporter.kt")
-    if "installmentPlans = snapshot.installmentPlans" not in exp:
-        e.append("BackupExporter 未把分期计划写进 payload")
+    for k in ["installmentPlans = snapshot.installmentPlans",
+              "installmentTrashPlans = snapshot.installmentTrashPlans"]:
+        if k not in exp:
+            e.append("BackupExporter 未导出: " + k)
 
     repo = read(MAIN + "data/repository/LedgerRepository.kt")
     for k in ["private val prefs: LedgerPrefs",
+              "import com.zwz.offlineledger.core.installment.InstallmentTrash",
               "installmentPlans = InstallmentCodec.decode(prefs.installmentPlansRaw)",
-              "prefs.installmentPlansRaw = InstallmentCodec.encode("]:
+              "installmentTrashPlans = InstallmentCodec.decode(prefs.installmentTrashRaw)",
+              "prefs.installmentTrashRaw = InstallmentCodec.encode(",
+              "moveInstallmentToTrash(id)", "restoreInstallmentFromTrash(originalId)",
+              "suspend fun purgeTrashRecord(originalId: Long)",
+              "InstallmentTrash.dropByAccount("]:
         if k not in repo:
-            e.append("Repository 备份闭环缺: " + k)
+            e.append("Repository 回收站分期闭环缺: " + k)
+
+    trash_vm = read(MAIN + "ui/trash/TrashViewModel.kt")
+    if "repository.purgeTrashRecord(originalId)" not in trash_vm:
+        e.append("回收站单条彻底清除 MUST 走 Repository 事务（配套计划一并丢弃）")
+    if "trashDao.deleteByOriginalId(originalId)" in trash_vm:
+        e.append("TrashViewModel MUST NOT 绕过 Repository 直接删 trash 行")
 
     di = read(MAIN + "data/di/DatabaseModule.kt")
     if "provideLedgerPrefs" not in di:
@@ -50,7 +65,9 @@ def main():
               "fun reconcileCents", "fun remainingPeriods", "fun periodBillingDate",
               "fun inferFirstYearMonth", "fun addMonths", "fun clampDay",
               "feeOrTailCents", "billingDayOfMonth", "object InstallmentCodec",
-              "currentLocalDate", "periodBillingDate(plan, k) <= currentLocalDate"]:
+              "object InstallmentTrash", "fun moveToTrash", "fun restoreFromTrash",
+              "fun purge(", "fun dropByAccount", "currentLocalDate",
+              "periodBillingDate(plan, k) <= currentLocalDate"]:
         if k not in core:
             e.append("分期核心缺: " + k)
     if "coerceIn(0, plan.totalPeriods)" in core and "monthsBetween(plan.firstYearMonth" in core:
@@ -61,8 +78,10 @@ def main():
         e.append("RecordDao MUST NOT 出现分期逻辑（余额 / 统计口径零改动）")
 
     prefs = read(MAIN + "core/prefs/LedgerPrefs.kt")
-    if "installmentPlansRaw" not in prefs:
-        e.append("LedgerPrefs 未登记分期计划键")
+    for k in ["installmentPlansRaw", "installmentTrashRaw",
+              "KEY_INSTALLMENT_TRASH_PLANS"]:
+        if k not in prefs:
+            e.append("LedgerPrefs 未登记: " + k)
 
     vm = read(MAIN + "ui/record/RecordEditorViewModel.kt")
     for k in ["val installmentEnabled: Boolean = false", "val installmentPerYuan: String",
@@ -81,34 +100,43 @@ def main():
         e.append("分期校验 MUST NOT 只放行新建（编辑态要能改未结束的分期）")
 
     dlg = read(MAIN + "ui/record/RecordEditorDialog.kt")
-    # 2A：分期 MUST 与优惠 / 标签 / 模板同构，走 chip → BottomPickerSheet。
     for k in ["分期", "每期金额", "总期数", "首期出账月 YYYYMM", "每月账单日",
               "setInstallmentEnabled", "InstallmentSheet(",
               "EntrySheet.INSTALLMENT", "onInstallment",
               'EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment)',
               "KeyboardType.Decimal", "KeyboardType.Number", "KeyboardOptions(",
-              "installmentSettled", "标记结清"]:
+              "installmentSettled", "标记结清", "onTagsChange = { vm.setTags(it) }"]:
         if k not in dlg:
             e.append("记一笔分期 chip / sheet 缺: " + k)
-    # 空间账：支出态 6 枚总权重压在 7.0，最窄 0.9 仍 ≥40dp；收入态保持 5 枚原权重。
     for k in ["EntryChip(accountLabel, 1.8f, false, onAccount)",
               "EntryChip(accountLabel, 2.2f, false, onAccount)",
               'EntryChip("模板", 0.9f, false, onTemplate)']:
         if k not in dlg:
             e.append("chips 权重未按 2A 重配: " + k)
+    # 第 105 批：编辑态模板是死入口，MUST 隐藏
+    if "val templateChips = if (state.isEditing) emptyList()" not in dlg:
+        e.append("编辑态 MUST 隐藏模板 chip（点了什么都不弹的死入口）")
+    if ") + templateChips" not in dlg:
+        e.append("三种类型分支 MUST 统一追加 templateChips")
     if "installmentExpanded" in dlg:
         e.append("2B 主表单折叠态残留，2A MUST 整块搬进 sheet")
     if "!state.isEditing && state.type" in dlg:
         e.append("分期区块 MUST NOT 再用 !state.isEditing 把编辑态整块挡掉")
     if "if (t != RecordType.EXPENSE && activeSheet == EntrySheet.INSTALLMENT)" not in dlg:
         e.append("切到收入 / 转账 MUST 关闭分期 sheet，否则切回支出会立刻弹出")
-    # 3A：scrim 分区 + 即时写 state，不做「点完成才提交」
     for k in ["MutableInteractionSource", "indication = null",
               "Column(modifier = Modifier.fillMaxSize())", "不设置 / 清空"]:
         if k not in dlg:
             e.append("BottomPickerSheet 点空白关闭缺: " + k)
-    if "Box(\n            modifier = Modifier.fillMaxSize(),\n            contentAlignment = Alignment.BottomCenter" in dlg:
-        e.append("BottomPickerSheet 不得残留全屏 Box（点击会穿透到内容区）")
+
+    tag = read(MAIN + "ui/record/TagPickerDialog.kt")
+    for k in ["BottomPickerSheet(title = \"选择标签\"", "onTagsChange",
+              "val update: (List<String>) -> Unit", "onTagsChange(v)",
+              "不设置 / 清空"]:
+        if k not in tag:
+            e.append("标签未统一为底部 sheet / 即时写 state: " + k)
+    if "AlertDialog(" in tag or "confirmButton" in tag or "onConfirm = {" in tag:
+        e.append("标签 MUST NOT 残留居中 AlertDialog 或「点确定才提交」（点空白会丢输入）")
 
     avm = read(MAIN + "ui/assets/AssetsViewModel.kt")
     for k in ["unbilledByAccount", "installmentSummaryByAccount",
@@ -121,27 +149,52 @@ def main():
     for k in ["本期对账", "unbilledByAccount[account.id]",
               "installmentSummaryByAccount[account.id]",
               "formatCents(account.balanceCents + unbilledCents)",
-              "已扣未到期", "onEditRecord"]:
+              "已扣未到期", "onOpenDetail", ".clickable(onClick = onClick)",
+              "fun EditAccountDialog("]:
         if k not in assets:
             e.append("资产页缺: " + k)
-    detail = read(MAIN + "ui/assets/AccountDetailDialog.kt")
+    # 3A：卡片 ⋮ 与上下移 MUST 砍掉
+    for k in ['Text("上移")', 'Text("下移")', "onDelete = { deleting = account }",
+              "detailId = account.id", "AccountDetailDialog("]:
+        if k in assets:
+            e.append("资产页残留已砍入口: " + k)
+
+    detail = read(MAIN + "ui/assets/AccountDetailScreen.kt")
     for k in ["本期对账", "标记结清", "已出 ", "剩余 ",
               "首期出账", "billingDayOfMonth", "onEditRecord",
-              "InstallmentMath.periodBillingDate(p, 1)", "currentLocalDate"]:
+              "InstallmentMath.periodBillingDate(p, 1)", "currentLocalDate",
+              "账户专属流水（最近 200 条）", "查看全部流水", "DropdownMenu(",
+              "Text(\"对账\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",
+              "onViewAllRecords", "ReconcileDialog("]:
         if k not in detail:
-            e.append("账户详情缺: " + k)
+            e.append("账户详情独立页缺: " + k)
+    for k in ['Text("上移")', 'Text("下移")', "DialogProperties(",
+              "AccountDetailDialog(", "Card(modifier = Modifier.fillMaxWidth()"]:
+        if k in detail:
+            e.append("账户详情独立页残留弹窗/旧入口: " + k)
 
     app = read(MAIN + "ui/LedgerApp.kt")
-    if "onEditRecord = { id -> openEditor(id) }" not in app:
-        e.append("LedgerApp 未把资产页分期编辑接到 openEditor")
+    for k in ["composable(\"account-detail/{accountId}\")", "AccountDetailScreen(",
+              "onOpenDetail = { id -> navController.navigate(\"account-detail/$id\") }",
+              "onViewAllRecords = { aid, name, currency ->",
+              "DetailFilterLauncher.forAccount(detailVm, aid, name, currency)"]:
+        if k not in app:
+            e.append("LedgerApp 缺: " + k)
+    launcher = read(MAIN + "ui/detail/DetailFilterLauncher.kt")
+    for k in ["object DetailFilterLauncher", "vm.filterByAccount(",
+              "fromDate = 19000101", "toDate = 99991231"]:
+        if k not in launcher:
+            e.append("明细筛选单一出口缺: " + k)
 
     test = ROOT / "app/src/test/java/com/zwz/offlineledger/core/installment/InstallmentMathTest.kt"
     if not test.is_file():
         e.append("缺分期对账 JVM 单测")
     else:
         t = test.read_text(encoding="utf-8")
-        for k in ["-58000L", "-38000L", "20261205", "codecRoundTripDirtyRowsAndLegacyElevenSegments",
-                  "multiplePlansSum", "inferFirstYearMonthAndShortMonths"]:
+        for k in ["-58000L", "-38000L", "20261205",
+                  "codecRoundTripDirtyRowsAndLegacyElevenSegments",
+                  "multiplePlansSum", "inferFirstYearMonthAndShortMonths",
+                  "installmentTrashMoveRestoreAndPurge"]:
             if k not in t:
                 e.append("单测未覆盖: " + k)
 
@@ -149,21 +202,22 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.83"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.83")
-    if 'defaultVersionName = "0.2.83"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.84"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.84")
+    if 'defaultVersionName = "0.2.84"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
     for k in ["分期消费一次性全额记账", "分期对账金额只读展示", "分期计划随加密备份往返",
-              "首期出账月", "每月账单日", "按出账日"]:
+              "首期出账月", "每月账单日", "按出账日", "回收站",
+              "账户详情独立页", "编辑态", "底部工作表"]:
         if k not in spec:
             e.append("主 spec 缺: " + k)
-    if "第 104 批" not in read("openspec/project.md"):
-        e.append("project.md 未登记第 104 批")
-    if "§7.84" not in read("docs/页面优化经验与避坑指南.md"):
-        e.append("活文档未追加 §7.84")
-    ch = ROOT / "openspec/changes/archive/2026-12-01-installment-billing-day"
+    if "第 105 批" not in read("openspec/project.md"):
+        e.append("project.md 未登记第 105 批")
+    if "§7.85" not in read("docs/页面优化经验与避坑指南.md"):
+        e.append("活文档未追加 §7.85")
+    ch = ROOT / "openspec/changes/archive/2026-12-01-account-detail-and-trash-installment"
     for f in ["proposal.md", "design.md", "tasks.md", "specs/reporting-ui/spec.md"]:
         if not (ch / f).is_file():
             e.append("缺归档四件套: " + f)
@@ -173,7 +227,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 编辑态可改 / 数字键盘 / 点空白关闭 / 多笔摘要 / 备份 v7 / 版本 0.2.83）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v8 / 编辑态隐藏模板 / 标签底部 sheet / 详情独立页 / 版本 0.2.84）")
     return 0
 
 

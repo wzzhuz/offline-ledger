@@ -44,6 +44,16 @@ scrim 与内容区 SHALL 为不重叠的兄弟节点，MUST NOT 因点击穿透�
 选择器字段 SHALL 即时写入编辑状态，关闭 MUST NOT 回滚已输入内容；优惠 / 手续费
 选择器 SHALL 另提供「不设置 / 清空」入口。
 
+第 105 批 1A：**标签 MUST 与其余五个入口同构，统一为底部工作表**
+（Modal Bottom Sheet，项目内称「一羽式底部 sheet」），MUST NOT 再用居中
+`AlertDialog`。换壳 MUST 同时把提交时机改成即时写 state：原「点确定才提交」
+与点空白关闭冲突，会把刚选的标签全丢。标签 sheet SHALL 含「完成」与
+「不设置 / 清空」，勾选 / 新建 / 清空每次都即时写回编辑状态。
+
+第 105 批：**编辑态 MUST NOT 渲染「模板」chip**。模板只是预填草稿、不关联
+历史流水，编辑态那枚 chip 点了什么都不弹，是死入口。隐藏后编辑态 chips
+为支出 5 枚 / 收入 4 枚 / 转账 3 枚，点击区比新建态更宽，MUST NOT 缩字号。
+
 #### Scenario: 日常记一笔
 
 - **GIVEN** 用户点中央 `+`、点常用分类、输入金额
@@ -1983,7 +1993,9 @@ MUST NOT 为降噪把间距收到 12dp 以下导致边界糊。
   权重 **2.0 / 1.6 / 0.9 / 0.9**，MUST NOT 出现「转出/转入」账户 chip
   （账户已常驻首屏两张卡）。
 
-MUST NOT 再用 `weight(1f)` 等分。**360dp 窄屏空间账**：支出态左右 padding 24dp
+MUST NOT 再用 `weight(1f)` 等分。**编辑态**（`state.isEditing`）SHALL 从三种
+分支里统一剔除「模板」chip，枚数变为支出 5 / 收入 4 / 转账 3；新建态枚数不变。
+**360dp 窄屏空间账**：支出态左右 padding 24dp
 + 6 枚间隔 5×4=20dp，可用约 316dp，总权重 SHALL 压在 **7.0**，
 每权重约 45dp，最窄 0.9 ≈ 40.1dp，MUST NOT 让任何一枚跌破 40dp 点击区；
 账户权重由 2.2 降到 1.8 让出宽度，其余按比例缩。
@@ -2824,6 +2836,42 @@ SHALL 仍显示 `yyyy-MM-dd HH:mm`，MUST NOT 造出无业务含义的假秒精�
 
 ---
 
+### Requirement: 账户详情独立页与卡片直达
+
+账户详情 SHALL 为**独立页**（route `account-detail/{accountId}`），MUST NOT 再是
+居中弹窗；系统返回键与左上角返回 SHALL 回资产页，MUST NOT 改 4 Tab 主结构。
+资产页 SHALL 支持**短按整张账户卡直达**详情页；整格长按 SHALL 仍由
+`longPressDraggableHandle` 拖动排序，两种手势 MUST 共存、MUST NOT 互相抢占。
+
+详情页右上角 ⋮ SHALL 收口 5 项：对账 / 编辑账户 / 删除账户 /
+归档或恢复 / 查看全部流水。**「上移」「下移」MUST 砍掉** —— 长按拖动排序
+已覆盖，菜单里再放是冗余。资产页卡片右侧 ⋮ 与它下面的 7 项菜单 SHALL 撤掉。
+
+详情页 SHALL 展示账户汇总信息（当前余额、本期对账、上次对账、关联笔数）、
+逐笔分期（已出 / 剩余 / 未到期 / 首期出账日 / 每月账单日 / 编辑 / 标记结清）、
+余额调整记录折叠与账户专属流水。4A：页内 SHALL 保留**最近 200 条**内嵌列表，
+另 SHALL 提供「查看全部流水」跳明细页按账户筛选、不限时间，解开 200 条上限；
+筛选 SHALL 走 `DetailFilterLauncher` 唯一出口，MUST NOT 把跨 Tab 注入散回
+`LedgerApp` 的 lambda。整页 SHALL 用一个 `LazyColumn` 承载所有区块，
+MUST NOT 在 `Column` 里嵌套 `LazyColumn` 造成无限高度或内嵌滚动打架。
+
+#### Scenario: 点卡片进详情、返回回资产页
+
+- **GIVEN** 资产页任意一张未归档账户卡
+- **WHEN** 短按卡片、再按系统返回键
+- **THEN** 进入独立详情页、按返回回到资产页，MUST NOT 直接退到桌面
+- **AND** 长按同一张卡仍能拖动排序，MUST NOT 误触进详情页
+
+#### Scenario: 右上角 ⋮ 五项可用
+
+- **GIVEN** 已进入账户详情页
+- **WHEN** 点右上角 ⋮
+- **THEN** 恰好 5 项（对账 / 编辑账户 / 删除账户 / 归档或恢复 / 查看全部流水），
+  MUST NOT 出现「上移」「下移」
+- **AND** 点「查看全部流水」进入明细页并带该账户筛选，不限时间、可分页
+
+---
+
 ### Requirement: 分期消费一次性全额记账
 
 信用卡分期消费 SHALL 在建立时记一笔 EXPENSE 全额，净资产 SHALL 一次性体现负债；
@@ -2888,11 +2936,19 @@ SHALL 在账户详情逐笔列出已出期数、剩余期数、未到期金额�
 ### Requirement: 分期计划随加密备份往返
 
 分期计划 SHALL 写入 `BackupPayload.installmentPlans`（全部字段带默认值），
-`BackupSchema.CURRENT` SHALL 为 7、`MIN_SUPPORTED` SHALL 保持 1。
+`BackupSchema.CURRENT` SHALL 为 8、`MIN_SUPPORTED` SHALL 保持 1。
 导出加密备份 SHALL 带上计划；恢复 SHALL 在事务末尾整体写回 SharedPreferences，
 卸载重装后 MUST NOT 要求用户重新录入分期信息。
 v6 备份缺 `billingDayOfMonth` 时 SHALL 按每月 1 日解析，v1~v5 备份缺整个计划列表
 SHALL 解析为空列表，历史流水零影响。
+
+第 105 批 2C：**分期计划 MUST 随回收站生命周期搬移**。删除流水时，
+该 `recordId` 命中的计划 SHALL 从 active 列表移入 `installmentTrashRaw`
+（与 `payload.trash` 并列的 `installmentTrashPlans`），MUST NOT 物理删除、
+MUST NOT 留在 active 列表（否则资产页本期对账会凭空多出未到期金额）。
+从回收站恢复流水 SHALL 把计划原样搬回，MUST NOT 要求重新录入；
+彻底清除单条回收站条目 / 全量覆盖导入 / 物理删除账户 SHALL 同步清理对应计划。
+回收站配套计划 SHALL 随加密备份往返；v7 及更早备份缺该键按空列表兼容。
 
 #### Scenario: 卸载重装后恢复
 
@@ -2900,3 +2956,12 @@ SHALL 解析为空列表，历史流水零影响。
 - **WHEN** 卸载重装 App 并恢复该备份
 - **THEN** 资产页对账行与账户详情里的分期计划原样出现，MUST NOT 需要重新设置
 - **AND** 恢复 v6 备份时旧计划按每月 1 日出账解析，不报错、不丢计划
+
+#### Scenario: 删除分期消费后对账不再虚高，恢复后计划回来
+
+- **GIVEN** 一笔 5 期分期消费，未到期金额 1000 元
+- **WHEN** 删除该流水
+- **THEN** 资产页「本期对账」MUST NOT 再加上这 1000 元，账户详情分期笔数减 1
+- **AND** 回收站里该流水的配套计划仍在（随加密备份往返）
+- **WHEN** 从回收站恢复该流水
+- **THEN** 分期计划与未到期金额原样回来，MUST NOT 要求重新设置

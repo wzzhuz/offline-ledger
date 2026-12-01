@@ -86,6 +86,17 @@ class LedgerPrefs(context: Context) {
         get() = sp.getString(KEY_INSTALLMENT_PLANS, null) ?: ""
         set(value) = sp.edit().putString(KEY_INSTALLMENT_PLANS, value).apply()
 
+    /**
+     * 第 105 批 2C：已删除流水对应的分期计划，随回收站生命周期搬移。
+     * 删除流水 → 计划从 installmentPlansRaw 移到这里；恢复 → 搬回；
+     * 彻底清除回收站条目 / 清空回收站 → 一并清掉。
+     * 与 installmentPlansRaw 一样随加密备份往返，重装恢复后从回收站恢复流水
+     * MUST NOT 要求重新录入分期信息。
+     */
+    var installmentTrashRaw: String
+        get() = sp.getString(KEY_INSTALLMENT_TRASH_PLANS, null) ?: ""
+        set(value) = sp.edit().putString(KEY_INSTALLMENT_TRASH_PLANS, value).apply()
+
     fun hasPin(): Boolean = sp.getString(KEY_PIN_HASH, null)?.isNotBlank() == true
 
     /**
@@ -143,6 +154,7 @@ class LedgerPrefs(context: Context) {
     private const val KEY_TEXT_INTAKE_AUTO_COMMIT = "text_intake_auto_commit"
     private const val KEY_TEXT_INTAKE_LOG = "text_intake_log"
         private const val KEY_INSTALLMENT_PLANS = "installment_plans"
+    private const val KEY_INSTALLMENT_TRASH_PLANS = "installment_trash_plans"
         const val MAX_THRESHOLD_CENTS = 100_000L // 1000.00 元
     }
 }

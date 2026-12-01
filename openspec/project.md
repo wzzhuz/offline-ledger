@@ -2189,3 +2189,32 @@ v6 备份缺字段按每月 1 日兼容，`MIN_SUPPORTED` 仍 1。
 零改表（Room version 仍 9）、零改余额引擎 / 统计 SQL / CSV、零新增依赖 / 权限 /
 `INTERNET`，可直接覆盖 v0.2.82。升级后旧计划按日重算，显示可能与旧版差 1 期，
 属口径纠正；数据仍测试期、允许重装。
+
+
+---
+
+## 第 105 批：账户详情独立页 / 分期计划随回收站 / 记一笔一致性（v0.2.84）
+
+**四条真机反馈**：编辑流水里「模板」chip 点了没反应；标签是居中对话框、与
+优惠 / 模板等底部工作表不一致；**删掉交易记录后资产页分期计划还在**；
+资产详情是居中弹窗且必须点卡片右侧 ⋮ 才能进。
+
+**做法**：① 编辑态统一隐藏模板 chip；② 1A 标签改成 `BottomPickerSheet`
+（Modal Bottom Sheet，项目内称「一羽式底部 sheet」）并**即时写 state**
+—— 换壳不改提交时机会让点空白关闭把刚选的标签全丢；③ **2C** 分期计划随
+回收站生命周期搬移：`LedgerPrefs.installmentTrashRaw` + `InstallmentTrash`
+四个纯 JVM 出口，删除移入 / 恢复搬回 / purge 与物理删账户同步清理，
+`BackupPayload.installmentTrashPlans` 与 `payload.trash` 并列往返，
+`BackupSchema.CURRENT` 7 → 8，`MIN_SUPPORTED` 仍 1，**零改 Room 表**；
+④ 3A 账户详情改独立页 `account-detail/{accountId}`，短按整卡直达、
+撤掉卡片 ⋮ 与 7 项菜单，详情页右上角 ⋮ 收口 5 项并砍掉上移下移；
+4A 保留最近 200 条内嵌流水 +「查看全部流水」走 `DetailFilterLauncher`
+唯一出口跳明细按账户筛选（第 69 批锁住的 `detailVm.filterBy` 散落注入未回潮）。
+
+**使用者确认**：第 2 条问「C 方案是跟着回收站处理吗？是的话选 C」——
+确认 C 即「删除时计划一起进回收站、恢复时一起回来」，按 C 落地；
+为守住零改表，用「与 trash 并列的第二串 prefs + 备份 DTO 新列表」实现，
+不动 `TrashEntryEntity`、Room version 仍 9。
+
+零改表、零改余额引擎 / 统计 SQL / CSV、零新增依赖 / 权限 / `INTERNET`、
+4 Tab 主结构不变，可直接覆盖 v0.2.83。
