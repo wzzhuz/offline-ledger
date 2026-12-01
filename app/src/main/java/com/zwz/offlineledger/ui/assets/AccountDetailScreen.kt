@@ -1,17 +1,20 @@
 package com.zwz.offlineledger.ui.assets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
@@ -33,15 +36,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.installment.InstallmentMath
+import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
-import com.zwz.offlineledger.ui.components.CategoryIcon
+import com.zwz.offlineledger.data.local.dao.RecordBriefRow
+import com.zwz.offlineledger.ui.components.RecordRowCard
 import com.zwz.offlineledger.ui.components.formatCents
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.reconcile.ReconcileDialog
@@ -49,16 +54,16 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
 import kotlinx.coroutines.launch
 
 /**
- * 第 105 批 3A：账户详情从居中弹窗改成**独立页**。
+ * 第 106 批：从「弹窗平移」升级为**账户概括页**。
  *
- * - 资产页短按整张卡直达，系统返回键 / 左上角返回回资产页（复用 goBack）。
- * - 右上角 ⋮ 收口 5 项：对账 / 编辑 / 删除 / 归档或恢复 / 查看全部流水。
- *   **上移下移已砍** —— 资产页整格长按拖动排序已经覆盖，菜单里再放是冗余。
- * - 4A：页内保留「最近 200 条」内嵌流水（零成本、一眼看最近），
- *   另给「查看全部流水」跳明细页按账户筛选，解开 200 条上限、可分页可点开改。
- * - 汇总 / 分期逐笔 / 余额调整 / 专属流水全部从旧 `AccountDetailDialog` 平移，
- *   外层统一用**一个 LazyColumn**（每块 item），MUST NOT 在 Column 里嵌套
- *   LazyColumn，避免无限高度与内嵌滚动打架。
+ * - 3A：顶部汇总大卡（大号全额余额 / 本期对账 / 现成 4 指标），四模块各自独立
+ *   卡片 + 小节标题，MUST NOT 再用一条 LazyColumn 把文本堆在一起。
+ * - 1A：分期活跃笔用卡片（进度条 + 交易名 + 主信息），次级字段展开才显示；
+ *   已完成笔用紧凑表格式一行、默认折叠，给「清理已完成」一键入口。
+ * - 2A：分期卡片按 recordId 单独反查交易摘要，MUST NOT 依赖内嵌流水 LIMIT；
+ *   内嵌流水缩到最近 10 条并复用共用 `RecordRowCard`，「查看全部」置顶。
+ * - 4A：只用现成的 linkedRecordCount / adjustments / lastReconciledAt / 分期推算值，
+ *   MUST NOT 新增按账户月度聚合 SQL。
  */
 @Composable
 fun AccountDetailScreen(
@@ -71,7 +76,7 @@ fun AccountDetailScreen(
     /** 任何写操作后通知资产页刷新（refreshTick +1）。 */
     onChanged: () -> Unit = {}
 ) {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val vm: AccountDetailViewModel = viewModel(
         factory = ledgerFactory(context) { ep ->
             AccountDetailViewModel(
@@ -85,7 +90,6 @@ fun AccountDetailScreen(
             AssetsViewModel(ep.accountDao(), ep.ledgerRepository(), LedgerPrefs(context))
         }
     )
-    LaunchedEffect(accountId) { vm.load(accountId) }
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -96,6 +100,13 @@ fun AccountDetailScreen(
             .filter { it.accountId == accountId }
     }
     val currentLocalDate = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
+    val activePlans = plans.filterNot { InstallmentMath.isCompleted(it, currentLocalDate) }
+    val donePlans = plans.filter { InstallmentMath.isCompleted(it, currentLocalDate) }
+
+    LaunchedEffect(accountId, planVersion) {
+        vm.load(accountId)
+        vm.loadPlanBriefs(plans.map { it.recordId })
+    }
 
     var menu by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
@@ -104,6 +115,9 @@ fun AccountDetailScreen(
     var deleteError by remember { mutableStateOf<String?>(null) }
     var showReconcile by remember { mutableStateOf(false) }
     var showAdjustments by remember { mutableStateOf(false) }
+    var showDone by remember { mutableStateOf(false) }
+    var showPrune by remember { mutableStateOf(false) }
+    var expandedPlanId by remember { mutableStateOf<String?>(null) }
 
     val acc = state.account
     val title = acc?.let { accountBaseLabel(it) } ?: "账户详情"
@@ -177,189 +191,259 @@ fun AccountDetailScreen(
                 modifier = Modifier.padding(16.dp)
             )
         } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            item {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "当前余额 " + formatCents(acc.balanceCents) + " 元",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LedgerColors.OnSurface
-                )
-                // 第 103 批：formatCents 是隐藏金额唯一出口，两行 MUST 同步遮蔽。
-                if (unbilled > 0L) {
-                    Text(
-                        text = "本期对账 " + formatCents(acc.balanceCents + unbilled) +
-                            " 元 · 不含未到期分期（主行仍为全额欠款）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerColors.Neutral
-                    )
-                }
-                acc.lastReconciledAt?.let {
-                    Text(
-                        text = "上次对账：" + MonthRange.dateLabel(
-                            LedgerClock.fromEpochMilli(it).localDate
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerColors.Neutral
-                    )
-                }
-                Text(
-                    text = "关联 ${state.linkedRecordCount} 笔流水 · " + acc.currencyCode +
-                        if (acc.isArchived) " · 已归档" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LedgerColors.Neutral
-                )
-                Spacer(Modifier.height(8.dp))
-                // 4A：内嵌最近列表保留，另给全量入口解 200 条上限。
-                TextButton(onClick = {
-                    onViewAllRecords(accountId, title, acc.currencyCode)
-                }) { Text("查看全部流水 ›") }
-            }
-
-            if (plans.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // ===== 模块 1：汇总大卡 =====
                 item {
-                    Text(
-                        text = "分期计划（${plans.size} 笔）",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                items(plans, key = { it.id }) { p ->
-                    val elapsed = InstallmentMath.elapsedPeriods(p, currentLocalDate)
-                    val remaining = InstallmentMath.remainingPeriods(p, currentLocalDate)
-                    val firstDate = InstallmentMath.periodBillingDate(p, 1)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    SectionCard {
+                        Text(
+                            text = title + " · " + acc.currencyCode +
+                                if (acc.isArchived) " · 已归档" else "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LedgerColors.Neutral
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "全额余额（进净资产）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                        Text(
+                            text = formatCents(acc.balanceCents) + " 元",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = LedgerColors.OnSurface
+                        )
+                        if (unbilled > 0L) {
+                            Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "每期 " + formatCents(p.perPeriodCents) + " 元 × " +
-                                    p.totalPeriods + " 期 · 已出 " + elapsed +
-                                    " 期 / 剩余 " + remaining + " 期" +
-                                    if (p.settled) " · 已结清" else "",
-                                style = MaterialTheme.typography.bodySmall
+                                text = "本期对账 " + formatCents(acc.balanceCents + unbilled) +
+                                    " 元 · 不含未到期分期（主行仍为全额欠款）",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(LedgerColors.Neutral.copy(alpha = 0.10f))
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        // 4A：只用现成 4 个指标，零新增聚合 SQL。
+                        Row(Modifier.fillMaxWidth()) {
+                            MetricCell("关联流水", "${state.linkedRecordCount} 笔", Modifier.weight(1f))
+                            MetricCell("活跃分期", "${activePlans.size} 笔", Modifier.weight(1f))
+                            MetricCell("余额校准", "${state.adjustments.size} 笔", Modifier.weight(1f))
+                            MetricCell("未到期", formatCents(unbilled) + " 元", Modifier.weight(1f))
+                        }
+                        acc.lastReconciledAt?.let {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "首期出账 " + MonthRange.dateLabel(firstDate) +
-                                    " · 每月 " + p.billingDayOfMonth + " 日 · 未到期 " +
-                                    formatCents(
-                                        InstallmentMath.unbilledCents(p, currentLocalDate)
-                                    ) + " 元",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral
-                            )
-                            Text(
-                                text = "本笔 " + formatCents(p.amountCents) +
-                                    " 元 · 差额 " + formatCents(p.feeOrTailCents) + " 元",
+                                text = "上次对账：" + MonthRange.dateLabel(
+                                    LedgerClock.fromEpochMilli(it).localDate
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral
                             )
                         }
-                        TextButton(onClick = { onEditRecord(p.recordId) }) { Text("编辑") }
-                        if (!p.settled) {
-                            TextButton(onClick = {
-                                val updated = InstallmentCodec.decode(prefs.installmentPlansRaw)
-                                    .map { if (it.id == p.id) it.copy(settled = true) else it }
-                                prefs.installmentPlansRaw = InstallmentCodec.encode(updated)
-                                planVersion++
-                                onChanged()
-                            }) { Text("标记结清") }
-                        }
+                        // 2A：查看全量置顶，解开内嵌 10 条上限。
+                        TextButton(onClick = {
+                            onViewAllRecords(accountId, title, acc.currencyCode)
+                        }) { Text("查看全部流水 ›") }
                     }
                 }
-            }
 
-            item {
-                TextButton(onClick = { showAdjustments = !showAdjustments }) {
-                    Text(
-                        (if (showAdjustments) "收起" else "展开") +
-                            "余额调整记录（${state.adjustments.size}）"
-                    )
-                }
-            }
-            if (showAdjustments) {
-                if (state.adjustments.isEmpty()) {
+                // ===== 模块 2：分期计划 =====
+                if (plans.isNotEmpty()) {
                     item {
-                        Text(text = "暂无校准记录", style = MaterialTheme.typography.bodySmall)
-                    }
-                } else {
-                    items(state.adjustments, key = { it.id }) { a ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        SectionCard {
+                            SectionTitle("分期计划", "进行中 ${activePlans.size} 笔")
+                            if (activePlans.isEmpty()) {
                                 Text(
-                                    text = (if (a.deltaCents >= 0) "+" else "") +
-                                        formatCents(a.deltaCents) + " 元 · " + a.source,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = listOfNotNull(
-                                        a.memo.takeIf { it.isNotBlank() },
-                                        if (a.isRevoked) "已撤销" else null
-                                    ).joinToString(" · ").ifEmpty { "无备注" },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "没有进行中的分期",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = LedgerColors.Neutral
                                 )
+                            } else {
+                                activePlans.forEach { p ->
+                                    ActivePlanCard(
+                                        plan = p,
+                                        brief = state.planBriefs.firstOrNull { it.id == p.recordId },
+                                        currentLocalDate = currentLocalDate,
+                                        expanded = expandedPlanId == p.id,
+                                        onToggle = {
+                                            expandedPlanId = if (expandedPlanId == p.id) null else p.id
+                                        },
+                                        onEdit = { onEditRecord(p.recordId) },
+                                        onSettle = {
+                                            val updated = InstallmentCodec.decode(
+                                                prefs.installmentPlansRaw
+                                            ).map { if (it.id == p.id) it.copy(settled = true) else it }
+                                            prefs.installmentPlansRaw =
+                                                InstallmentCodec.encode(updated)
+                                            planVersion++
+                                            onChanged()
+                                        }
+                                    )
+                                }
                             }
-                            if (!a.isRevoked) {
-                                TextButton(onClick = {
-                                    vm.revoke(a.id, accountId)
-                                    onChanged()
-                                }) { Text("撤销", color = LedgerColors.ExpenseRed) }
+                            if (donePlans.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showDone = !showDone },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = (if (showDone) "▾" else "▸") +
+                                            " 已完成（${donePlans.size}）",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LedgerColors.Neutral,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { showPrune = true }) {
+                                        Text("清理已完成")
+                                    }
+                                }
+                                if (showDone) {
+                                    // 1A：已完成用紧凑表格式一行，三列对齐，无操作按钮。
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Text("交易", style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerColors.Neutral, modifier = Modifier.weight(1.4f))
+                                        Text("总额", style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerColors.Neutral, modifier = Modifier.weight(1f))
+                                        Text("完成于", style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerColors.Neutral, modifier = Modifier.weight(1f))
+                                    }
+                                    donePlans.forEach { p ->
+                                        DonePlanRow(
+                                            plan = p,
+                                            brief = state.planBriefs.firstOrNull { it.id == p.recordId }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Text(
-                    text = "账户专属流水（最近 200 条）",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-            if (state.records.isEmpty()) {
-                item { Text(text = "暂无流水", style = MaterialTheme.typography.bodySmall) }
-            } else {
-                items(state.records, key = { it.id }) { r ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CategoryIcon(r.categoryName, r.categoryColorHex, size = 32)
-                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text(
-                                text = r.categoryName ?: "转账",
-                                style = MaterialTheme.typography.bodyMedium
+                // ===== 模块 3：余额调整记录 =====
+                item {
+                    SectionCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAdjustments = !showAdjustments },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SectionTitle(
+                                "余额调整记录", "${state.adjustments.size} 笔",
+                                Modifier.weight(1f)
                             )
                             Text(
-                                text = MonthRange.dateLabel(r.localDate) +
-                                    (r.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = if (showAdjustments) "▾" else "▸",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = LedgerColors.Neutral
                             )
                         }
-                        Text(
-                            text = formatCents(r.amountCents),
-                            color = if (r.type == "EXPENSE") LedgerColors.ExpenseRed
-                            else LedgerColors.IncomeGreen
-                        )
+                        if (showAdjustments) {
+                            if (state.adjustments.isEmpty()) {
+                                Text("暂无校准记录", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                state.adjustments.forEach { a ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = (if (a.deltaCents >= 0) "+" else "") +
+                                                    formatCents(a.deltaCents) + " 元 · " + a.source,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            Text(
+                                                text = listOfNotNull(
+                                                    a.memo.takeIf { it.isNotBlank() },
+                                                    if (a.isRevoked) "已撤销" else null
+                                                ).joinToString(" · ").ifEmpty { "无备注" },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = LedgerColors.Neutral
+                                            )
+                                        }
+                                        if (!a.isRevoked) {
+                                            TextButton(onClick = {
+                                                vm.revoke(a.id, accountId)
+                                                onChanged()
+                                            }) { Text("撤销", color = LedgerColors.ExpenseRed) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+
+                // ===== 模块 4：最近流水 =====
+                item {
+                    SectionCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionTitle("账户专属流水", "最近 ${state.records.size} 条", Modifier.weight(1f))
+                            TextButton(onClick = {
+                                onViewAllRecords(accountId, title, acc.currencyCode)
+                            }) { Text("查看全部 ›") }
+                        }
+                        if (state.records.isEmpty()) {
+                            Text("暂无流水", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (state.records.isNotEmpty()) {
+                    items(state.records, key = { it.id }) { r ->
+                        SectionCard(contentPadding = 0.dp) {
+                            // 2A：复用明细页同一份 RecordRowCard，不再自绘三列精简行。
+                            RecordRowCard(row = r, onClick = { onEditRecord(r.id) })
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
             }
-            item { Spacer(Modifier.height(24.dp)) }
         }
-        }
+    }
+
+    // ---- 清理已完成：二次确认，只删计划不删流水 ----
+    if (showPrune) {
+        AlertDialog(
+            onDismissRequest = { showPrune = false },
+            title = { Text("清理已完成分期") },
+            text = {
+                Text(
+                    "将移除 ${donePlans.size} 笔已完成分期的对账计划，只清理辅助信息，" +
+                        "不会删除任何交易流水、不影响账户余额与收支统计。" +
+                        "恢复旧加密备份时这些计划可能重新出现。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val kept = InstallmentCodec.pruneCompleted(
+                        InstallmentCodec.decode(prefs.installmentPlansRaw),
+                        currentLocalDate
+                    )
+                    prefs.installmentPlansRaw = InstallmentCodec.encode(kept)
+                    showPrune = false
+                    showDone = false
+                    planVersion++
+                    onChanged()
+                }) { Text("确认清理") }
+            },
+            dismissButton = { TextButton(onClick = { showPrune = false }) { Text("取消") } }
+        )
     }
 
     // ---- ⋮ 触发的三个弹窗，与资产页原实现同构 ----
@@ -431,5 +515,197 @@ fun AccountDetailScreen(
                 onChanged()
             }
         )
+    }
+}
+
+/** 3A：四模块统一卡片容器，圆角 + CardSurface，MUST NOT 各画各的边框。 */
+@Composable
+private fun SectionCard(
+    contentPadding: androidx.compose.ui.unit.Dp = 14.dp,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(LedgerColors.CardSurface)
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+@Composable
+private fun SectionTitle(
+    title: String,
+    trailing: String = "",
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = LedgerColors.OnSurface
+        )
+        if (trailing.isNotEmpty()) {
+            Text(
+                text = "  " + trailing,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = LedgerColors.OnSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/** 1A：活跃分期卡片——交易名 + 进度条 + 主信息，次级字段展开才显示。 */
+@Composable
+private fun ActivePlanCard(
+    plan: InstallmentPlan,
+    brief: RecordBriefRow?,
+    currentLocalDate: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onSettle: () -> Unit
+) {
+    val elapsed = InstallmentMath.elapsedPeriods(plan, currentLocalDate)
+    val remaining = InstallmentMath.remainingPeriods(plan, currentLocalDate)
+    val firstDate = InstallmentMath.periodBillingDate(plan, 1)
+    val unbilled = InstallmentMath.unbilledCents(plan, currentLocalDate)
+    val txnName = briefTitle(brief, plan.recordId)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(LedgerColors.SurfaceVariant.copy(alpha = 0.35f))
+            .clickable(onClick = onToggle)
+            .padding(12.dp)
+    ) {
+        // 2A：交易名 · 日期 · 总额，让「知道是哪笔」才能判断是否结清。
+        Text(
+            text = txnName + " · " +
+                (brief?.let { MonthRange.dateLabel(it.localDate) } ?: "—") + " · " +
+                formatCents(brief?.amountCents ?: plan.amountCents) + " 元",
+            style = MaterialTheme.typography.bodyMedium,
+            color = LedgerColors.OnSurface,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "每期 " + formatCents(plan.perPeriodCents) + " 元 × " +
+                plan.totalPeriods + " 期 · 已出 " + elapsed +
+                " 期 / 剩余 " + remaining + " 期",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(6.dp))
+        PlanProgressBar(elapsed, plan.totalPeriods)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "本期应还 " + formatCents(plan.perPeriodCents) + " 元 · 未到期 " +
+                formatCents(unbilled) + " 元",
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral
+        )
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "首期出账 " + MonthRange.dateLabel(firstDate) +
+                    " · 每月 " + plan.billingDayOfMonth + " 日",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+            Text(
+                text = "本笔 " + formatCents(plan.amountCents) +
+                    " 元 · 差额 " + formatCents(plan.feeOrTailCents) + " 元",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onEdit) { Text("编辑") }
+                TextButton(onClick = onSettle) { Text("标记结清") }
+            }
+        } else {
+            Text(
+                text = "▸ 展开详情 / 编辑 / 结清",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+        }
+    }
+}
+
+/** 1A：已完成紧凑表格式一行，三列对齐，无操作按钮。 */
+@Composable
+private fun DonePlanRow(plan: InstallmentPlan, brief: RecordBriefRow?) {
+    val lastYm = InstallmentMath.addMonths(
+        plan.firstYearMonth, plan.totalPeriods - 1
+    )
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(
+            text = briefTitle(brief, plan.recordId) + if (plan.settled) " · 已结清" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            maxLines = 1,
+            modifier = Modifier.weight(1.4f)
+        )
+        Text(
+            text = formatCents(brief?.amountCents ?: plan.amountCents),
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = (lastYm / 100).toString() + "/" + (lastYm % 100),
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** 交易名优先描述 → 对方 → 分类；记录已删时退化成流水号，MUST NOT 显示「未知」。 */
+private fun briefTitle(brief: RecordBriefRow?, recordId: Long): String = when {
+    brief == null -> "流水 #" + recordId
+    brief.description.isNotBlank() -> brief.description
+    brief.counterparty.isNotBlank() -> brief.counterparty
+    !brief.categoryName.isNullOrBlank() -> brief.categoryName!!
+    brief.note.isNotBlank() -> brief.note
+    else -> "流水 #" + recordId
+}
+
+@Composable
+private fun PlanProgressBar(elapsed: Int, total: Int) {
+    val done = elapsed.coerceIn(0, total).toFloat().coerceAtLeast(0.001f)
+    val rest = (total - elapsed).coerceAtLeast(0).toFloat().coerceAtLeast(0.001f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(done)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(modifier = Modifier.weight(rest))
     }
 }

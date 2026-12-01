@@ -162,16 +162,53 @@ def main():
     detail = read(MAIN + "ui/assets/AccountDetailScreen.kt")
     for k in ["本期对账", "标记结清", "已出 ", "剩余 ",
               "首期出账", "billingDayOfMonth", "onEditRecord",
-              "InstallmentMath.periodBillingDate(p, 1)", "currentLocalDate",
-              "账户专属流水（最近 200 条）", "查看全部流水", "DropdownMenu(",
+              "InstallmentMath.periodBillingDate(plan, 1)", "currentLocalDate",
+              "账户专属流水", "查看全部流水", "DropdownMenu(",
               "Text(\"对账\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",
-              "onViewAllRecords", "ReconcileDialog("]:
+              "onViewAllRecords", "ReconcileDialog(",
+              "SectionCard", "SectionTitle", "ActivePlanCard", "DonePlanRow",
+              "PlanProgressBar", "pruneCompleted", "isCompleted", "清理已完成",
+              "已完成（", "loadPlanBriefs", "RecordRowCard"]:
         if k not in detail:
-            e.append("账户详情独立页缺: " + k)
+            e.append("账户详情页缺: " + k)
     for k in ['Text("上移")', 'Text("下移")', "DialogProperties(",
-              "AccountDetailDialog(", "Card(modifier = Modifier.fillMaxWidth()"]:
+              "AccountDetailDialog(", "Card(modifier = Modifier.fillMaxWidth()",
+              "账户专属流水（最近 200 条）"]:
         if k in detail:
-            e.append("账户详情独立页残留弹窗/旧入口: " + k)
+            e.append("账户详情页残留弹窗/旧入口: " + k)
+
+    # ---- 第 106 批：概括页 / 完成判定 / 清理 / 交易摘要 ----
+    vm106 = read(MAIN + "ui/assets/AccountDetailViewModel.kt")
+    for k in ["List<RecordRow>", "planBriefs", "loadPlanBriefs",
+              "recordBriefsByIds", "accountRecords(accountId, 10)"]:
+        if k not in vm106:
+            e.append("AccountDetailViewModel 缺: " + k)
+    dao106 = read(MAIN + "data/local/dao/RecordDao.kt")
+    for k in ["data class RecordBriefRow", "recordBriefsByIds",
+              "): List<RecordRow>"]:
+        if k not in dao106:
+            e.append("RecordDao 缺: " + k)
+    if "installment" in dao106.lower():
+        e.append("RecordDao MUST NOT 出现分期逻辑（余额 / 统计口径零改动）")
+    core106 = read(MAIN + "core/installment/InstallmentPlan.kt")
+    for k in ["fun isCompleted(", "fun pruneCompleted("]:
+        if k not in core106:
+            e.append("分期核心缺: " + k)
+    shared = read(MAIN + "ui/components/RecordRowCard.kt")
+    if "fun RecordRowCard(row: RecordRow" not in shared:
+        e.append("共用 RecordRowCard 缺 public 单一出口")
+    dscreen = read(MAIN + "ui/detail/DetailScreen.kt")
+    if "private fun RecordRowCard(" in dscreen:
+        e.append("DetailScreen MUST NOT 残留私有 RecordRowCard 副本")
+    if "import com.zwz.offlineledger.ui.components.RecordRowCard" not in dscreen:
+        e.append("DetailScreen 未改用共用 RecordRowCard")
+    t106 = (ROOT / "app/src/test/java/com/zwz/offlineledger/core/installment/InstallmentMathTest.kt").read_text(encoding="utf-8")
+    for k in ["isCompletedTreatsSettledAndRunOut", "pruneCompletedKeepsActive"]:
+        if k not in t106:
+            e.append("单测未覆盖: " + k)
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_account_detail_ia.py" not in read(wf):
+            e.append(wf + " 未挂 check_account_detail_ia.py")
 
     app = read(MAIN + "ui/LedgerApp.kt")
     for k in ["composable(\"account-detail/{accountId}\")", "AccountDetailScreen(",
@@ -202,22 +239,23 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.84"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.84")
-    if 'defaultVersionName = "0.2.84"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.85"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.85")
+    if 'defaultVersionName = "0.2.85"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
     for k in ["分期消费一次性全额记账", "分期对账金额只读展示", "分期计划随加密备份往返",
               "首期出账月", "每月账单日", "按出账日", "回收站",
-              "账户详情独立页", "编辑态", "底部工作表"]:
+              "账户详情独立页", "编辑态", "底部工作表",
+              "账户概括页", "已完成分期", "清理已完成", "最近 10 条"]:
         if k not in spec:
             e.append("主 spec 缺: " + k)
-    if "第 105 批" not in read("openspec/project.md"):
-        e.append("project.md 未登记第 105 批")
-    if "§7.85" not in read("docs/页面优化经验与避坑指南.md"):
-        e.append("活文档未追加 §7.85")
-    ch = ROOT / "openspec/changes/archive/2026-12-01-account-detail-and-trash-installment"
+    if "第 106 批" not in read("openspec/project.md"):
+        e.append("project.md 未登记第 106 批")
+    if "§7.86" not in read("docs/页面优化经验与避坑指南.md"):
+        e.append("活文档未追加 §7.86")
+    ch = ROOT / "openspec/changes/archive/2026-12-01-account-detail-ia-polish"
     for f in ["proposal.md", "design.md", "tasks.md", "specs/reporting-ui/spec.md"]:
         if not (ch / f).is_file():
             e.append("缺归档四件套: " + f)
@@ -227,7 +265,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v8 / 编辑态隐藏模板 / 标签底部 sheet / 详情独立页 / 版本 0.2.84）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v8 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.85）")
     return 0
 
 

@@ -105,6 +105,19 @@ object InstallmentCodec {
 
     fun newId(): String = "ip-" + System.currentTimeMillis().toString(36) +
         "-" + (1000..9999).random().toString()
+
+    /**
+     * 第 106 批：一键清理已完成计划。纯 JVM，只过滤 active 列表，
+     * MUST NOT 动流水、MUST NOT 动回收站配套列表。
+     * 已完成计划 unbilledCents 恒为 0，清理后资产页对账金额 MUST 不变。
+     * 恢复旧加密备份会把旧 payload 里的已完成计划带回来，这是备份语义，不是 bug。
+     */
+    fun pruneCompleted(
+        list: List<InstallmentPlan>,
+        currentLocalDate: Int
+    ): List<InstallmentPlan> = normalize(
+        list.filterNot { InstallmentMath.isCompleted(it, currentLocalDate) }
+    )
 }
 
 /** 纯 JVM 对账算法，唯一真相入口。第 104 批起全部按 **YYYYMMDD 日期** 比较。 */
@@ -151,6 +164,14 @@ object InstallmentMath {
 
     fun remainingPeriods(plan: InstallmentPlan, currentLocalDate: Int): Int =
         (plan.totalPeriods - elapsedPeriods(plan, currentLocalDate)).coerceAtLeast(0)
+
+    /**
+     * 第 106 批：完成判定唯一出口。
+     * 完成 = 手工结清 或 期数自然走完（remaining<=0）；
+     * MUST NOT 只看 settled，否则自然走完但没点结清的计划会永久占列表。
+     */
+    fun isCompleted(plan: InstallmentPlan, currentLocalDate: Int): Boolean =
+        plan.settled || remainingPeriods(plan, currentLocalDate) <= 0
 
     /** 未到期金额 = 剩余期数 × 每期；已结清或期数走完归零。 */
     fun unbilledCents(plan: InstallmentPlan, currentLocalDate: Int): Long =

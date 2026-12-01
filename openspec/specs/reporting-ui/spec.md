@@ -2849,8 +2849,9 @@ SHALL 仍显示 `yyyy-MM-dd HH:mm`，MUST NOT 造出无业务含义的假秒精�
 
 详情页 SHALL 展示账户汇总信息（当前余额、本期对账、上次对账、关联笔数）、
 逐笔分期（已出 / 剩余 / 未到期 / 首期出账日 / 每月账单日 / 编辑 / 标记结清）、
-余额调整记录折叠与账户专属流水。4A：页内 SHALL 保留**最近 200 条**内嵌列表，
-另 SHALL 提供「查看全部流水」跳明细页按账户筛选、不限时间，解开 200 条上限；
+余额调整记录折叠与账户专属流水。第 106 批 2A MODIFIED：页内 SHALL 保留
+**最近 10 条**内嵌列表，另 SHALL 提供「查看全部流水」跳明细页按账户筛选、
+不限时间，解开 10 条上限；
 筛选 SHALL 走 `DetailFilterLauncher` 唯一出口，MUST NOT 把跨 Tab 注入散回
 `LedgerApp` 的 lambda。整页 SHALL 用一个 `LazyColumn` 承载所有区块，
 MUST NOT 在 `Column` 里嵌套 `LazyColumn` 造成无限高度或内嵌滚动打架。
@@ -2965,3 +2966,60 @@ MUST NOT 留在 active 列表（否则资产页本期对账会凭空多出未到
 - **AND** 回收站里该流水的配套计划仍在（随加密备份往返）
 - **WHEN** 从回收站恢复该流水
 - **THEN** 分期计划与未到期金额原样回来，MUST NOT 要求重新设置
+
+
+---
+
+### Requirement: 账户概括页（第 106 批）
+
+第 105 批把旧弹窗整块平移进独立页，汇总、分期、校准、流水仍堆在一条
+`LazyColumn` 里；分期逐笔 3 行文本 + 2 个按钮无卡片无间距，结清笔不判定完成、
+永久占位，流水行只有「分类 / 日期 / 金额」三列。本批 SHALL 升级为**账户概括页**：
+
+- **3A 分区**：顶部 SHALL 为汇总大卡（大号全额余额、`headlineMedium`；本期对账
+  次大；关联流水 / 活跃分期 / 余额校准 / 未到期 4 个现成指标），四个模块
+  SHALL 各自独立 `SectionCard` + 小节标题，MUST NOT 再靠 `Spacer(8.dp)` 分界。
+  4A：MUST NOT 新增按账户月度流入流出聚合 SQL。
+- **1A 分期**：活跃笔 SHALL 用卡片（交易名 + 进度条 + 每期 / 已出 / 剩余 +
+  本期应还 / 未到期），首期出账日 / 账单日 / 差额 / 编辑 / 标记结清等次级字段
+  SHALL 展开才显示；已完成笔 SHALL 用紧凑表格式一行、默认折叠在「已完成（N）」
+  里，MUST NOT 带操作按钮。
+- **完成判定**：唯一出口 `InstallmentMath.isCompleted` SHALL 为
+  `settled || remainingPeriods <= 0`，MUST NOT 只看 `settled`（自然走完但没点
+  结清的计划会永久占列表）。
+- **清理已完成**：折叠区 SHALL 提供「清理已完成」一键入口 + 二次确认，
+  SHALL 走纯 JVM `InstallmentCodec.pruneCompleted`。清理 MUST 只删
+  `installmentPlansRaw` 里的计划，MUST NOT 删任何交易流水、MUST NOT 动
+  `installmentTrashRaw`、MUST NOT 影响 `unbilledByAccount` 与对账金额。
+  MUST NOT 自动定时清理；恢复旧加密备份把已完成计划带回来是备份语义，不是 bug。
+- **2A 流水与交易摘要**：分期卡片 SHALL 按 `recordId` 单独反查交易摘要
+  （描述 → 对方 → 分类 → 备注 → 流水号），MUST NOT 依赖内嵌流水 LIMIT；
+  内嵌列表 SHALL 缩到最近 10 条并复用共用 `RecordRowCard`（单一渲染出口，
+  MUST NOT 在明细页与详情页各画一遍），「查看全部流水」SHALL 置顶。
+- **零回归**：零改表（Room version 仍 9）、零改备份 DTO（CURRENT 仍 8）、
+  零改 CSV / 统计 SQL / 4 Tab / ⋮ 五项，可直接覆盖 v0.2.84。
+
+#### Scenario: 5 笔分期含 3 笔完成，首屏不炸
+
+- **GIVEN** 某信用卡有 2 笔进行中、3 笔已完成分期
+- **WHEN** 进入账户详情
+- **THEN** 顶部汇总卡显示「活跃分期 2 笔」，分期区常驻 2 张活跃卡片，
+  3 笔已完成收在折叠的「已完成（3）」里，MUST NOT 平铺 3 行文本
+- **AND** 每张活跃卡片显示「交易名 · 日期 · 总额」，能据此判断是哪笔消费
+
+#### Scenario: 一键清理已完成后对账不变
+
+- **GIVEN** 已完成区展开，有 3 笔完成计划
+- **WHEN** 点「清理已完成」并确认
+- **THEN** 二次确认弹窗 MUST 明说「只删辅助计划、不删流水、旧备份可能带回」
+- **AND** 清理后资产页「本期对账」与账户余额 MUST 不变，主账本明细里
+  这些消费流水 MUST 仍在，回收站配套计划 MUST 不受影响
+- **AND** 下次导出加密备份 MUST NOT 再带这 3 笔计划
+
+#### Scenario: 最近流水与明细页同口径
+
+- **GIVEN** 账户有多笔带对方 / 标签 / 卡号的流水
+- **WHEN** 看账户详情「最近流水」
+- **THEN** 每行 SHALL 显示主标题 / 副行 / 时间 · 账户 / 标签 / 带符号金额，
+  与明细页 `RecordRowCard` 完全一致，整行可点进编辑
+- **AND** 内嵌 MUST 最多 10 条，点「查看全部流水」跳明细按账户筛选、不限时间

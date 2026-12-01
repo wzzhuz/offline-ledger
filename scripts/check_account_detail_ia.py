@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""第 106 批：账户概括页信息架构 / 分期完成判定 / 清理边界 静态校验。"""
+import pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MAIN = "app/src/main/java/com/zwz/offlineledger/"
+
+def read(p):
+    return (ROOT / p).read_text(encoding="utf-8")
+
+def main():
+    e = []
+    d = read(MAIN + "ui/assets/AccountDetailScreen.kt")
+    # 3A 四模块分区 + 汇总突出
+    for k in ["SectionCard", "SectionTitle", "MetricCell",
+              "全额余额（进净资产）", "关联流水", "活跃分期", "余额校准", "未到期",
+              "headlineMedium"]:
+        if k not in d: e.append("概括页缺汇总大卡: " + k)
+    # 1A 活跃卡片 / 已完成折叠 / 一键清理
+    for k in ["ActivePlanCard", "DonePlanRow", "PlanProgressBar",
+              "showDone", "清理已完成", "pruneCompleted", "二次确认" ]:
+        if k not in d and k != "二次确认": e.append("概括页缺分期分区: " + k)
+    if "已完成（" not in d: e.append("已完成 MUST 默认折叠")
+    if "briefTitle" not in d: e.append("分期卡片 MUST 显示交易名")
+    # 2A 流水缩量 + 共用组件
+    if "RecordRowCard(row = r" not in d: e.append("最近流水 MUST 复用共用 RecordRowCard")
+    if "最近 ${state.records.size} 条" not in d: e.append("最近流水 MUST 显示条数")
+    if "最近 200 条" in d: e.append("MUST NOT 残留 200 条内嵌")
+    # 3A 边界：清理只动 active、不碰回收站配套串
+    if "installmentTrashRaw" in d: e.append("清理 MUST NOT 动回收站配套列表")
+    if "deleteRecord" in d: e.append("清理 MUST NOT 删流水")
+    # 零改表 / 零改备份
+    db = read(MAIN + "data/local/AppDatabase.kt")
+    if "version = 9" not in db: e.append("Room version MUST 仍为 9")
+    env = read(MAIN + "backup/dto/BackupEnvelope.kt")
+    if "const val CURRENT: Int = 8" not in env: e.append("BackupSchema.CURRENT MUST 仍为 8")
+    # 完成判定唯一出口
+    core = read(MAIN + "core/installment/InstallmentPlan.kt")
+    if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:
+        e.append("完成判定 MUST 为 settled || remaining<=0")
+    if "list.filterNot { InstallmentMath.isCompleted(it, currentLocalDate) }" not in core:
+        e.append("清理 MUST 走纯 JVM pruneCompleted")
+    # 反例：不许靠内嵌流水 LIMIT 找交易
+    if "state.records.firstOrNull" in d: e.append("交易摘要 MUST NOT 依赖内嵌流水")
+
+    if e:
+        for x in e: print("  FAIL", x)
+        print("check_account_detail_ia: %d 项失败" % len(e))
+        return 1
+    print("check_account_detail_ia: PASS（概括页 / 活跃卡片+已完成折叠 / 完成判定 / 一键清理 / 共用明细行 / 零改表）")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

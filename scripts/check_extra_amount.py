@@ -36,7 +36,8 @@ def main():
     db = read("data/local/AppDatabase.kt")
     migrations = read("data/local/Migrations.kt")
     editor = read("ui/record/RecordEditorDialog.kt")
-    detail = read("ui/detail/DetailScreen.kt")
+    # 第 106 批：RecordRowCard 抽到共用组件，明细行断言指向单一出口。
+    detail = read("ui/components/RecordRowCard.kt")
     detail_page = read("ui/detail/RecordDetailPage.kt")
 
     # 1. 余额双实现同步：DAO SQL 与纯 JVM 引擎都只在 TRANSFER 用 fee

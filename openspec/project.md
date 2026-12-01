@@ -2218,3 +2218,30 @@ v6 备份缺字段按每月 1 日兼容，`MIN_SUPPORTED` 仍 1。
 
 零改表、零改余额引擎 / 统计 SQL / CSV、零新增依赖 / 权限 / `INTERNET`、
 4 Tab 主结构不变，可直接覆盖 v0.2.83。
+
+
+## 第 106 批：账户概括页 / 分期完成判定与清理 / 共用明细行（v0.2.85）
+
+第 105 批把弹窗平移进独立页后，四条真机反馈：分期逐笔文本堆砌、已完成永久占位、
+流水行只有三列、模块无分界且汇总不突出。本批按 1A / 2A / 3A / 4A 重做信息架构：
+
+① **3A** 顶部汇总大卡（大号全额余额 + 本期对账 + 关联流水 / 活跃分期 /
+余额校准 / 未到期 4 个现成指标），四模块独立 `SectionCard` + 小节标题；
+**4A** 不加按账户月度聚合 SQL。
+② **1A** 活跃分期卡片（交易名 + 进度条 + 主信息，次级字段展开才显示），
+已完成用紧凑表格式一行、默认折叠；完成判定收口到
+`InstallmentMath.isCompleted = settled || remaining<=0`；折叠区给「清理已完成」
+一键入口 + 二次确认，走纯 JVM `InstallmentCodec.pruneCompleted`。
+③ **清理边界**：分期计划存 `SharedPreferences` 字符串（单笔约 80–100B），
+**不占 Room 空间**；真正累积的是加密备份 payload 与每次 decode 的 O(n)。
+清理只删计划、不删流水、不动 `installmentTrashRaw`、不影响对账金额；
+恢复旧备份带回已完成计划是备份语义。不做自动定时清理。
+④ **2A** `RecordDao.recordBriefsByIds` 按 `recordId` 批量反查交易摘要，
+MUST NOT 依赖内嵌流水 LIMIT；`accountRecords` 改用与明细页同一份 `RecordRow`
+完整投影；`RecordRowCard` 从 `DetailScreen.kt` 的 private fun 抽到
+`ui/components` 作单一出口，明细页与账户详情共用；内嵌 200 → **10 条**，
+「查看全部流水」置顶。
+
+零改表（version 仍 9）、零改备份 DTO（CURRENT 仍 8）、零改 CSV / 统计 SQL /
+4 Tab / ⋮ 五项，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.84。
+静态脚本 17 → 18（新增 `check_account_detail_ia.py`）。

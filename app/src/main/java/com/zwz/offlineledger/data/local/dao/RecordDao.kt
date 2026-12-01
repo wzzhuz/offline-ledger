@@ -55,15 +55,19 @@ data class RecordRow(
     val tagNames: String? = null
 )
 
-/** 账户详情专属流水行。 */
-data class AccountRecordRow(
+/**
+ * 第 106 批：分期卡片要标出「这是哪笔消费」。
+ * 按流水 id 批量反查，一次 LEFT JOIN 取回主标题所需字段，
+ * MUST NOT 依赖账户详情内嵌流水的 LIMIT（老分期消费排不进来会显示「未知交易」）。
+ */
+data class RecordBriefRow(
     val id: Long,
-    val type: String,
-    val amountCents: Long,
     val localDate: Int,
-    val note: String,
+    val amountCents: Long,
+    val description: String,
+    val counterparty: String,
     val categoryName: String?,
-    val categoryColorHex: String?
+    val note: String
 )
 
 /**
@@ -335,20 +339,53 @@ interface RecordDao {
         fromYm: Int, toYm: Int, rootId: Long
     ): List<CategoryTotalRow>
 
-    /** 账户详情流水：LEFT JOIN 一次取分类名，LIMIT 兜底。 */
+    /**
+     * 第 106 批：账户详情流水改用与明细页同一份 RecordRow 投影，
+     * 让详情页行能显示对方 / 描述 / 时间 / 卡号 / 标签，MUST NOT 只给三列。
+     */
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
-               r.localDate AS localDate, r.note AS note,
-               c.name AS categoryName, c.colorHex AS categoryColorHex
+               r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
+               r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
+               r.timestamp AS timestamp, r.localDate AS localDate,
+               r.yearMonth AS yearMonth, r.note AS note,
+               r.excludeFromStats AS excludeFromStats,
+               COALESCE(r.counterparty, '') AS counterparty,
+               COALESCE(r.importSource, '') AS importSource,
+               COALESCE(r.sourceId, '') AS sourceId,
+               COALESCE(r.description, '') AS description,
+               r.discountCents AS discountCents, r.feeCents AS feeCents,
+               COALESCE((SELECT GROUP_CONCAT(t.name, ',') FROM record_tags rt
+                          JOIN tags t ON t.id = rt.tagId
+                         WHERE rt.recordId = r.id), '') AS tagNames,
+               c.name AS categoryName, c.colorHex AS categoryColorHex,
+               fa.name AS fromAccountName, ta.name AS toAccountName,
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
+          LEFT JOIN accounts fa ON r.fromAccountId = fa.id
+          LEFT JOIN accounts ta ON r.toAccountId = ta.id
          WHERE (r.fromAccountId = :accountId OR r.toAccountId = :accountId)
          ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
          LIMIT :limit
         """
     )
-    suspend fun accountRecords(accountId: Long, limit: Int): List<AccountRecordRow>
+    suspend fun accountRecords(accountId: Long, limit: Int): List<RecordRow>
+
+    /** 第 106 批：按流水 id 批量取交易摘要，给分期卡片标出「这是哪笔消费」。 */
+    @Query(
+        """
+        SELECT r.id AS id, r.localDate AS localDate, r.amountCents AS amountCents,
+               COALESCE(r.description, '') AS description,
+               COALESCE(r.counterparty, '') AS counterparty,
+               c.name AS categoryName, r.note AS note
+          FROM records r
+          LEFT JOIN categories c ON r.categoryId = c.id
+         WHERE r.id IN (:ids)
+        """
+    )
+    suspend fun recordBriefsByIds(ids: List<Long>): List<RecordBriefRow>
 
     /**
      * 核对视图基础集：范围由 SQL 限定（账户 + 锚点后 + 可选金额区间 + LIMIT），

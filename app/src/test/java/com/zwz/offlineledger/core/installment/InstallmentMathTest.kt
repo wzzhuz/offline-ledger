@@ -180,4 +180,40 @@ class InstallmentMathTest {
         assertEquals(1, decoded[0].billingDayOfMonth)
         assertEquals(20261201, InstallmentMath.periodBillingDate(decoded[0], 1))
     }
+
+    // ---- 第 106 批：完成判定 = settled || remaining<=0 ----
+
+    @Test
+    fun isCompletedTreatsSettledAndRunOut() {
+        val p = plan()
+        // 未到期、未结清 → 进行中
+        assertEquals(false, InstallmentMath.isCompleted(p, 20261114))
+        // 自然走完最后一期但没点结清 → 仍 MUST 算完成
+        assertEquals(false, p.settled)
+        assertEquals(0, InstallmentMath.remainingPeriods(p, 20270405))
+        assertEquals(true, InstallmentMath.isCompleted(p, 20270405))
+        // 手工提前结清 → 立刻完成
+        assertEquals(true, InstallmentMath.isCompleted(p.copy(settled = true), 20261206))
+        assertEquals(0L, InstallmentMath.unbilledCents(p.copy(settled = true), 20261206))
+    }
+
+    @Test
+    fun pruneCompletedKeepsActive() {
+        val active = plan(id = "ip-active")
+        val settled = plan(id = "ip-settled").copy(settled = true)
+        val runOut = plan(id = "ip-runout", firstYm = 202501)
+        val list = listOf(active, settled, runOut)
+        // 20261205：active 还剩 4 期；settled / runOut 都已完成
+        val kept = InstallmentCodec.pruneCompleted(list, 20261205)
+        assertEquals(1, kept.size)
+        assertEquals("ip-active", kept[0].id)
+        // 清理 MUST NOT 改变对账金额（已完成计划未到期恒为 0）
+        assertEquals(
+            InstallmentMath.reconcileCents(-138000L, list, 20261205),
+            InstallmentMath.reconcileCents(-138000L, kept, 20261205)
+        )
+        assertEquals(80000L, InstallmentMath.unbilledCents(kept[0], 20261205))
+        // 编码往返后仍只剩活跃笔
+        assertEquals(1, InstallmentCodec.decode(InstallmentCodec.encode(kept)).size)
+    }
 }

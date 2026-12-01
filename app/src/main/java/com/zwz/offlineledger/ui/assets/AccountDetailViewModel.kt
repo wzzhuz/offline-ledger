@@ -3,10 +3,11 @@ package com.zwz.offlineledger.ui.assets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.data.local.dao.AccountDao
-import com.zwz.offlineledger.data.local.dao.AccountRecordRow
 import com.zwz.offlineledger.data.local.dao.BalanceAdjustmentDao
 import com.zwz.offlineledger.core.currency.LedgerCurrency
+import com.zwz.offlineledger.data.local.dao.RecordBriefRow
 import com.zwz.offlineledger.data.local.dao.RecordDao
+import com.zwz.offlineledger.data.local.dao.RecordRow
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.BalanceAdjustmentEntity
 import com.zwz.offlineledger.data.repository.LedgerRepository
@@ -17,8 +18,11 @@ import kotlinx.coroutines.launch
 
 data class AccountDetailState(
     val account: AccountEntity? = null,
-    val records: List<AccountRecordRow> = emptyList(),
+    /** 第 106 批 2A：内嵌流水缩到最近 10 条，全量交给「查看全部流水」。 */
+    val records: List<RecordRow> = emptyList(),
     val adjustments: List<BalanceAdjustmentEntity> = emptyList(),
+    /** 第 106 批 2A：按分期计划 recordId 单独反查，不受 10 条 LIMIT 影响。 */
+    val planBriefs: List<RecordBriefRow> = emptyList(),
     val linkedRecordCount: Int = 0,
     val loaded: Boolean = false
 )
@@ -37,12 +41,26 @@ class AccountDetailViewModel(
         viewModelScope.launch { reload(accountId) }
     }
 
+    /**
+     * 第 106 批 2A：分期卡片要标出「这是哪笔消费」。
+     * 计划 ids 由页面从 LedgerPrefs 读出后传进来，DAO 一次 IN 查询返回，
+     * MUST NOT 复用内嵌流水的 LIMIT（老分期消费会被截断成「未知交易」）。
+     */
+    fun loadPlanBriefs(ids: List<Long>) {
+        viewModelScope.launch {
+            val briefs = if (ids.isEmpty()) emptyList()
+            else recordDao.recordBriefsByIds(ids.distinct())
+            _state.value = _state.value.copy(planBriefs = briefs)
+        }
+    }
+
     private suspend fun reload(accountId: Long) {
         _state.value = AccountDetailState(
             account = accountDao.byId(accountId),
-            records = recordDao.accountRecords(accountId, 200),
+            records = recordDao.accountRecords(accountId, 10),
             adjustments = adjustmentDao.byAccountId(accountId),
             linkedRecordCount = accountDao.linkedRecordCount(accountId),
+            planBriefs = _state.value.planBriefs,
             loaded = true
         )
     }
