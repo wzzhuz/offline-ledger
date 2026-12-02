@@ -451,12 +451,14 @@ fun AccountDetailScreen(
         EditAccountDialog(
             account = acc,
             onDismiss = { showEdit = false },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef ->
+            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs ->
                 scope.launch {
                     val err = assetsVm.editAccount(
                         acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef
                     )
                     if (err == null) {
+                        // 第 111 批 3A：落库成功才删旧文件；取消 / 失败 MUST NOT 悬空。
+                        deletedIconRefs.forEach { AccountCustomIcons.delete(context, it) }
                         showEdit = false
                         editError = null
                         vm.load(accountId)
@@ -495,6 +497,8 @@ fun AccountDetailScreen(
                     scope.launch {
                         val err = assetsVm.deleteAccount(accountId)
                         if (err == null) {
+                            // 第 111 批 3A：账户没了，挂它的本机图标 MUST NOT 留孤儿。
+                            acc.iconRef?.let { AccountCustomIcons.delete(context, it) }
                             showDelete = false
                             onChanged()
                             onBack()

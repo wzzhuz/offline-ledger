@@ -3078,3 +3078,21 @@ MUST NOT 汇总成跨币种单一净资产总数，MUST NOT 使用整块高饱�
 「自定义账户图标规格」SHALL 收进 `AppFacts.MECHANISMS` 并由关于页渲染；
 `AccountCustomIcons` 导入行为零改动。
 完整 Scenario 见归档 change `2026-12-02-assets-header-ia`。
+
+
+---
+
+### Requirement: 自定义账户图标（第 111 批）
+
+`AccountCustomIcons.import` SHALL 保留原始颜色，MUST NOT 单色染灰；
+预制与自定义 SHALL 同走 `tint = Color.Unspecified`。
+只收透明底纯图形 PNG，SHALL 明确拒绝自带白圆底 / 大面积白底，
+MUST NOT 自动抠白底。
+
+编辑账户 SHALL 提供「移除本机图标」；换图标 / 删除账户 SHALL 同步清理旧文件，
+且删除 MUST 在落库成功后执行（取消或失败 MUST NOT 留悬空引用）。
+「记账配置」二级 SHALL 含第六项「账户图标」集中管理页，
+被引用文件 MUST NOT 直接删。
+
+第 82 批「统一染成中性深灰」、第 110 批 3A「保持染灰」以本条为准。
+完整 Scenario 见归档 change `2026-12-02-account-icon-color-cleanup`。

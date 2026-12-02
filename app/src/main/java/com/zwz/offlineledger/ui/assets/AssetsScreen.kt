@@ -779,14 +779,16 @@ private fun AddAccountDialog(
  * 币种改 BottomPickerSheet（点上部空白可关）、预置图标网格默认收起、
  * 数字键盘、chip 按 weight 均分。
  *
- * onConfirm 9 参数签名、AssetsViewModel.editAccount、资产页与详情页两个调用点
- * 全部零改动；零改表（version 仍 9）。
+ * 第 111 批：onConfirm 扩为 10 参数，末尾带「待删本机图标引用」。
+ * 换图标 / 点自动 / 点移除都只收集，**点保存且落库成功才删文件**：
+ * 取消或保存失败 MUST NOT 留下「文件没了但 iconRef 还指向 custom」的悬空引用。
+ * AssetsViewModel.editAccount 零改动；零改表（version 仍 9）。
  */
 @Composable
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -806,6 +808,13 @@ fun EditAccountDialog(
     var include by remember { mutableStateOf(account.includeInTotal) }
     // 第 82 批：账户图标关联（预制 / 本机导入 / 自动），随「保存」一次落库。
     var iconRef by remember { mutableStateOf(account.iconRef) }
+    // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
+    var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
+    fun collectOldCustom(ref: String?) {
+        if (ref != null && ref.startsWith("custom:") && ref !in pendingDeleteRefs) {
+            pendingDeleteRefs = pendingDeleteRefs + ref
+        }
+    }
     var showPreset by remember { mutableStateOf(false) }
     var showCurrencySheet by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -815,12 +824,18 @@ fun EditAccountDialog(
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         AccountCustomIcons.import(context, uri)
-            .onSuccess { iconRef = it; importError = null; showPreset = false }
+            .onSuccess {
+                collectOldCustom(iconRef)
+                iconRef = it; importError = null; showPreset = false
+            }
             .onFailure { importError = it.message ?: "导入失败" }
     }
 
     val save = {
-        onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)
+        onConfirm(
+            name, type, initial, limit, currency, include, last4, cardKind,
+            iconRef, pendingDeleteRefs
+        )
     }
 
     Dialog(
@@ -1047,6 +1062,7 @@ fun EditAccountDialog(
                             ) { Text("导入 PNG") }
                             TextButton(
                                 onClick = {
+                                    collectOldCustom(iconRef)
                                     iconRef = null; showPreset = false; importError = null
                                 },
                                 modifier = Modifier.weight(1f)
@@ -1073,6 +1089,7 @@ fun EditAccountDialog(
                                                     else Color.Transparent
                                                 )
                                                 .clickable {
+                                                    collectOldCustom(iconRef)
                                                     iconRef = "preset:$k"
                                                     showPreset = false
                                                     importError = null
@@ -1093,6 +1110,24 @@ fun EditAccountDialog(
                                 }
                             }
                         }
+                        // 第 111 批 3A：删除入口。只对 custom 显示，回退自动识别；
+                        // 文件不在这里删，随保存成功才删（取消 MUST NOT 留悬空引用）。
+                        if (iconRef?.startsWith("custom:") == true) {
+                            TextButton(
+                                onClick = {
+                                    collectOldCustom(iconRef)
+                                    iconRef = null
+                                    importError = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "移除本机图标（回退自动识别）",
+                                    color = LedgerColors.ExpenseRed,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                         importError?.let {
                             Text(
                                 it,
@@ -1101,7 +1136,8 @@ fun EditAccountDialog(
                             )
                         }
                         Text(
-                            "导入的图标仅保存在本机，不上传、不进备份；请使用透明底 PNG。",
+                            "导入的图标保留原色，仅保存在本机、不上传、不进备份；" +
+                                "请给透明底纯图形 PNG，别自带白圆底。",
                             style = MaterialTheme.typography.labelSmall,
                             color = LedgerColors.Neutral
                         )

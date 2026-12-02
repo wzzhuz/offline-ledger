@@ -40,6 +40,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.zwz.offlineledger.ui.assets.AccountIconManageScreen
 import com.zwz.offlineledger.ui.assets.AccountDetailScreen
 import com.zwz.offlineledger.ui.assets.AccountQuickSortScreen
 import com.zwz.offlineledger.ui.assets.AssetsScreen
@@ -232,7 +233,10 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 )
             }
             // 第 60 批 Q4A：独立「全部账户排序」页，不改 4 Tab 结构。
-            composable("account-quick-sort") {
+            composable("account-icons") {
+            AccountIconManageScreen(onBack = { goBack() })
+        }
+        composable("account-quick-sort") {
                 AccountQuickSortScreen(onBack = { goBack() })
             }
             composable("stats") {

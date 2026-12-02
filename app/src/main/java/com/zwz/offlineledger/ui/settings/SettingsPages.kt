@@ -564,9 +564,11 @@ fun PreferenceSettingsScreen(onBack: () -> Unit) {
  * 第 96 批：旧「账本」是个筐，把分类 / 模板 / 预算 / 回收站 / 健康自检
  * 混在一起，而标签 / 规则却和它平级挂在设置一级菜单——同类东西两个层级。
  *
- * 现在这一页只装「怎么记一笔」的五项元数据，平铺入口，不加小节标题：
+ * 现在这一页平铺「怎么记一笔」的五项元数据，不加小节标题：
  * 分类 / 标签 / 模板与周期 / 规则 / 预算。
  * 回收站与健康自检已迁进 BackupSettingsScreen（数据域）。
+ * 第 111 批：末尾加第六项「账户图标」——低频调整的账户显示配置，
+ * 按使用者意见收进本页；它与前五项不严格同类，张力见 design。
  *
  * route 字符串 `ledger` 保持不变，避免动 NavHost；本页不再需要 settingsVm()。
  */
@@ -600,5 +602,9 @@ fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         SettingGroupCard("预算管理", "总预算 / 一级 / 二级 · 新增 / 归档") {
             onOpen("budgets")
         }
+        SettingGroupCard(
+            "账户图标",
+            "本机导入图标 · 查看引用 / 清理未使用 · 预制 26 个随 APK 内置"
+        ) { onOpen("account-icons") }
     }
 }

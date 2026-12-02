@@ -14,36 +14,45 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 第 82 批：账户自定义图标的**本机**导入与加载。
+ * 第 82 批：账户自定义图标的**本机**导入与加载；第 111 批 1A / 2A 修订。
  *
  * 与第 64 批 26 个预置账户 PNG **同构**：统一 128×128、白圆底、图形居中内缩
- * （`SIZE * 0.56`），这样导入图标与预制图标放进同一个 `AccountIconBox` 时
- * 尺寸 / 圆底 / 留白完全一致，MUST NOT 出现「一张彩色 logo、一张方图」的拼盘感。
- * 导入图形统一染成中性深灰单色剪影（对应 Tabler 单色 tint 的观感），
- * 不是把它变成 Tabler 线性笔画 —— 位图无法在零依赖下描摹，如实登记。
+ * （`SIZE * 0.56`）。第 111 批起**保留原始颜色**——预制银行 logo 是彩色的，
+ * 自定义没有理由被强制染灰；之前那层「Tabler 单色剪影」口径撤回，
+ * 预制与自定义现在走完全相同的 `tint = Color.Unspecified` 渲染路径。
  *
- * 只收**透明底 PNG**：无 alpha 通道的普通照片会被拒绝并给出提示，
- * MUST NOT 做自动抠图（零依赖做不到，也不假装 1:1）。
+ * 只收**透明底 PNG**，并且 MUST NOT 自带白圆底：
+ *   - 无 alpha 通道的普通照片 → 拒绝（零依赖不做自动抠图）
+ *   - 自带白圆底 / 大面积白底的图 → 拒绝。bbox 会覆盖整张白圆，
+ *     重绘时白底与 logo 会一起被当成图形，再叠一层新白圆底变成
+ *     「白圆 + 中间一块灰圆」，logo 细节全失（见第 110 批效果对照图 C 列）。
+ *     判据取「bbox 接近整图」+「近白像素占比高」两个条件同时满足，
+ *     避免误伤透明底、图形较小但本身含白色的 logo。
+ *
  * 全程只用 `BitmapFactory` / `Canvas` / 文件流：
  * 零新增 Gradle 依赖、零网络、零运行时权限、零 Coil/Glide、零 SVG 解析库。
  *
  * 文件落在应用私有 `filesDir/account-icons/`，**不进备份、不随 APK 分发**。
- * 授权口径与 §7.46「随包分发需逐项审计」不同：这是使用者自己选的本机文件，
- * `assets/NOTICE` 另设段落说明「仅本机使用、许可由使用者自行确认」。
+ * 第 111 批新增 `listRefs` 与「移除本机图标」入口，换图标 / 删账户会同步清旧文件，
+ * 也可以在「记账配置 → 账户图标」里集中查看引用并清理未使用文件。
  */
 object AccountCustomIcons {
 
     private const val DIR = "account-icons"
     private const val SIZE = 128
-    private const val GLYPH_R = 0x4A
-    private const val GLYPH_G = 0x50
-    private const val GLYPH_B = 0x5C
 
     fun dir(context: Context): File =
         File(context.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
     fun file(context: Context, uuid: String): File =
         File(dir(context), "$uuid.png")
+
+    /** 列出本机全部自定义图标引用（含已无账户引用的孤儿文件）。 */
+    fun listRefs(context: Context): List<String> =
+        (dir(context).listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(".png") }
+            .map { "custom:" + it.name.removeSuffix(".png") }
+            .sorted()
 
     /** 返回 `custom:<uuid>`；失败时把可读原因放进 exception.message。 */
     fun import(context: Context, uri: Uri): Result<String> = runCatching {
@@ -76,18 +85,28 @@ object AccountCustomIcons {
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
 
-        // ① 校验透明底：必须存在足够多的半透明 / 全透明像素，
-        //    否则就是普通照片，自动抠图不在本批能力范围。
+        // ① 透明底校验 + 自带白圆底检测。
         var transparent = 0
+        var opaque = 0
+        var nearWhite = 0
         var minX = w
         var minY = h
         var maxX = -1
         var maxY = -1
         for (y in 0 until h) {
             for (x in 0 until w) {
-                val a = AColor.alpha(px[y * w + x])
+                val c = px[y * w + x]
+                val a = AColor.alpha(c)
                 if (a < 250) transparent++
                 if (a > 8) {
+                    opaque++
+                    val r = AColor.red(c)
+                    val g = AColor.green(c)
+                    val b = AColor.blue(c)
+                    // 近白且低饱和：白圆底/白底，不是彩色图形。
+                    if (r > 235 && g > 235 && b > 235 &&
+                        maxOf(r, g, b) - minOf(r, g, b) < 22
+                    ) nearWhite++
                     if (x < minX) minX = x
                     if (x > maxX) maxX = x
                     if (y < minY) minY = y
@@ -100,7 +119,18 @@ object AccountCustomIcons {
         }
         require(maxX >= minX && maxY >= minY) { "图片里没有可见图形" }
 
-        // ② 按非透明 bbox 裁成正方形（居中扩展），避免图形被拉伸变形。
+        // ② 第 111 批 2A：白圆底 / 大面积白底 MUST 明确拒绝，不做自动抠白。
+        //    bbox 接近整图 且 近白像素占非透明像素多数，才判定「自带底」；
+        //    两个条件同时满足，避免误伤透明底、图形较小但本身含白色的 logo。
+        val bboxSide = maxOf(maxX - minX + 1, maxY - minY + 1).toDouble()
+        val coverage = (bboxSide * bboxSide) / (w.toDouble() * h.toDouble())
+        val whiteRatio = if (opaque > 0) nearWhite.toDouble() / opaque else 0.0
+        require(!(coverage >= 0.80 && whiteRatio >= 0.40)) {
+            "检测到白圆底 / 大面积白底：请选透明底纯图形 PNG，别自带圆底，" +
+                "App 会自动补 128×128 白圆底"
+        }
+
+        // ③ 按非透明 bbox 裁成正方形（居中扩展），避免图形被拉伸变形。
         val side = maxOf(maxX - minX + 1, maxY - minY + 1)
         val cx = (minX + maxX) / 2
         val cy = (minY + maxY) / 2
@@ -110,16 +140,16 @@ object AccountCustomIcons {
         val glyph = Bitmap.createBitmap(src, left, top, cropSide, cropSide)
         src.recycle()
 
-        // ③ 单色剪影：保留 alpha，RGB 统一换成中性深灰。
+        // ④ 第 111 批 1A：保留原色。只清掉完全透明像素的 RGB 脏值，
+        //    MUST NOT 再把所有 a>0 像素覆写成单一深灰。
         val gp = IntArray(cropSide * cropSide)
         glyph.getPixels(gp, 0, cropSide, 0, 0, cropSide, cropSide)
         for (i in gp.indices) {
-            val a = AColor.alpha(gp[i])
-            gp[i] = if (a > 0) AColor.argb(a, GLYPH_R, GLYPH_G, GLYPH_B) else 0
+            if (AColor.alpha(gp[i]) == 0) gp[i] = 0
         }
         glyph.setPixels(gp, 0, cropSide, 0, 0, cropSide, cropSide)
 
-        // ④ 与第 64 批预置资源同构：128×128 白圆底 + 图形 56% 内缩。
+        // ⑤ 与第 64 批预置资源同构：128×128 白圆底 + 图形 56% 内缩。
         val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -83,8 +83,11 @@ def main():
         e.append("展开网格 MUST NOT 再带 180dp 内层滚动（与全页滚动抢手势）")
 
     # ---- 契约零改动 ----
-    if "onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)" not in seg:
-        e.append("onConfirm 9 参数签名 MUST 零改动")
+    # 第 111 批修订：10 参数（末尾带待删本机图标引用），9 参数字面串须清除。
+    if "iconRef, pendingDeleteRefs" not in seg or "List<String>) -> Unit" not in seg:
+        e.append("onConfirm MUST 为 10 参数且把 pendingDeleteRefs 传出")
+    if "onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)" in seg:
+        e.append("旧 9 参数调用 MUST 清除")
     if "fun editAccount(" not in read(MAIN + "ui/assets/AssetsViewModel.kt"):
         e.append("editAccount 丢失")
     if "EditAccountDialog(" not in detail:
@@ -94,8 +97,8 @@ def main():
 
     # ---- 版本与文档 ----
     gradle = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.89"' not in gradle:
-        e.append("版本号未升 0.2.89")
+    if 'defaultVersionName = "0.2.90"' not in gradle:
+        e.append("版本号未升 0.2.90")
     for f, k in [("openspec/project.md", "第 109 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.89"),
                  ("openspec/specs/reporting-ui/spec.md", "编辑账户表单"),
@@ -111,7 +114,7 @@ def main():
             print("  FAIL", x)
         print("check_account_edit_form: %d 项失败" % len(e))
         return 1
-    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.89）")
+    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.90）")
     return 0
 
 
