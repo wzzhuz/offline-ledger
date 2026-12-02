@@ -125,14 +125,15 @@ def main():
             e.append("主界面缺少：" + k)
 
     db = read("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
-    if "version = 10," not in db:
-        e.append("虚拟账本 MUST 零改表（version 仍 10）")
+    # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
+    if not any(("version = %d," % v) in db for v in (10, 11)):
+        e.append("虚拟账本 MUST NOT 改表结构（version 为 10 或 11）")
     if "fun virtualBookDao(): VirtualBookDao" not in db:
         e.append("VirtualBookDao 未注册")
 
     gd = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.94"' not in gd:
-        e.append("版本号未升 0.2.94")
+    if 'defaultVersionName = "0.2.95"' not in gd:
+        e.append("版本号未升 0.2.95")
 
     proj = read("openspec/project.md")
     if "虚拟台账视图不属此禁令" not in proj:

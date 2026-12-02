@@ -61,7 +61,8 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     repaymentMode = repaymentMode,
     repaymentValue = repaymentValue,
     billingDayIncluded = billingDayIncluded,
-    billingCycleEnabled = billingCycleEnabled
+    billingCycleEnabled = billingCycleEnabled,
+    billingCutoffHour = billingCutoffHour
 )
 
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
@@ -78,7 +79,8 @@ fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     repaymentMode = repaymentMode,
     repaymentValue = repaymentValue,
     billingDayIncluded = billingDayIncluded,
-    billingCycleEnabled = billingCycleEnabled
+    billingCycleEnabled = billingCycleEnabled,
+    billingCutoffHour = billingCutoffHour
 )
 
 fun CategoryEntity.toDto(): BackupCategory = BackupCategory(

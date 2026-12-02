@@ -44,5 +44,8 @@ data class AccountEntity(
     @ColumnInfo(name = "repaymentMode") val repaymentMode: String? = null,
     @ColumnInfo(name = "repaymentValue") val repaymentValue: Int? = null,
     @ColumnInfo(name = "billingDayIncluded") val billingDayIncluded: Boolean = true,
-    @ColumnInfo(name = "billingCycleEnabled") val billingCycleEnabled: Boolean = false
+    @ColumnInfo(name = "billingCycleEnabled") val billingCycleEnabled: Boolean = false,
+    /** 第 116 批：账单日日切小时 0~23，null = 不启用（银行未公布具体几点）。
+     *  启用后账单日 h:00 起的交易计入下一期；随加密备份往返。 */
+    @ColumnInfo(name = "billingCutoffHour") val billingCutoffHour: Int? = null
 )

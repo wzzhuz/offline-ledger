@@ -148,7 +148,8 @@ class AssetsViewModel(
                     repaymentMode = billing?.repaymentMode?.name,
                     repaymentValue = billing?.repaymentValue,
                     billingDayIncluded = billing?.billingDayIncluded ?: true,
-                    billingCycleEnabled = billing != null
+                    billingCycleEnabled = billing != null,
+                    billingCutoffHour = billing?.cutoffHour
                 )
             )
             reload()

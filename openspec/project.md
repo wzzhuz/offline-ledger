@@ -2479,3 +2479,31 @@ Decimal 键盘 / 数 weight 次数」改成「检查共用组件调用」，随�
 
 `onConfirm` 11 参数、ViewModel 签名、枚举、5 列改表、备份 `CURRENT = 9`、
 账单周期选择器、历史账单页、分期摊入全部零改动；零改表（version 仍 10）。
+
+
+## 第 116 批：账单日日切时刻（v0.2.95）
+
+**使用者真机反馈**：账单日最后一天 22/23 点后的交易，银行会算到下一期，
+当前方案按整天切会和银行账单差一笔；并明确「具体时间银行未说明」。
+
+**根因**：`recordsForBillingCycle` 是 `WHERE localDate BETWEEN`，
+`BillingPeriod` 只有日期没有时刻，`billingDayIncluded` 布尔只能表达整天归属。
+
+**1A 默认关闭 + 每账户可配 0~23**，不猜银行时间：
+`BillingCycleConfig.cutoffHour: Int?` 默认 null；用一笔账单日晚间交易
+实测落在哪期再回填。整天下期时日切无意义，UI 隐藏 + 计算忽略。
+启用后用半开区间 `[上期账单日 h:00, 本期账单日 h:00)` 精筛，
+显示区间仍是 `11/02–12/01`，24 期加总不变。
+
+**不用改 SQL**：粗筛起点改 `queryFromLocalDate`（多取账单日当天），
+继续走 `Index(localDate,id)`；Kotlin 侧按 `timestamp` 半开区间精筛。
+`epochMillis` 固定 `LedgerClock.zoneId`，纯 JVM。
+
+**2A 改表**：`accounts` 加 `billingCutoffHour: Int?`、version 11、
+备份 CURRENT 10（默认值兼容旧备份）。`Migrations.ALL` 仍空，
+**v0.2.94 覆盖安装会开库失败，MUST 卸载重装并恢复备份**。
+
+**3A 边界可见**：历史账单页当前周期卡「已计入下期 N 笔」可点开列时间/对方/金额。
+
+分期摊入不跟随日切（无真实交易时刻），`|本期账单| = |全额余额 + 未到期|`
+恒等式不变。新增第 27 个静态脚本 `check_billing_cutoff.py`、6 个 JVM 单测。

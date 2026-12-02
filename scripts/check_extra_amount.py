@@ -69,8 +69,9 @@ def main():
     # 第 67 批升 7；第 75 批新增 tags / record_tags 升 8；
     # 第 82 批 accounts.iconRef 升 9（使用者明确测试数据、卸载重装）。
     m = re.search(r"version = (\d+)", db)
-    if not m or int(m.group(1)) not in (7, 8, 9, 10):
-        errors.append("AppDatabase.version 应为 7 / 8 / 9 / 10（第113批升表为 10）")
+    # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11):
+        errors.append("AppDatabase.version 应为 7~11（第116批升表为 11）")
     if "emptyArray()" not in migrations:
         errors.append("Migrations.ALL 不再为空，与「测试数据不考虑迁移」口径冲突")
 

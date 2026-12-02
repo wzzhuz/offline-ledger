@@ -62,6 +62,7 @@ jobs:
           python3 scripts/check_account_icon_import.py
           python3 scripts/check_preset_icon_sources.py
           python3 scripts/check_billing_cycle.py
+          python3 scripts/check_billing_cutoff.py
 
       - name: 校验固定签名密钥存在
         run: |

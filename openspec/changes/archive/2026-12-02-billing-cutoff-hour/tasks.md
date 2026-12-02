@@ -1,0 +1,21 @@
+# 任务（第 116 批 · 账单日日切）
+
+- [x] 核查：`recordsForBillingCycle` 只按 `localDate` 整天切，无时刻概念
+- [x] 1A：`BillingCycleConfig.cutoffHour: Int?` 默认 null；`isValid()` 校验 0..23
+- [x] 1A：`billingDayIncluded=false` 时 UI 隐藏日切行、`periodFor` 忽略日切
+- [x] 纯 JVM 半开区间 `[上期账单日 h:00, 本期账单日 h:00)` + `epochMillis`
+- [x] `BillingPeriod.contains` / `isShiftedToNext` / `queryFromLocalDate`
+- [x] DAO 粗筛改 `queryFromLocalDate`，仍走 `Index(localDate,id)`，SQL 结构不变
+- [x] 分期摊入仍按日期区间，恒等式不变
+- [x] 表单「账单日日切时刻」行 + 第三个 `BottomPickerSheet`（不启用 / 0~23）
+- [x] 2A：AccountEntity 加列、version 11、BackupAccount + CURRENT 10、Mapper 双向、DAO UPDATE、Repository 透传、VM 两处落列、编辑页回填
+- [x] 3A：历史账单页「已计入下期 N 笔」可点开列时间 / 对方 / 金额
+- [x] AppFacts 增「账单日日切」机制条目
+- [x] JVM 单测 6 例（临界笔 / 上期账单日边界 / 零回归 / 整天下期忽略 / 24 期加总 / 值域）
+- [x] 新增第 27 个静态脚本 `check_billing_cutoff.py`，两 workflow 注册
+- [x] 版本 0.2.94 → 0.2.95；四件套 / project.md / 活文档 §7.96
+- [ ] 真机：默认不启用时历史账单与 v0.2.94 逐期一致
+- [ ] 真机：选 23:00 后 12/01 22:10 归 12 月、23:30 归 1 月，显示区间仍 11/02–12/01
+- [ ] 真机：「已计入下期 N 笔」可展开、笔数与金额对得上
+- [ ] 真机：卸载重装恢复加密备份后日切配置不丢
+- [ ] 真机：360dp 下日切 sheet 24 枚 chip 不截字；账单周期选择器零回归

@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.ui.assets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +50,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 /**
  * 第 113 批 2A：独立「历史账单」页，对齐银行 App 的按年月账单列表。
@@ -57,11 +63,19 @@ import kotlinx.coroutines.launch
  *   有分期计划的那笔全额 EXPENSE MUST 被剔除，否则一期会冒出全额，与银行对不上。
  * 命名 4A：本页叫「历史账单 / 账单周期」，⋮ 里原「对账」仍是余额校准，不改名。
  */
+/** 第 116 批 3A：账单日到达日切时刻后、被挪到下一期的临界笔。 */
+data class BillingShifted(
+    val timeLabel: String,
+    val note: String,
+    val amountCents: Long
+)
+
 data class BillingHistoryRow(
     val period: BillingPeriod,
     val amountCents: Long,
     val recordCount: Int,
-    val installmentCents: Long
+    val installmentCents: Long,
+    val shiftedToNext: List<BillingShifted> = emptyList()
 )
 
 data class BillingHistoryState(
@@ -90,7 +104,8 @@ class BillingHistoryViewModel(
             val name = accountBaseLabel(acc)
             val cfg = BillingCycleConfig.of(
                 acc.billingDay, acc.repaymentMode, acc.repaymentValue,
-                acc.billingDayIncluded, acc.billingCycleEnabled
+                acc.billingDayIncluded, acc.billingCycleEnabled,
+                acc.billingCutoffHour
             )
             if (cfg == null) {
                 _state.value = BillingHistoryState(name, null, emptyList(), true)
@@ -101,11 +116,30 @@ class BillingHistoryViewModel(
             val excluded = BillingCycle.excludedRecordIds(plans, accountId)
             val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate / 100
             val rows = BillingCycle.history(cfg, currentYm, count).map { period ->
-                val records = recordDao.recordsForBillingCycle(
-                    accountId, period.fromLocalDate, period.toLocalDate
-                ).filter {
-                    it.type != RecordType.TRANSFER && it.id !in excluded
+                // 第 116 批：粗筛起点用 queryFromLocalDate（启用日切时往前多取一天），
+                // 仍走 Index(localDate,id)；再在 Kotlin 侧按 timestamp 半开区间精筛。
+                val coarse = recordDao.recordsForBillingCycle(
+                    accountId, period.queryFromLocalDate, period.toLocalDate
+                )
+                val records = coarse.filter {
+                    it.type != RecordType.TRANSFER && it.id !in excluded &&
+                        period.contains(it.localDate, it.timestamp)
                 }
+                // 3A：账单日当天、日切之后的笔按日期口径会算本期，实际已进下期。
+                val shifted = coarse.filter {
+                    it.type != RecordType.TRANSFER && it.id !in excluded &&
+                        period.isShiftedToNext(it.localDate, it.timestamp)
+                }.map {
+                    val zoned = Instant.ofEpochMilli(it.timestamp).atZone(LedgerClock.zoneId)
+                    BillingShifted(
+                        timeLabel = zoned.format(
+                            DateTimeFormatter.ofPattern("MM/dd HH:mm")
+                        ),
+                        note = it.counterparty.ifBlank { it.description.ifBlank { it.note } },
+                        amountCents = it.amountCents
+                    )
+                }
+                // 分期摊入仍按日期区间，不跟随日切（无真实交易时刻），恒等式不变。
                 val installment = BillingCycle.installmentCentsInRange(
                     plans, accountId, period.fromLocalDate, period.toLocalDate
                 )
@@ -113,9 +147,10 @@ class BillingHistoryViewModel(
                     period = period,
                     amountCents = records.sumOf { it.amountCents } + installment,
                     recordCount = records.size,
-                    installmentCents = installment
+                    installmentCents = installment,
+                    shiftedToNext = shifted
                 )
-            }.filter { it.amountCents > 0L || it.recordCount > 0 }
+            }.filter { it.amountCents > 0L || it.recordCount > 0 || it.shiftedToNext.isNotEmpty() }
             _state.value = BillingHistoryState(name, cfg, rows, true)
         }
     }
@@ -131,6 +166,7 @@ fun BillingHistoryScreen(accountId: Long, onBack: () -> Unit) {
     )
     LaunchedEffect(accountId) { vm.load(accountId) }
     val state by vm.state.collectAsState()
+    var showShifted by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -202,11 +238,53 @@ fun BillingHistoryScreen(accountId: Long, onBack: () -> Unit) {
                                 color = LedgerColors.Neutral
                             )
                         }
+                        first.cutoffHour?.let {
+                            Text(
+                                "账单日 %02d:00 后计入下期（日切已启用）".format(it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(
                             "账单周期只影响本只读视图；全局统计与预算仍按自然月。",
                             style = MaterialTheme.typography.labelSmall,
                             color = LedgerColors.Neutral
                         )
+                        // 3A：临界笔可点开核对，避免「金额对不上但不知道差在哪」。
+                        val shifted = state.rows.first().shiftedToNext
+                        if (shifted.isNotEmpty()) {
+                            Text(
+                                text = if (showShifted) "▾ 已计入下期 ${shifted.size} 笔" else
+                                    "▸ 已计入下期 ${shifted.size} 笔（点开核对）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showShifted = !showShifted }
+                                    .padding(vertical = 6.dp)
+                            )
+                            if (showShifted) {
+                                shifted.forEach { x ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            x.timeLabel + "  " + x.note,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerColors.Neutral,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            formatCents(x.amountCents) + " 元",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = LedgerColors.ExpenseRed
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 items(state.rows, key = { it.period.yearMonth }) { row ->

@@ -77,7 +77,9 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 测试阶段，接受删除重装」，沿用项目既定口径：仍不注册 Migration，
     // Migrations.ALL 保持空数组、MigrationContractTest 的 ALL.isEmpty() 零改动；
     // 覆盖安装 v0.2.91 会开库失败，MUST 卸载重装，装之前先导出加密备份。
-    version = 10,
+    // 第 116 批 2A：accounts 增 billingCutoffHour 列 → version 11。仍按 1B 口径
+    // 不注册 Migration，覆盖安装 v0.2.94 会开库失败，MUST 卸载重装并恢复备份。
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

@@ -250,7 +250,8 @@ fun AccountDetailScreen(
                         // 第 113 批：账单周期只读摘要，金额在独立「历史账单」页算。
                         BillingCycleConfig.of(
                             acc.billingDay, acc.repaymentMode, acc.repaymentValue,
-                            acc.billingDayIncluded, acc.billingCycleEnabled
+                            acc.billingDayIncluded, acc.billingCycleEnabled,
+                            acc.billingCutoffHour
                         )?.let { cfg ->
                             val p = BillingCycle.periodFor(
                                 cfg, currentLocalDate / 100

@@ -102,8 +102,8 @@ def main():
         e.append("第 111 批 2A 白圆底检测 MUST 在位")
 
     # ---- 版本与文档 ----
-    if 'defaultVersionName = "0.2.94"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.94")
+    if 'defaultVersionName = "0.2.95"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.95")
     for f, k in [("openspec/project.md", "第 110 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.90"),
                  ("openspec/specs/reporting-ui/spec.md", "资产页顶部信息层级"),
@@ -119,7 +119,7 @@ def main():
             print("  FAIL", x)
         print("check_assets_header_ia: %d 项失败" % len(e))
         return 1
-    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮收口 / 右下FAB / 图标规格单一真相 / 0.2.94）")
+    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮收口 / 右下FAB / 图标规格单一真相 / 0.2.95）")
     return 0
 
 

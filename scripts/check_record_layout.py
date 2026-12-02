@@ -169,9 +169,11 @@ def main():
         e.append("模板 sheet 不得用实验 API 或居中 AlertDialog")
 
     db=read("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
-    if "version = 10," not in db:e.append("第 82 批升表口径被破坏（version 必须为 10）")
+    # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
+    if not any(("version = %d," % v) in db for v in (10, 11)):
+        e.append("升表口径被破坏（version 必须为 10 或 11）")
     gd=read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.94"' not in gd:e.append("版本号未升 0.2.94")
+    if 'defaultVersionName = "0.2.95"' not in gd:e.append("版本号未升 0.2.95")
     wf=read(".github/workflows/build.yml")
     if "check_record_layout.py" not in wf:e.append("build.yml 未挂脚本")
     man=read("app/src/main/AndroidManifest.xml")

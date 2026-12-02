@@ -694,6 +694,7 @@ private fun BillingCycleSection(
 ) {
     var showBillingDay by remember { mutableStateOf(false) }
     var showRepayment by remember { mutableStateOf(false) }
+    var showCutoff by remember { mutableStateOf(false) }
     val currentYm = remember {
         LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate / 100
     }
@@ -756,6 +757,20 @@ private fun BillingCycleSection(
                     onCheckedChange = { onChange(config.copy(billingDayIncluded = it)) }
                 )
             }
+            // 第 116 批：账单日日切时刻。整天下期时日切无意义，故只在
+            // billingDayIncluded=true 时显示；默认「不启用」零回归。
+            if (config.billingDayIncluded) {
+                ListDivider()
+                BillingValueRow(
+                    label = "账单日日切时刻",
+                    value = config.cutoffHour?.let {
+                        "每月出账日 %02d:00 后计入下期".format(it)
+                    } ?: "不启用（整天口径）",
+                    hint = "银行未公布具体几点日切；用一笔账单日晚间交易实测它落在哪期，" +
+                        "再回填小时（0~23）。显示区间不变，只调整临界笔归属。",
+                    onClick = { showCutoff = true }
+                )
+            }
             preview?.let {
                 Text(
                     "本期 " + it.rangeLabel +
@@ -799,6 +814,53 @@ private fun BillingCycleSection(
                     repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+        }
+    }
+
+    // 第 116 批：日切小时离散选择器。不猜银行具体几点，默认「不启用」。
+    if (showCutoff) {
+        BottomPickerSheet(title = "账单日日切时刻", onDismiss = { showCutoff = false }) {
+            Text(
+                "部分银行在账单日晚间日切，之后的交易计入下一期。银行未公布具体几点，" +
+                    "请用一笔实测：先看银行把它放进哪期，再在这里选对应小时。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                FilterChip(
+                    selected = config.cutoffHour == null,
+                    onClick = {
+                        onChange(config.copy(cutoffHour = null))
+                        showCutoff = false
+                    },
+                    label = { Text("不启用（整天口径）") },
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                )
+            }
+            (0..23).toList().chunked(6).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { h ->
+                        FilterChip(
+                            selected = config.cutoffHour == h,
+                            onClick = {
+                                onChange(config.copy(cutoffHour = h))
+                                showCutoff = false
+                            },
+                            label = { Text("%02d:00".format(h)) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
+                    }
+                    repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Text(
+                "选 h:00 后：出账日 h:00 之前算本期、h:00 起算下期；" +
+                    "半开时间区间按 timestamp 精筛，24 期加总不变。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
         }
     }
 
@@ -1134,7 +1196,8 @@ fun EditAccountDialog(
                 }.getOrDefault(RepaymentMode.AFTER_BILLING),
                 repaymentValue = account.repaymentValue ?: 8,
                 billingDayIncluded = account.billingDayIncluded,
-                enabled = true
+                enabled = true,
+                cutoffHour = account.billingCutoffHour
             ) else BillingCycleConfig()
         )
     }

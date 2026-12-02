@@ -31,9 +31,12 @@ def main():
     if "deleteRecord" in d: e.append("清理 MUST NOT 删流水")
     # 零改表 / 零改备份
     db = read(MAIN + "data/local/AppDatabase.kt")
-    if "version = 10" not in db: e.append("Room version MUST 仍为 10")
+    # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
+    if not any(("version = %d," % v) in db for v in (10, 11)):
+        e.append("Room version MUST 为 10 或 11")
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if "const val CURRENT: Int = 9" not in env: e.append("BackupSchema.CURRENT MUST 仍为 9")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10)):
+        e.append("BackupSchema.CURRENT MUST 为 9 或 10")
     # 完成判定唯一出口
     core = read(MAIN + "core/installment/InstallmentPlan.kt")
     if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:

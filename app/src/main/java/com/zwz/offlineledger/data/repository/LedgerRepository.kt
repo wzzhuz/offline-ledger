@@ -675,7 +675,8 @@ class LedgerRepository @Inject constructor(
             id, name, includeInTotal, creditLimitCents, sortOrder,
             initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef,
             billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
-            billing?.billingDayIncluded ?: true, billing != null
+            billing?.billingDayIncluded ?: true, billing != null,
+            billing?.cutoffHour
         )
         rebuildAllBalancesInternal()
     }

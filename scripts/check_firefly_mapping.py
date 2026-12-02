@@ -79,8 +79,9 @@ def main():
     # 4. 零升表 / 零改既有选择器
     # 第 74 批零改表锁 7；第 75 批升 8；第 82 批 accounts.iconRef 升 9。
     m = re.search(r"version = (\d+)", db)
-    if not m or int(m.group(1)) not in (7, 8, 9, 10):
-        errors.append("AppDatabase.version 应为 7 / 8 / 9 / 10（第113批升表为 10）")
+    # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11):
+        errors.append("AppDatabase.version 应为 7~11（第116批升表为 11）")
     picker = (SRC / "ui/components/CategorySelectSheet.kt").read_text()
     if "columns = 4" not in picker or "allowAll" not in picker:
         errors.append("CategorySelectDialog 被改动（本批 MUST 零改动复用）")

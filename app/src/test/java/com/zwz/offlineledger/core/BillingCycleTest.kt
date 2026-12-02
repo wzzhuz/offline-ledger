@@ -6,6 +6,9 @@ import com.zwz.offlineledger.core.billing.RepaymentMode
 import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.installment.InstallmentPlan
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,5 +126,88 @@ class BillingCycleTest {
         assertTrue(BillingCycleConfig.of(null, null, null, true, false) == null)
         assertTrue(BillingCycleConfig.of(31, null, null, true, true) == null)
         assertTrue(BillingCycleConfig.of(1, "FIXED_DAY", 4, true, true) != null)
+    }
+}
+
+
+/** 第 116 批：账单日日切时刻，纯 JVM。银行未公布几点，故这里只验证机制、不猜值。 */
+class BillingCutoffTest {
+
+    private fun cfg(cutoff: Int? = 23, included: Boolean = true) =
+        BillingCycleConfig(billingDay = 1, billingDayIncluded = included, cutoffHour = cutoff)
+
+    @Test
+    fun cutoff_23_keeps_display_range_but_shifts_late_transaction() {
+        val dec = BillingCycle.periodFor(cfg(), 202612)
+        val jan = BillingCycle.periodFor(cfg(), 202701)
+        assertEquals("11/02–12/01", dec.rangeLabel)
+        assertEquals(20261102, dec.fromLocalDate)
+        assertEquals(20261201, dec.toLocalDate)
+        assertEquals(20261101, dec.queryFromLocalDate)
+        assertEquals(23, dec.cutoffHour)
+
+        val early = BillingCycle.epochMillis(20261201, 22, 10)
+        val late = BillingCycle.epochMillis(20261201, 23, 30)
+        assertTrue(dec.contains(20261201, early))
+        assertFalse(dec.contains(20261201, late))
+        assertTrue(jan.contains(20261201, late))
+        assertTrue(dec.isShiftedToNext(20261201, late))
+        assertFalse(dec.isShiftedToNext(20261201, early))
+    }
+
+    @Test
+    fun previous_billing_day_hour_boundary_belongs_to_correct_period() {
+        val nov = BillingCycle.periodFor(cfg(), 202611)
+        val dec = BillingCycle.periodFor(cfg(), 202612)
+        assertTrue(nov.contains(20261101, BillingCycle.epochMillis(20261101, 22, 0)))
+        assertFalse(dec.contains(20261101, BillingCycle.epochMillis(20261101, 22, 0)))
+        assertTrue(dec.contains(20261101, BillingCycle.epochMillis(20261101, 23, 30)))
+    }
+
+    @Test
+    fun null_cutoff_is_exactly_the_old_whole_day_behavior() {
+        val p = BillingCycle.periodFor(cfg(cutoff = null), 202612)
+        assertNull(p.cutoffHour)
+        assertNull(p.toEpochMilli)
+        assertEquals(20261102, p.queryFromLocalDate)
+        assertTrue(p.contains(20261201, BillingCycle.epochMillis(20261201, 23, 30)))
+        assertFalse(p.isShiftedToNext(20261201, BillingCycle.epochMillis(20261201, 23, 30)))
+    }
+
+    @Test
+    fun cutoff_is_ignored_when_billing_day_goes_to_next_period() {
+        val p = BillingCycle.periodFor(cfg(included = false), 202612)
+        assertNull(p.cutoffHour)
+        assertEquals(20261101, p.queryFromLocalDate)
+        assertEquals(20261130, p.toLocalDate)
+        assertFalse(p.contains(20261201, BillingCycle.epochMillis(20261201, 23, 30)))
+    }
+
+    @Test
+    fun twenty_four_period_total_is_unchanged_each_transaction_counted_once() {
+        val periods = BillingCycle.history(cfg(), 202701, 24)
+        val stamps = listOf(
+            BillingCycle.epochMillis(20261201, 22, 10),
+            BillingCycle.epochMillis(20261201, 23, 30),
+            BillingCycle.epochMillis(20261115, 10, 0)
+        )
+        stamps.forEach { ts ->
+            val hits = periods.count { p ->
+                val ld = java.time.Instant.ofEpochMilli(ts)
+                    .atZone(com.zwz.offlineledger.core.time.LedgerClock.zoneId)
+                    .let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+                p.contains(ld, ts)
+            }
+            assertEquals(1, hits)
+        }
+    }
+
+    @Test
+    fun config_of_validates_cutoff_hour_range_and_round_trips() {
+        assertNull(BillingCycleConfig.of(1, null, null, true, true, 24))
+        assertNull(BillingCycleConfig.of(1, null, null, true, true, -1))
+        assertNotNull(BillingCycleConfig.of(1, null, null, true, true, 0))
+        assertEquals(23, BillingCycleConfig.of(1, null, null, true, true, 23)!!.cutoffHour)
+        assertNull(BillingCycleConfig.of(1, null, null, true, true, null)!!.cutoffHour)
     }
 }

@@ -20,7 +20,9 @@ object BackupSchema {
     // CURRENT 升 8；MIN_SUPPORTED 仍为 1，v7 及更早备份缺键按空列表兼容。
     // 第 113 批：BackupAccount 增加账单周期 5 个带默认值字段，CURRENT 升 9；
     // MIN_SUPPORTED 仍为 1，v8 及更早备份缺键按「未开启账单周期」兼容。
-    const val CURRENT: Int = 9
+    // 第 116 批：BackupAccount 增加 billingCutoffHour（默认 null），CURRENT 升 10；
+    // MIN_SUPPORTED 仍为 1，v9 及更早备份缺键按「不启用日切」兼容。
+    const val CURRENT: Int = 10
     const val MIN_SUPPORTED: Int = 1
 }
 

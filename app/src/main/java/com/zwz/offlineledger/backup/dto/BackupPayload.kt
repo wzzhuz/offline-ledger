@@ -23,7 +23,9 @@ data class BackupAccount(
     val repaymentMode: String? = null,
     val repaymentValue: Int? = null,
     val billingDayIncluded: Boolean = true,
-    val billingCycleEnabled: Boolean = false
+    val billingCycleEnabled: Boolean = false,
+    /** 第 116 批：账单日日切小时；v9 及更早备份缺键按 null（不启用）兼容。 */
+    val billingCutoffHour: Int? = null
 )
 
 @Serializable
