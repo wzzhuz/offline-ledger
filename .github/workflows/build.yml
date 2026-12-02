@@ -57,6 +57,7 @@ jobs:
           python3 scripts/check_text_category_config.py
           python3 scripts/check_about_and_launcher.py
           python3 scripts/check_account_edit_form.py
+          python3 scripts/check_assets_header_ia.py
 
       - name: 校验固定签名密钥存在
         run: |

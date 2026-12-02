@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,6 +78,7 @@ import com.zwz.offlineledger.ui.components.CategoryIcon
 import com.zwz.offlineledger.ui.components.ListDivider
 import com.zwz.offlineledger.ui.record.BottomPickerSheet
 import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.components.AmountMask
 import com.zwz.offlineledger.ui.components.rememberKeyedReorder
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.reconcile.ReconcileDialog
@@ -163,7 +166,6 @@ fun AssetsScreen(
                     AssetHeader(
                         state = state,
                         onToggleArchived = { vm.toggleShowArchived() },
-                        onAdd = { addError = null; showAdd = true },
                         onOpenQuickSort = onOpenQuickSort
                     )
                 }
@@ -225,6 +227,17 @@ fun AssetsScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+        // 第 110 批 2A：「+ 新增」从头部文字按钮改成右下 FAB。
+        // 底栏中央那枚是全局「记一笔」，两枚位置不重叠、语义不混。
+        FloatingActionButton(
+            onClick = { addError = null; showAdd = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "新增账户")
+        }
     }
 
     if (showAdd) {
@@ -243,41 +256,88 @@ fun AssetsScreen(
 }
 
 /**
- * 第 59 批：蓝底顶部身份区。
- * MUST NOT 把 state.groups 汇总成跨币种的单一「净资产」总数
- * （基线 reporting-ui「资产页按币种分组且移除单一净资产总数」）。
+ * 第 110 批（1A / 2A）：资产页顶部信息层级重排。
+ *
+ * 旧身份区把标题、含已归档、+ 新增、逐币种小计、排序入口全挤在一张卡里，
+ * 净资产用 titleMedium，和操作按钮同一视觉层级，扫一眼抓不住主数字。
+ *
+ * 参考一羽记账的**信息层级**：左侧大号净资产，右侧上下两行总资产 / 总负债，
+ * 下面才是一行账户总结。不借它的整块高饱和蓝底（主 spec 第 1958 行明确
+ * 禁止），也不借它的跨币种单一总数（基线「按币种分组且移除单一净资产总数」）：
+ * `state.groups` 仍逐币种渲染，每组自成一副左/右结构，MUST NOT 合并。
+ *
+ * 低频操作（含已归档 / 记一笔优先排序 / 隐藏金额）收进右上角 ⋮；
+ * 「+ 新增」改右下 FAB（见 AssetsScreen 的 Box）。
+ * 大号与辅助金额一律走 formatCents，隐藏金额开关同步遮蔽全部数字。
  */
 @Composable
 private fun AssetHeader(
     state: AssetsUiState,
     onToggleArchived: () -> Unit,
-    onAdd: () -> Unit,
     onOpenQuickSort: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember { LedgerPrefs(context) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    // 直接读 AmountMask.hidden（mutableStateOf）：设置页改开关后这里自动跟随，
+    // 不再维护第二份会漂的本地布尔。
+    val amountsHidden = AmountMask.hidden
+
+    val activeCount = state.accounts.count { !it.isArchived }
+    val archivedCount = state.accounts.count { it.isArchived }
+    val unbilledTotal = state.unbilledByAccount.values.sum()
+    val planCount = state.installmentSummaryByAccount.values.sumOf { it.planCount }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
+        // ── 身份行：只留标题 + 账户数 + 一个 ⋮ ──
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("资产账户", style = MaterialTheme.typography.titleLarge, color = LedgerColors.OnSurface)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "（" + state.accounts.count { !it.isArchived } + "）",
+                text = "（" + activeCount + "）",
                 style = MaterialTheme.typography.bodySmall,
                 color = LedgerColors.OnSurface.copy(alpha = 0.72f)
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onToggleArchived) {
-                Text(
-                    text = if (state.showArchived) "隐藏已归档" else "含已归档",
-                    color = LedgerColors.OnSurface
-                )
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = LedgerColors.OnSurface
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (state.showArchived) "隐藏已归档" else "含已归档") },
+                        onClick = { menuExpanded = false; onToggleArchived() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("记一笔优先排序 ›") },
+                        onClick = { menuExpanded = false; onOpenQuickSort() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (amountsHidden) "显示金额" else "隐藏金额") },
+                        onClick = {
+                            menuExpanded = false
+                            val v = !amountsHidden
+                            prefs.hideAmounts = v
+                            AmountMask.hidden = v
+                        }
+                    )
+                }
             }
-            TextButton(onClick = onAdd) { Text("+ 新增", color = LedgerColors.OnSurface) }
         }
-        Spacer(Modifier.height(6.dp))
+
+        Spacer(Modifier.height(10.dp))
         if (state.groups.isEmpty()) {
             Text(
                 text = "还没有账户",
@@ -285,55 +345,65 @@ private fun AssetHeader(
                 color = LedgerColors.OnSurface.copy(alpha = 0.72f)
             )
         } else {
+            // 逐币种一组，每组都是「左净资产 / 右总资产·总负债」，MUST NOT 合并。
             state.groups.forEach { g ->
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        // Q1A：组内叫「净资产」；仍是逐币种分组，
-                        // MUST NOT 汇总成跨币种单一总数（基线 reporting-ui）。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = g.currencyCode + " · 净资产",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = LedgerColors.OnSurface
-                        )
-                        Text(
-                            text = formatCents(g.netCents) + " " + g.currencyCode,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = LedgerColors.OnSurface
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "资产 +" + formatCents(g.assetsCents),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = LedgerColors.OnSurface.copy(alpha = 0.72f)
                         )
-                        // Q1A：负债恢复红字 + 负号。CurrencyGroup.liabilitiesCents
-                        // 仍是 displayTotals 给的正绝对值，负号纯展示、不参与运算；
-                        // 白卡底上直接用语义支出红，深色下自动为柔和珊瑚红。
                         Text(
-                            text = "负债 -" + formatCents(g.liabilitiesCents),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = formatCents(g.netCents),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = LedgerColors.OnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "总资产  " + formatCents(g.assetsCents),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LedgerColors.OnSurface.copy(alpha = 0.82f)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        // liabilitiesCents 是正绝对值，负号纯展示、不参与运算。
+                        Text(
+                            text = "总负债  -" + formatCents(g.liabilitiesCents),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = LedgerColors.ExpenseRed
                         )
                     }
                 }
             }
         }
-        // Q4A：全部账户排序页入口固定在顶部身份区，不新增第 5 个 Tab。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = onOpenQuickSort) {
-                Text("记一笔优先排序 ›", color = LedgerColors.OnSurface)
+
+        // ── 总结行：金额区下面，零值不啰嗦；全用现成字段，零新增 DAO ──
+        Spacer(Modifier.height(8.dp))
+        ListDivider()
+        Spacer(Modifier.height(6.dp))
+        val summary = buildString {
+            append(activeCount).append(" 个账户")
+            if (archivedCount > 0) append(" · ").append(archivedCount).append(" 个已归档")
+            if (unbilledTotal > 0L) {
+                append(" · 未到期分期 ")
+                append(formatCents(unbilledTotal))
+                append("（").append(planCount).append(" 笔）")
             }
         }
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = LedgerColors.Neutral
+        )
     }
 }
 

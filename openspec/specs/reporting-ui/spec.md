@@ -3059,3 +3059,22 @@ TopBar 与底部两处固定保存。币种 SHALL 走 `BottomPickerSheet` 且即
 预置图标网格 SHALL 默认收起，金额/卡号 SHALL 走数字键盘。
 MUST NOT 再用 `AlertDialog` 或内联 `DropdownMenu`。
 完整 Scenario 见归档 change `2026-12-02-account-edit-form-polish`。
+
+
+---
+
+### Requirement: 资产页顶部信息层级（第 110 批）
+
+资产页顶部中性卡片 SHALL 以「左大号净资产 / 右上下两行总资产·总负债 /
+下方一行账户总结」组织，按 `currencyCode` 逐组渲染，
+MUST NOT 汇总成跨币种单一净资产总数，MUST NOT 使用整块高饱和蓝底。
+所有金额 SHALL 走 `formatCents` 同步遮蔽。
+
+含已归档 / 记一笔优先排序 / 隐藏金额 SHALL 收进右上角 ⋮；
+「+ 新增」SHALL 改为右下 FAB，与底栏中央「记一笔」FAB 不重叠。
+第 59 批「身份区承载含已归档 / + 新增入口」与第 60 批「排序入口固定可见」
+两条关于常驻位置的约束，以本条为准（能力全部保留）。
+
+「自定义账户图标规格」SHALL 收进 `AppFacts.MECHANISMS` 并由关于页渲染；
+`AccountCustomIcons` 导入行为零改动。
+完整 Scenario 见归档 change `2026-12-02-assets-header-ia`。
