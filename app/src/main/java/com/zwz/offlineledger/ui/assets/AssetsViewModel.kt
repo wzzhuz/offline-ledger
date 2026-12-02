@@ -112,7 +112,8 @@ class AssetsViewModel(
         initialYuan: String,
         creditLimitYuan: String,
         cardLast4: String = "",
-        cardKind: String? = null
+        cardKind: String? = null,
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -142,7 +143,12 @@ class AssetsViewModel(
                     sortOrder = accountDao.count(),
                     // 新建账户追加到记一笔优先序列末尾，不挤掉已排好的常用账户。
                     quickOrder = accountDao.maxQuickOrder() + 1,
-                    currencyCode = prefs.defaultCurrency
+                    currencyCode = prefs.defaultCurrency,
+                    billingDay = billing?.billingDay,
+                    repaymentMode = billing?.repaymentMode?.name,
+                    repaymentValue = billing?.repaymentValue,
+                    billingDayIncluded = billing?.billingDayIncluded ?: true,
+                    billingCycleEnabled = billing != null
                 )
             )
             reload()
@@ -163,7 +169,8 @@ class AssetsViewModel(
         includeInTotal: Boolean,
         cardLast4: String,
         cardKind: String?,
-        iconRef: String? = null
+        iconRef: String? = null,
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -190,7 +197,8 @@ class AssetsViewModel(
                     it.length == 4 && it.all { ch -> ch.isDigit() }
                 },
                 cardKind = cardKind,
-                iconRef = iconRef
+                iconRef = iconRef,
+                billing = billing
             )
             if (type != account.type) repository.updateAccountType(account.id, type)
             reload()

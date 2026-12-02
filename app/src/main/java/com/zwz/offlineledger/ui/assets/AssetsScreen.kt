@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zwz.offlineledger.core.billing.BillingCycleConfig
+import com.zwz.offlineledger.core.billing.RepaymentMode
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -243,9 +245,9 @@ fun AssetsScreen(
     if (showAdd) {
         AddAccountDialog(
             onDismiss = { showAdd = false },
-            onConfirm = { name, type, initial, limit, last4, cardKind ->
+            onConfirm = { name, type, initial, limit, last4, cardKind, billing ->
                 scope.launch {
-                    val err = vm.addAccount(name, type, initial, limit, last4, cardKind)
+                    val err = vm.addAccount(name, type, initial, limit, last4, cardKind, billing)
                     if (err == null) { showAdd = false; addError = null } else addError = err
                 }
             },
@@ -564,6 +566,101 @@ private fun AssetFormSectionTitle(text: String) {
 }
 
 /**
+ * 第 113 批：信用账户「账单信息」组，新建页与编辑页共用同一份。
+ *
+ * 出账日 1~28；还款日支持「固定日期」与「账单日后 N 天」两种口径；
+ * 「出账日算在本期」决定周期是「上月 D+1 .. 本月 D」还是「上月 D .. 本月 D−1」。
+ * 开关关掉时其余字段收起，落库写 null / false，零回归。
+ * 仅展示，不做后台提醒：App 无 INTERNET / 后台 / 通知权限。
+ */
+@Composable
+private fun BillingCycleSection(
+    config: BillingCycleConfig,
+    onChange: (BillingCycleConfig) -> Unit
+) {
+    AssetFormSectionTitle("账单信息（信用账户）")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "按账单周期查看",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            androidx.compose.material3.Switch(
+                checked = config.enabled,
+                onCheckedChange = { onChange(config.copy(enabled = it)) }
+            )
+        }
+        if (config.enabled) {
+            OutlinedTextField(
+                value = config.billingDay.toString(),
+                onValueChange = { v ->
+                    v.toIntOrNull()?.let { onChange(config.copy(billingDay = it.coerceIn(1, 28))) }
+                },
+                placeholder = { Text("出账日（每月 1~28）", style = MaterialTheme.typography.bodyMedium) },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = { onChange(config.copy(repaymentMode = RepaymentMode.FIXED_DAY)) },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (config.repaymentMode == RepaymentMode.FIXED_DAY) "● 固定日期" else "固定日期") }
+                TextButton(
+                    onClick = { onChange(config.copy(repaymentMode = RepaymentMode.AFTER_BILLING)) },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (config.repaymentMode == RepaymentMode.AFTER_BILLING) "● 账单日后 N 天" else "账单日后 N 天") }
+            }
+            OutlinedTextField(
+                value = config.repaymentValue.toString(),
+                onValueChange = { v ->
+                    v.toIntOrNull()?.let {
+                        val max = if (config.repaymentMode == RepaymentMode.FIXED_DAY) 28 else 30
+                        onChange(config.copy(repaymentValue = it.coerceIn(1, max)))
+                    }
+                },
+                placeholder = {
+                    Text(
+                        if (config.repaymentMode == RepaymentMode.FIXED_DAY) "还款日（每月 1~28）"
+                        else "账单日后 N 天（1~30）",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "出账日算在本期",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.Switch(
+                    checked = config.billingDayIncluded,
+                    onCheckedChange = { onChange(config.copy(billingDayIncluded = it)) }
+                )
+            }
+            Text(
+                "例如出账日为每月 5 日，「01/06–02/05」为一个账单周期；" +
+                    "关掉开关则出账日当天归下一期。还款日仅展示，不做后台提醒。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+        }
+    }
+}
+
+/**
  * 第 59 批：新建账户从 AlertDialog 小弹窗改近全屏 Dialog。
  * 字段与顺序不变（名称 / 卡号后四位 / 类型 / 期初余额 / 信用额度），
  * `onConfirm` 签名与 `AssetsViewModel.addAccount` 零改动。
@@ -572,7 +669,7 @@ private fun AssetFormSectionTitle(text: String) {
 @Composable
 private fun AddAccountDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, String?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, String?, BillingCycleConfig?) -> Unit,
     errorText: String?
 ) {
     var name by remember { mutableStateOf("") }
@@ -582,8 +679,15 @@ private fun AddAccountDialog(
     var last4 by remember { mutableStateOf("") }
     var cardKind by remember { mutableStateOf<String?>(null) }
     var showTemplateSheet by remember { mutableStateOf(false) }
+    // 第 113 批：新建信用账户（含花呗 / 抖音月付等网络信用）也能直接配账单周期。
+    var billing by remember { mutableStateOf(BillingCycleConfig()) }
 
-    val save = { onConfirm(name, type, initial, limit, last4, cardKind) }
+    val save = {
+        onConfirm(
+            name, type, initial, limit, last4, cardKind,
+            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() }
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -718,6 +822,9 @@ private fun AddAccountDialog(
                             )
                         }
 
+                        if (type == AccountType.LIABILITY) {
+                            BillingCycleSection(billing) { billing = it }
+                        }
                         AssetFormSectionTitle("快捷模板")
                         Button(
                             onClick = { showTemplateSheet = true },
@@ -788,7 +895,7 @@ private fun AddAccountDialog(
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -810,6 +917,20 @@ fun EditAccountDialog(
     var iconRef by remember { mutableStateOf(account.iconRef) }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
+    // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
+    var billing by remember {
+        mutableStateOf(
+            if (account.billingCycleEnabled && account.billingDay != null) BillingCycleConfig(
+                billingDay = account.billingDay!!,
+                repaymentMode = runCatching {
+                    RepaymentMode.valueOf(account.repaymentMode ?: "AFTER_BILLING")
+                }.getOrDefault(RepaymentMode.AFTER_BILLING),
+                repaymentValue = account.repaymentValue ?: 8,
+                billingDayIncluded = account.billingDayIncluded,
+                enabled = true
+            ) else BillingCycleConfig()
+        )
+    }
     fun collectOldCustom(ref: String?) {
         if (ref != null && ref.startsWith("custom:") && ref !in pendingDeleteRefs) {
             pendingDeleteRefs = pendingDeleteRefs + ref
@@ -834,7 +955,8 @@ fun EditAccountDialog(
     val save = {
         onConfirm(
             name, type, initial, limit, currency, include, last4, cardKind,
-            iconRef, pendingDeleteRefs
+            iconRef, pendingDeleteRefs,
+            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() }
         )
     }
 
@@ -1024,6 +1146,11 @@ fun EditAccountDialog(
                                 onCheckedChange = { include = it }
                             )
                         }
+                    }
+
+                    // ── 组 6：账单信息（仅信用账户；花呗 / 抖音月付等网络信用同属 LIABILITY）──
+                    if (type == AccountType.LIABILITY) {
+                        BillingCycleSection(billing) { billing = it }
                     }
 
                     // ── 组 5：账户图标（预置网格默认收起，不再一进页面就吃 180dp）──

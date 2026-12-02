@@ -82,7 +82,7 @@ def main():
     if "IN (:tag" in dao: errs.append("标签筛选 MUST NOT 改成 IN 集合")
 
     db = read("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
-    if "version = 9," not in db: errs.append("第 82 批 accounts.iconRef 升表口径被破坏（version 必须为 9）")
+    if "version = 10," not in db: errs.append("第 82 批 accounts.iconRef 升表口径被破坏（version 必须为 10）")
     test = ROOT / "app/src/test/java/com/zwz/offlineledger/data/FilterChipClearTest.kt"
     if not test.is_file(): errs.append("缺 clearField 纯 JVM 单测")
     gradle = read("app/build.gradle.kts")

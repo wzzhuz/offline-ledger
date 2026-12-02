@@ -163,6 +163,12 @@ interface RecordDao {
     @Insert suspend fun insert(r: RecordEntity): Long
     @Update suspend fun update(r: RecordEntity)
 
+    /** 第 113 批：账单周期只读聚合。MUST NOT 按自然月、MUST NOT 过滤 excludeFromStats。
+     *  返回实体后在 Kotlin 侧剔除 TRANSFER 与「有分期计划的全额 EXPENSE」，
+     *  再把每期分期金额按出账日摊入；全局统计 SQL 零改动。 */
+    @Query("SELECT * FROM records WHERE localDate BETWEEN :from AND :to AND (fromAccountId = :accountId OR toAccountId = :accountId) ORDER BY localDate DESC, timestamp DESC, id DESC")
+    suspend fun recordsForBillingCycle(accountId: Long, from: Int, to: Int): List<RecordEntity>
+
     @Query("SELECT * FROM records WHERE id = :id")
     suspend fun byId(id: Long): RecordEntity?
 

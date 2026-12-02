@@ -36,5 +36,13 @@ data class AccountEntity(
      *  UI 用 12dp 小角标表达，MUST NOT 把卡种拼回账户名。 */
     @ColumnInfo(name = "cardKind") val cardKind: String? = null,
     /** 第 82 批：账户图标关联。`preset:<iconKey>` / `custom:<uuid>` / null=按名自动推断。 */
-    @ColumnInfo(name = "iconRef") val iconRef: String? = null
+    @ColumnInfo(name = "iconRef") val iconRef: String? = null,
+    /** 第 113 批 1B：信用账户账单周期。仅 `LIABILITY` 使用，ASSET 全为默认。
+     *  出账日 1~28；还款日两种模式；`billingCycleEnabled` 即「按账单周期查看」开关。
+     *  配置随加密备份往返（BackupAccount），卸载重装恢复后无需重填。 */
+    @ColumnInfo(name = "billingDay") val billingDay: Int? = null,
+    @ColumnInfo(name = "repaymentMode") val repaymentMode: String? = null,
+    @ColumnInfo(name = "repaymentValue") val repaymentValue: Int? = null,
+    @ColumnInfo(name = "billingDayIncluded") val billingDayIncluded: Boolean = true,
+    @ColumnInfo(name = "billingCycleEnabled") val billingCycleEnabled: Boolean = false
 )

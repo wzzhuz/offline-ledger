@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""第 113 批：信用账户账单周期 / 历史账单 静态契约。"""
+import pathlib, sys
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MAIN = "app/src/main/java/com/zwz/offlineledger/"
+def read(p): return (ROOT / p).read_text(encoding="utf-8")
+
+def main():
+    e = []
+    ent = read(MAIN + "data/local/entity/AccountEntity.kt")
+    db = read(MAIN + "data/local/AppDatabase.kt")
+    env = read(MAIN + "backup/dto/BackupEnvelope.kt")
+    dto = read(MAIN + "backup/dto/BackupPayload.kt")
+    mappers = read(MAIN + "data/local/LedgerMappers.kt")
+    dao = read(MAIN + "data/local/dao/AccountDao.kt")
+    rdao = read(MAIN + "data/local/dao/RecordDao.kt")
+    repo = read(MAIN + "data/repository/LedgerRepository.kt")
+    vm = read(MAIN + "ui/assets/AssetsViewModel.kt")
+    assets = read(MAIN + "ui/assets/AssetsScreen.kt")
+    detail = read(MAIN + "ui/assets/AccountDetailScreen.kt")
+    app = read(MAIN + "ui/LedgerApp.kt")
+    cycle = read(MAIN + "core/billing/BillingCycle.kt")
+    hist = read(MAIN + "ui/assets/BillingHistoryScreen.kt")
+    facts = read(MAIN + "core/AppFacts.kt")
+
+    # 1B 改表
+    for k in ['billingDay', 'repaymentMode', 'repaymentValue',
+              'billingDayIncluded', 'billingCycleEnabled']:
+        if '"' + k + '"' not in ent: e.append("AccountEntity 缺列 " + k)
+    if "version = 10," not in db: e.append("Room version MUST 为 10")
+    if "Migrations.ALL" in db and "emptyArray()" in read(MAIN + "data/local/Migrations.kt"):
+        pass  # 测试期卸载重装，ALL 仍空是预期
+    if "const val CURRENT: Int = 9" not in env: e.append("BackupSchema.CURRENT MUST 为 9")
+    for k in ['billingDay', 'repaymentMode', 'repaymentValue',
+              'billingDayIncluded', 'billingCycleEnabled']:
+        if k not in dto: e.append("BackupAccount 缺字段 " + k)
+    if mappers.count("billingCycleEnabled = billingCycleEnabled") != 2:
+        e.append("LedgerMappers 双向映射 MUST 都带账单周期")
+    if "billingCycleEnabled = :billingCycleEnabled" not in dao:
+        e.append("AccountDao UPDATE MUST 写 5 列")
+    if "recordsForBillingCycle" not in rdao: e.append("RecordDao 缺周期查询")
+    if "billing?.billingDay" not in repo: e.append("Repository 未透传账单配置")
+    if "billing: com.zwz.offlineledger.core.billing.BillingCycleConfig?" not in vm:
+        e.append("AssetsViewModel 未接收账单配置")
+
+    # 表单 / 页面 / 路由
+    if "BillingCycleSection" not in assets or assets.count("BillingCycleSection(billing)") != 2:
+        e.append("新建页与编辑页 MUST 共用账单信息组")
+    if "按账单周期查看" not in assets or "出账日算在本期" not in assets:
+        e.append("账单信息组缺关键开关")
+    if "历史账单" not in detail or "onOpenBillingHistory" not in detail:
+        e.append("详情页 ⋮ MUST 给历史账单入口")
+    if 'composable("billing-history/{accountId}")' not in app:
+        e.append("LedgerApp 缺历史账单 route")
+    if "对账" in detail and "余额校准" not in facts:
+        e.append("4A：关于页 MUST 说明两个「对账」不是一回事")
+
+    # 3A 分期摊入 / 只读
+    for k in ["installmentCentsInRange", "excludedRecordIds", "periodBillingDate"]:
+        if k not in cycle: e.append("BillingCycle 缺 " + k)
+    if "it.type != RecordType.TRANSFER" not in hist:
+        e.append("账单聚合 MUST 排除还款 TRANSFER")
+    if "excludeFromStats" in hist and "不过滤" not in hist:
+        e.append("账单聚合 MUST NOT 过滤 excludeFromStats")
+    if "不写流水" not in hist: e.append("历史账单 MUST 声明只读")
+    if "账单周期与历史账单" not in facts: e.append("AppFacts 缺机制条目")
+
+    # 版本与文档
+    if 'defaultVersionName = "0.2.92"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.92")
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_billing_cycle.py" not in read(wf): e.append(wf + " 未挂新脚本")
+    for f, k in [
+        ("openspec/changes/archive/2026-12-02-credit-billing-cycle/proposal.md", "1B"),
+        ("openspec/changes/archive/2026-12-02-credit-billing-cycle/tasks.md", "改表"),
+        ("openspec/project.md", "第 113 批"),
+        ("docs/页面优化经验与避坑指南.md", "§7.93"),
+    ]:
+        if not (ROOT / f).is_file() or k not in read(f): e.append("文档未登记: " + f)
+    if not (ROOT / "app/src/test/java/com/zwz/offlineledger/core/BillingCycleTest.kt").is_file():
+        e.append("缺 BillingCycleTest 单测")
+
+    if e:
+        for x in e: print("  FAIL", x)
+        print("check_billing_cycle: %d 项失败" % len(e)); return 1
+    print("check_billing_cycle: PASS（1B改表version10 / 备份v9 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 0.2.92）")
+    return 0
+
+if __name__ == "__main__": sys.exit(main())

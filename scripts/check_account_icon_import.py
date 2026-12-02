@@ -48,7 +48,7 @@ def main():
 
     # ---- 3A：删除入口 + 取消保护 ----
     for k in ["pendingDeleteRefs", "fun collectOldCustom", "移除本机图标（回退自动识别）",
-              "iconRef, pendingDeleteRefs", "List<String>) -> Unit"]:
+              "iconRef, pendingDeleteRefs", "List<String>, BillingCycleConfig?) -> Unit"]:
         if k not in assets:
             e.append("编辑表单缺: " + k)
     if "AccountCustomIcons.delete(context, it)" not in detail:
@@ -94,8 +94,8 @@ def main():
         e.append("关于页 MUST 引用 MECHANISMS")
 
     # ---- 版本 / 文档 / workflow ----
-    if 'defaultVersionName = "0.2.91"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.91")
+    if 'defaultVersionName = "0.2.92"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.92")
     for f, k in [("openspec/project.md", "第 111 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.91"),
                  ("openspec/changes/archive/2026-12-02-account-icon-color-cleanup/proposal.md", "保留原色"),
@@ -110,7 +110,7 @@ def main():
         for x in e: print("  FAIL", x)
         print("check_account_icon_import: %d 项失败" % len(e))
         return 1
-    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.91）")
+    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.92）")
     return 0
 
 if __name__ == "__main__":

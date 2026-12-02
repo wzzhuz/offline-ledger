@@ -189,8 +189,8 @@ def main():
         errors.append("统计口径或既有聚合 SQL 被改动")
     # 第 69-74 批零改表锁 7；第 75 批升 8；第 82 批 accounts.iconRef 升 9。
     m = re.search(r"version = (\d+)", db)
-    if not m or int(m.group(1)) not in (7, 8, 9):
-        errors.append("AppDatabase.version 应为 7 / 8 / 9（第82批升表为 9）")
+    if not m or int(m.group(1)) not in (7, 8, 9, 10):
+        errors.append("AppDatabase.version 应为 7 / 8 / 9 / 10（第113批升表为 10）")
     if "emptyArray()" not in mig:
         errors.append("Migrations.ALL 不再为空")
     for key in ("import androidx.compose.foundation.layout.FlowRow",

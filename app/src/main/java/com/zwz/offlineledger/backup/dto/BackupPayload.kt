@@ -17,7 +17,13 @@ data class BackupAccount(
     /** 第 60 批：记一笔优先顺序；旧备份缺键取 0（排末尾），不破坏兼容。 */
     val quickOrder: Int = 0,
     /** 第 60 批：卡种；旧备份缺键取 null（无小标志）。 */
-    val cardKind: String? = null
+    val cardKind: String? = null,
+    /** 第 113 批：信用账户账单周期 5 项；v8 及更早备份缺键按「未开启」兼容。 */
+    val billingDay: Int? = null,
+    val repaymentMode: String? = null,
+    val repaymentValue: Int? = null,
+    val billingDayIncluded: Boolean = true,
+    val billingCycleEnabled: Boolean = false
 )
 
 @Serializable

@@ -22,7 +22,7 @@ def main():
             e.append("BackupPayload 缺: " + k)
 
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if "const val CURRENT: Int = 8" not in env:
+    if "const val CURRENT: Int = 9" not in env:
         e.append("回收站配套分期计划进备份后 BackupSchema.CURRENT 必须升 8")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED 必须保持 1（旧备份缺键按默认值兼容）")
@@ -239,9 +239,9 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.91"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.91")
-    if 'defaultVersionName = "0.2.91"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.92"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.92")
+    if 'defaultVersionName = "0.2.92"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
@@ -265,7 +265,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v8 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.91）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.92）")
     return 0
 
 

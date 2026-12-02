@@ -56,7 +56,12 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     lastReconciledBalanceCents = lastReconciledBalanceCents,
     cardLast4 = cardLast4,
     quickOrder = quickOrder,
-    cardKind = cardKind
+    cardKind = cardKind,
+    billingDay = billingDay,
+    repaymentMode = repaymentMode,
+    repaymentValue = repaymentValue,
+    billingDayIncluded = billingDayIncluded,
+    billingCycleEnabled = billingCycleEnabled
 )
 
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
@@ -68,7 +73,12 @@ fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     lastReconciledBalanceCents = lastReconciledBalanceCents,
     cardLast4 = cardLast4,
     quickOrder = quickOrder,
-    cardKind = cardKind
+    cardKind = cardKind,
+    billingDay = billingDay,
+    repaymentMode = repaymentMode,
+    repaymentValue = repaymentValue,
+    billingDayIncluded = billingDayIncluded,
+    billingCycleEnabled = billingCycleEnabled
 )
 
 fun CategoryEntity.toDto(): BackupCategory = BackupCategory(

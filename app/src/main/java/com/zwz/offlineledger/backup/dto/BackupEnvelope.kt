@@ -18,7 +18,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v6 备份缺该键按 1 兼容。
     // 第 105 批：BackupPayload 增加 installmentTrashPlans（回收站配套分期计划），
     // CURRENT 升 8；MIN_SUPPORTED 仍为 1，v7 及更早备份缺键按空列表兼容。
-    const val CURRENT: Int = 8
+    // 第 113 批：BackupAccount 增加账单周期 5 个带默认值字段，CURRENT 升 9；
+    // MIN_SUPPORTED 仍为 1，v8 及更早备份缺键按「未开启账单周期」兼容。
+    const val CURRENT: Int = 9
     const val MIN_SUPPORTED: Int = 1
 }
 

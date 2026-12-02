@@ -666,12 +666,16 @@ class LedgerRepository @Inject constructor(
         currencyCode: String,
         cardLast4: String?,
         cardKind: String?,
-        iconRef: String? = null
+        iconRef: String? = null,
+        /** 第 113 批：null = 关闭账单周期（5 列写回默认）。 */
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
     ) = db.withTransaction {
         require(name.isNotBlank()) { "账户名不能为空" }
         accountDao.updateAccountMeta(
             id, name, includeInTotal, creditLimitCents, sortOrder,
-            initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef
+            initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef,
+            billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
+            billing?.billingDayIncluded ?: true, billing != null
         )
         rebuildAllBalancesInternal()
     }

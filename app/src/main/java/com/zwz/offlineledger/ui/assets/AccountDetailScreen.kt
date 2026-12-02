@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zwz.offlineledger.core.billing.BillingCycle
+import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.installment.InstallmentPlan
@@ -74,7 +76,9 @@ fun AccountDetailScreen(
     /** 查看全部流水：id / 显示名 / 币种 → LedgerApp 调 detailVm.filterByAccount。 */
     onViewAllRecords: (Long, String, String) -> Unit = { _, _, _ -> },
     /** 任何写操作后通知资产页刷新（refreshTick +1）。 */
-    onChanged: () -> Unit = {}
+    onChanged: () -> Unit = {},
+    /** 第 113 批 4A：命名不撞「对账」（余额校准），独立历史账单页入口。 */
+    onOpenBillingHistory: (Long) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val vm: AccountDetailViewModel = viewModel(
@@ -173,6 +177,8 @@ fun AccountDetailScreen(
                             }
                         }
                     )
+                    DropdownMenuItem(text = { Text("历史账单") },
+                        onClick = { menu = false; onOpenBillingHistory(accountId) })
                     DropdownMenuItem(text = { Text("查看全部流水") },
                         onClick = {
                             menu = false
@@ -240,6 +246,25 @@ fun AccountDetailScreen(
                             MetricCell("活跃分期", "${activePlans.size} 笔", Modifier.weight(1f))
                             MetricCell("余额校准", "${state.adjustments.size} 笔", Modifier.weight(1f))
                             MetricCell("未到期", formatCents(unbilled) + " 元", Modifier.weight(1f))
+                        }
+                        // 第 113 批：账单周期只读摘要，金额在独立「历史账单」页算。
+                        BillingCycleConfig.of(
+                            acc.billingDay, acc.repaymentMode, acc.repaymentValue,
+                            acc.billingDayIncluded, acc.billingCycleEnabled
+                        )?.let { cfg ->
+                            val p = BillingCycle.periodFor(
+                                cfg, currentLocalDate / 100
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "账单周期 " + p.label + " · " + p.rangeLabel +
+                                    (p.dueLabel?.let { " · 还款日 " + it } ?: ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(onClick = { onOpenBillingHistory(accountId) }) {
+                                Text("按账单周期查看 ›")
+                            }
                         }
                         acc.lastReconciledAt?.let {
                             Spacer(Modifier.height(6.dp))
@@ -451,10 +476,10 @@ fun AccountDetailScreen(
         EditAccountDialog(
             account = acc,
             onDismiss = { showEdit = false },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs ->
+            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing ->
                 scope.launch {
                     val err = assetsVm.editAccount(
-                        acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef
+                        acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef, billing
                     )
                     if (err == null) {
                         // 第 111 批 3A：落库成功才删旧文件；取消 / 失败 MUST NOT 悬空。

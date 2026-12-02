@@ -72,10 +72,12 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
         TagEntity::class,
         RecordTagCrossRef::class
     ],
-    // 第 82 批：accounts 增 iconRef 列 → version 9。使用者明确当前是测试数据、
-    // 直接卸载重装，故仍不注册 Migration（Migrations.ALL 保持空数组），
-    // 覆盖安装 v0.2.60 会开库失败，MUST 在交付说明写明。
-    version = 9,
+    // 第 82 批：accounts 增 iconRef 列 → version 9。
+    // 第 113 批 1B：accounts 增账单周期 5 列 → version 10。使用者明确「当前还在
+    // 测试阶段，接受删除重装」，沿用项目既定口径：仍不注册 Migration，
+    // Migrations.ALL 保持空数组、MigrationContractTest 的 ALL.isEmpty() 零改动；
+    // 覆盖安装 v0.2.91 会开库失败，MUST 卸载重装，装之前先导出加密备份。
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
