@@ -568,6 +568,110 @@ private fun AssetFormSectionTitle(text: String) {
 }
 
 /**
+ * 第 115 批：新建页与编辑页的三个共用字段组件。
+ *
+ * 第 109 批只统一了「壳」（近全屏 Dialog / 分组标题 / 两处保存），
+ * 内部字段仍是两份手写代码，于是出现：
+ *   - 账户类型 / 卡种：新建页 chip 无 weight → 右侧空白一大片；
+ *     编辑页 weight 撑满 → 框被拉得又大又空，且都是 2 行。
+ *   - 余额与额度：新建页两个 OutlinedTextField 裸铺、无卡片无间距 → 挤在一起；
+ *     编辑页包在 CardSurface + spacedBy(8.dp) 里 → 不挤。
+ * 本批把这三处抽成同一份组件，两页 MUST 调用同一处，杜绝再次漂移。
+ *
+ * 账户类型改一行 4 个：360dp 下每个约 72dp，全称「充值 / 储值卡」必截断，
+ * 故表单内用 2 字短名；资产页分组头、记一笔账户选择器仍用 displayName() 全称。
+ */
+private fun AccountType.formLabel(): String = when (this) {
+    AccountType.ASSET -> "资产"
+    AccountType.LIABILITY -> "信用"
+    AccountType.PREPAID -> "储值"
+    AccountType.INVESTMENT -> "理财"
+}
+
+@Composable
+private fun AccountTypeChips(
+    selected: AccountType,
+    onSelect: (AccountType) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        AccountType.entries.forEach { t ->
+            FilterChip(
+                selected = selected == t,
+                onClick = { onSelect(t) },
+                label = { Text(t.formLabel(), maxLines = 1) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+    Text(
+        "资产账户 / 信用负债 / 充值·储值卡 / 投资理财",
+        style = MaterialTheme.typography.labelSmall,
+        color = LedgerColors.Neutral,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
+@Composable
+private fun CardKindChips(
+    selected: String?,
+    onSelect: (String?) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        listOf(null to "不设", "DEBIT" to "储蓄卡", "CREDIT" to "信用卡")
+            .forEach { (k, label) ->
+                FilterChip(
+                    selected = selected == k,
+                    onClick = { onSelect(k) },
+                    label = { Text(label, maxLines = 1) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+    }
+}
+
+/** 期初余额 + 信用额度。调用方 MUST 用 CardSurface + spacedBy(8.dp) 包住，
+ *  否则两个输入框又会贴在一起（第 115 批新建页的缺陷）。 */
+@Composable
+private fun AccountBalanceFields(
+    initial: String,
+    onInitialChange: (String) -> Unit,
+    limit: String,
+    onLimitChange: (String) -> Unit,
+    showLimit: Boolean
+) {
+    OutlinedTextField(
+        value = initial,
+        onValueChange = onInitialChange,
+        placeholder = {
+            Text("期初余额（元，默认 0）", style = MaterialTheme.typography.bodyMedium)
+        },
+        textStyle = MaterialTheme.typography.bodyMedium,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+    )
+    if (showLimit) {
+        OutlinedTextField(
+            value = limit,
+            onValueChange = onLimitChange,
+            placeholder = {
+                Text("信用额度（元，可空）", style = MaterialTheme.typography.bodyMedium)
+            },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        )
+    }
+}
+
+/**
  * 第 113 批：信用账户「账单信息」组，新建页与编辑页共用同一份。
  *
  * 第 114 批修订：出账日 / 还款日从两个**带默认值的文本输入框**改成
@@ -898,57 +1002,30 @@ private fun AddAccountDialog(
                             },
                             textStyle = MaterialTheme.typography.bodyMedium,
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
 
                         AssetFormSectionTitle("账户类型")
-                        AccountType.entries.chunked(2).forEach { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                pair.forEach { t ->
-                                    FilterChip(
-                                        selected = type == t,
-                                        onClick = { type = t },
-                                        label = { Text(t.displayName()) }
-                                    )
-                                }
-                            }
-                        }
+                        AccountTypeChips(type) { type = it }
 
                         // 第 61 批：自定义名称 / 导入来的账户也能设卡种，
                         // 不再只有从模板建卡时才带 DEBIT / CREDIT。
                         AssetFormSectionTitle("卡种（可选）")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(null to "不设", "DEBIT" to "储蓄卡", "CREDIT" to "信用卡")
-                                .forEach { (k, label) ->
-                                    FilterChip(
-                                        selected = cardKind == k,
-                                        onClick = { cardKind = k },
-                                        label = { Text(label) }
-                                    )
-                                }
-                        }
+                        CardKindChips(cardKind) { cardKind = it }
 
                         AssetFormSectionTitle("余额")
-                        OutlinedTextField(
-                            value = initial,
-                            onValueChange = { initial = it },
-                            placeholder = {
-                                Text("期初余额（元，默认 0）", style = MaterialTheme.typography.bodyMedium)
-                            },
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                        )
-                        if (type == AccountType.LIABILITY) {
-                            OutlinedTextField(
-                                value = limit,
-                                onValueChange = { limit = it },
-                                placeholder = {
-                                    Text("信用额度（元，可空）", style = MaterialTheme.typography.bodyMedium)
-                                },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AccountBalanceFields(
+                                initial, { initial = it },
+                                limit, { limit = it },
+                                type == AccountType.LIABILITY
                             )
                         }
 
@@ -1172,35 +1249,13 @@ fun EditAccountDialog(
                         )
                     }
 
-                    // ── 组 2：账户类型（chip 均分，两行不再参差）──
+                    // ── 组 2：账户类型（与新建页共用组件，一行 4 个均分）──
                     AssetFormSectionTitle("账户类型")
-                    AccountType.entries.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            pair.forEach { t ->
-                                FilterChip(
-                                    selected = type == t,
-                                    onClick = { type = t },
-                                    label = { Text(t.displayName()) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+                    AccountTypeChips(type) { type = it }
 
-                    // ── 组 3：卡种 ──
+                    // ── 组 3：卡种（与新建页共用组件）──
                     AssetFormSectionTitle("卡种（可选）")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(null to "不设", "DEBIT" to "储蓄卡", "CREDIT" to "信用卡")
-                            .forEach { (k, label) ->
-                                FilterChip(
-                                    selected = cardKind == k,
-                                    onClick = { cardKind = k },
-                                    label = { Text(label) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                    }
+                    CardKindChips(cardKind) { cardKind = it }
 
                     // ── 组 4：余额与币种 ──
                     AssetFormSectionTitle("余额与币种")
@@ -1211,30 +1266,11 @@ fun EditAccountDialog(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = initial,
-                            onValueChange = { initial = it },
-                            placeholder = {
-                                Text("期初余额（元）", style = MaterialTheme.typography.bodyMedium)
-                            },
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        AccountBalanceFields(
+                            initial, { initial = it },
+                            limit, { limit = it },
+                            type == AccountType.LIABILITY
                         )
-                        if (type == AccountType.LIABILITY) {
-                            OutlinedTextField(
-                                value = limit,
-                                onValueChange = { limit = it },
-                                placeholder = {
-                                    Text("信用额度（元，可空）", style = MaterialTheme.typography.bodyMedium)
-                                },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                            )
-                        }
                         // 第 109 批：10 项 DropdownMenu 改成「当前值 + ›」的行，
                         // 点开复用记一笔的 BottomPickerSheet（点上部空白关闭，
                         // 选完即时写 state，关闭 MUST NOT 回滚）。

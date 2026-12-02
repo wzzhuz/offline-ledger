@@ -2454,3 +2454,28 @@ Wikimedia Commons 查询页被出口安全策略拦，未作为依据。
 这次补的是文案与控件，不是算法。`BillingCycleConfig`、5 列改表、
 备份 `CURRENT = 9`、历史账单聚合、分期摊入恒等式、`onConfirm` 11 参数
 全部零改动；本批只重写 `BillingCycleSection` 一个 Composable。
+
+
+## 第 115 批：新建/编辑账户页字段一致性（v0.2.94）
+
+**使用者真机反馈**：账户类型两行两枚、右侧空白大；编辑页用 weight 撑大同样
+显得空旷；新建页余额与额度两个输入框挤在一起，编辑页没这问题。
+
+**根因**：第 109 批只统一了「壳」（近全屏 Dialog / 分组标题 / 两处保存 /
+滚动），内部字段仍是两份手写代码——新建页 chip 无 weight、金额框裸铺无间距、
+键盘走全键盘；编辑页都有 weight、包 `CardSurface` + `spacedBy(8.dp)`、
+走数字键盘。
+
+**改法**：抽三份 `private` 共用组件，两页各调一次，由代码结构保证一致：
+`AccountTypeChips`（一行 4 个 weight 均分，表单内 2 字短名 + 全称图例，
+`displayName()` 全称零改动）、`CardKindChips`（3 枚均分）、
+`AccountBalanceFields`（两个 Decimal 输入框，调用方 MUST 包卡片 + 8dp 间距）。
+新建页卡号后四位补 Number 键盘。
+
+**防复发**：新增第 26 个静态脚本 `check_account_form_parity.py`，断言共用组件
+唯一定义、MUST NOT 内联复制、两页各调用一次、MUST NOT 残留 `chunked(2)`、
+两页余额组都有卡片与间距；`check_account_edit_form.py` 里「扫编辑页切片找
+Decimal 键盘 / 数 weight 次数」改成「检查共用组件调用」，随代码上移同步改语义。
+
+`onConfirm` 11 参数、ViewModel 签名、枚举、5 列改表、备份 `CURRENT = 9`、
+账单周期选择器、历史账单页、分期摊入全部零改动；零改表（version 仍 10）。

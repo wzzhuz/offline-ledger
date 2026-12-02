@@ -68,13 +68,15 @@ def main():
     if "import com.zwz.offlineledger.ui.record.BottomPickerSheet" not in assets:
         e.append("缺 BottomPickerSheet import")
 
-    # ---- 数字键盘 / chip 均分 / 网格默认收起 ----
-    for k in ["KeyboardOptions(keyboardType = KeyboardType.Number)",
-              "KeyboardOptions(keyboardType = KeyboardType.Decimal)"]:
+    # ---- 第 115 批：金额/卡号键盘与 chip 均分已上移到共用组件 ----
+    # 编辑页切片里只剩卡号数字键盘；Decimal 与均分由共用组件保证，
+    # 由 check_account_form_parity.py 逐项锁死，本脚本不再重复扫切片。
+    if "KeyboardOptions(keyboardType = KeyboardType.Number)" not in seg:
+        e.append("卡号 MUST 走数字键盘")
+    for k in ["AccountTypeChips(type)", "CardKindChips(cardKind)",
+              "AccountBalanceFields("]:
         if k not in seg:
-            e.append("金额/卡号 MUST 走数字键盘: " + k)
-    if seg.count("modifier = Modifier.weight(1f)") < 5:
-        e.append("账户类型 / 卡种 chip MUST 按 weight 均分")
+            e.append("编辑页 MUST 调用第 115 批共用字段组件: " + k)
     if "var showPreset by remember { mutableStateOf(false) }" not in seg:
         e.append("预置图标网格 MUST 默认收起")
     if "if (showPreset) {" not in seg:
@@ -97,8 +99,8 @@ def main():
 
     # ---- 版本与文档 ----
     gradle = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.93"' not in gradle:
-        e.append("版本号未升 0.2.93")
+    if 'defaultVersionName = "0.2.94"' not in gradle:
+        e.append("版本号未升 0.2.94")
     for f, k in [("openspec/project.md", "第 109 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.89"),
                  ("openspec/specs/reporting-ui/spec.md", "编辑账户表单"),
@@ -114,7 +116,7 @@ def main():
             print("  FAIL", x)
         print("check_account_edit_form: %d 项失败" % len(e))
         return 1
-    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.93）")
+    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.94）")
     return 0
 
 
