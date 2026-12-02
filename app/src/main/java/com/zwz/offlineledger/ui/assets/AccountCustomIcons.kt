@@ -16,10 +16,16 @@ import java.util.UUID
 /**
  * 第 82 批：账户自定义图标的**本机**导入与加载；第 111 批 1A / 2A 修订。
  *
- * 与第 64 批 26 个预置账户 PNG **同构**：统一 128×128、白圆底、图形居中内缩
- * （`SIZE * 0.56`）。第 111 批起**保留原始颜色**——预制银行 logo 是彩色的，
- * 自定义没有理由被强制染灰；之前那层「Tabler 单色剪影」口径撤回，
+ * 与第 64 批 26 个预置账户 PNG **同构**：统一 128×128、白圆底、
+ * 中央 **104px 徽记**（`tools/build_account_icons.py` 的
+ * `thumbnail((104,104))`）。第 111 批起**保留原始颜色**——预制银行 logo 是
+ * 彩色的，自定义没有理由被强制染灰；之前那层「Tabler 单色剪影」口径撤回，
  * 预制与自定义现在走完全相同的 `tint = Color.Unspecified` 渲染路径。
+ *
+ * 第 112 批修正：早期按第 64 批旧口径写死 72px 缩放，但第 65 批
+ * 已把 26 个预制改成 104px（实测 81.2%）。两者差一圈白边，正是使用者反馈
+ * 「自己导入的图标效果太差」的根因——不是画质，是**尺寸口径腐化**。
+ * 现在统一到 104px，MUST NOT 再出现旧的 72px 缩放常量。
  *
  * 只收**透明底 PNG**，并且 MUST NOT 自带白圆底：
  *   - 无 alpha 通道的普通照片 → 拒绝（零依赖不做自动抠图）
@@ -149,7 +155,7 @@ object AccountCustomIcons {
         }
         glyph.setPixels(gp, 0, cropSide, 0, 0, cropSide, cropSide)
 
-        // ⑤ 与第 64 批预置资源同构：128×128 白圆底 + 图形 56% 内缩。
+        // ⑤ 与第 65 批预置资源同构：128×128 白圆底 + 中央 104px 徽记。
         val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -157,7 +163,9 @@ object AccountCustomIcons {
             style = Paint.Style.FILL
         }
         canvas.drawCircle(SIZE / 2f, SIZE / 2f, SIZE / 2f, bg)
-        val inner = (SIZE * 0.56f).toInt()
+        // 104px = tools/build_account_icons.py 的 thumbnail((104,104))；
+        // 预制 PNG 实测徽记 bbox 104/128，MUST 与之一致，别退回旧的 72px 缩放。
+        val inner = 104
         val pad = (SIZE - inner) / 2
         canvas.drawBitmap(
             glyph, null,

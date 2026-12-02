@@ -1136,7 +1136,7 @@ fun EditAccountDialog(
                             )
                         }
                         Text(
-                            "导入的图标保留原色，仅保存在本机、不上传、不进备份；" +
+                            "导入的图标保留原色、放大到与预制一致的 104px，仅存本机、不进备份；" +
                                 "请给透明底纯图形 PNG，别自带白圆底。",
                             style = MaterialTheme.typography.labelSmall,
                             color = LedgerColors.Neutral

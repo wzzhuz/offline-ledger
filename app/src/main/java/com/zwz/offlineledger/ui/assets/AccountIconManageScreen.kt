@@ -82,8 +82,15 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
                     color = LedgerColors.Neutral
                 )
                 Text(
-                    "导入图标保留原色、只存本机、不进加密备份，换机需重新导入；" +
-                        "请给透明底纯图形 PNG，别自带白圆底。",
+                    "导入图标保留原色、放大到与预制一致的 104px，只存本机、" +
+                        "不进加密备份，换机需重新导入；请给透明底纯图形 PNG，" +
+                        "别自带白圆底。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.Neutral
+                )
+                Text(
+                    "预制库只收录有明确可随包分发授权的品牌；未收录的" +
+                        "（如中国石化 / 京东 / 东兴证券 / 我的南京）请到账户详情 → ⋮ → 编辑导入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = LedgerColors.Neutral
                 )

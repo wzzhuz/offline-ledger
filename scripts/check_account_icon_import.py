@@ -29,6 +29,15 @@ def main():
     if "Color.Unspecified" not in custom and "tint" in custom:
         e.append("import 侧不应自带 tint")
 
+    # ---- 第 112 批：导入尺寸 MUST 与预制 104px 一致 ----
+    if "val inner = 104" not in custom:
+        e.append("导入 MUST 放大到 104px（与第 65 批预制同尺寸）")
+    if "0.56f" in custom or "SIZE * 0.56" in custom or "56% 内缩" in custom:
+        e.append("MUST NOT 残留第 64 批旧缩放口径")
+    import re
+    if not re.search(r"thumbnail\(\(104,\s*104\)", read("tools/build_account_icons.py")):
+        e.append("构建脚本 MUST 仍是 104px 预制口径")
+
     # ---- 2A：白圆底明确拒绝，不做自动抠白 ----
     for k in ["nearWhite", "coverage >= 0.80", "whiteRatio >= 0.40",
               "检测到白圆底", "别自带圆底", "require(transparent > 0)"]:
@@ -85,11 +94,12 @@ def main():
         e.append("关于页 MUST 引用 MECHANISMS")
 
     # ---- 版本 / 文档 / workflow ----
-    if 'defaultVersionName = "0.2.90"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.90")
+    if 'defaultVersionName = "0.2.91"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.91")
     for f, k in [("openspec/project.md", "第 111 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.91"),
-                 ("openspec/changes/archive/2026-12-02-account-icon-color-cleanup/proposal.md", "保留原色")]:
+                 ("openspec/changes/archive/2026-12-02-account-icon-color-cleanup/proposal.md", "保留原色"),
+        ("openspec/changes/archive/2026-12-02-preset-icon-sources-and-import-scale/proposal.md", "104px")]:
         if not (ROOT / f).is_file() or k not in read(f):
             e.append("文档未登记: " + f)
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
@@ -100,7 +110,7 @@ def main():
         for x in e: print("  FAIL", x)
         print("check_account_icon_import: %d 项失败" % len(e))
         return 1
-    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.90）")
+    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.91）")
     return 0
 
 if __name__ == "__main__":

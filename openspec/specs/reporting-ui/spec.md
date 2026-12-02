@@ -2262,7 +2262,8 @@ MUST NOT 用运行时字符串反射（T14）。
 `contentResolver.openInputStream`，只收**透明底 PNG**；
 无透明区域的图片 SHALL 被拒绝并给出可读提示，MUST NOT 做自动抠图。
 生成物 SHALL 与第 64 批 26 个预置账户 PNG 同构：
-128×128、白圆底、图形 56% 内缩、保留 alpha 的统一单色剪影，
+128×128、白圆底、中央 104px 徽记（第 112 批修订：原「56% 内缩、统一单色剪影」
+为第 64/82 批旧口径，已由第 65 批预制放大与第 111 批保留原色取代），
 写进应用私有 `filesDir/account-icons/`，**不进备份、不随 APK 分发**。
 导入图标与预制图标 SHALL 共用同一 `AccountIconBox` 尺寸 / 容器 / 角标。
 **分类自定义图标入口本批 MUST NOT 提供**；`CategoryIconCatalog`、
