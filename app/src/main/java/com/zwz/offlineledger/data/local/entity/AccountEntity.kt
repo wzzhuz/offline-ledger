@@ -47,5 +47,9 @@ data class AccountEntity(
     @ColumnInfo(name = "billingCycleEnabled") val billingCycleEnabled: Boolean = false,
     /** 第 116 批：账单日日切小时 0~23，null = 不启用（银行未公布具体几点）。
      *  启用后账单日 h:00 起的交易计入下一期；随加密备份往返。 */
-    @ColumnInfo(name = "billingCutoffHour") val billingCutoffHour: Int? = null
+    @ColumnInfo(name = "billingCutoffHour") val billingCutoffHour: Int? = null,
+    /** 第 117 批 2A：账单规则时间线（历史段 / 当前段生效月 / 逐期区间覆盖）。
+     *  BillingTimelineCodec 序列化，纯 JVM；现有 6 列仍是当前段唯一真相源。
+     *  null/空 = 无时间线，等价 v0.2.95。随加密备份往返。 */
+    @ColumnInfo(name = "billingCycleTimelineRaw") val billingCycleTimelineRaw: String? = null
 )

@@ -58,6 +58,14 @@ interface AccountDao {
         billingCutoffHour: Int?
     )
 
+    /**
+     * 第 117 批：账单规则时间线独立保存路径。
+     * MUST NOT 并进 `updateAccountMeta`——否则编辑账户表单（11 参数签名）会被迫加参数，
+     * 且每次改账户名都会把时间线冲掉。编辑表单零改动、时间线只由管理页写。
+     */
+    @Query("UPDATE accounts SET billingCycleTimelineRaw = :raw WHERE id = :id")
+    suspend fun updateBillingTimeline(id: Long, raw: String?)
+
     /** 显式批量统一币种：只改标签，不改金额。 */
     @Query("UPDATE accounts SET currencyCode = :code")
     suspend fun updateAllCurrency(code: String)

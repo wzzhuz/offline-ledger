@@ -79,7 +79,9 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 覆盖安装 v0.2.91 会开库失败，MUST 卸载重装，装之前先导出加密备份。
     // 第 116 批 2A：accounts 增 billingCutoffHour 列 → version 11。仍按 1B 口径
     // 不注册 Migration，覆盖安装 v0.2.94 会开库失败，MUST 卸载重装并恢复备份。
-    version = 11,
+    // 第 117 批 2A：accounts 增 billingCycleTimelineRaw 列 → version 12。
+    // Migrations.ALL 仍空，覆盖安装 v0.2.95 会开库失败，MUST 卸载重装并恢复备份。
+    version = 12,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

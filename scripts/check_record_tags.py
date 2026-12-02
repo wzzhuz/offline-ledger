@@ -54,7 +54,7 @@ def main():
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     for k in ["TagEntity::class", "RecordTagCrossRef::class", "fun tagDao(): TagDao"]:
         if k not in db: errs.append("AppDatabase 缺: " + k)
-    if not any(("version = %d," % v) in db for v in (10, 11)):
+    if not any(("version = %d," % v) in db for v in (10, 11, 12)):
         errs.append("AppDatabase 缺 version = 10 或 11")
     for path, keys in [
         ("app/src/main/java/com/zwz/offlineledger/data/local/entity/TagEntity.kt",

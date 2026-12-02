@@ -681,6 +681,15 @@ class LedgerRepository @Inject constructor(
         rebuildAllBalancesInternal()
     }
 
+    /** 第 117 批：账单规则时间线（只读账单视图元数据），MUST NOT 触发余额重算。 */
+    suspend fun setBillingTimeline(id: Long, timeline: com.zwz.offlineledger.core.billing.BillingTimeline) {
+        accountDao.updateBillingTimeline(
+            id,
+            com.zwz.offlineledger.core.billing.BillingTimelineCodec.encode(timeline)
+                .takeIf { it.isNotBlank() }
+        )
+    }
+
     /** 阶段 7：显式批量统一币种。只改冗余标签，金额一分不动，事务末尾重算。 */
     suspend fun applyCurrencyToAll(code: String) = db.withTransaction {
         require(code in LedgerCurrency.SUPPORTED) { "不支持的币种：$code" }

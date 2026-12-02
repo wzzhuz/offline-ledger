@@ -78,7 +78,9 @@ fun AccountDetailScreen(
     /** 任何写操作后通知资产页刷新（refreshTick +1）。 */
     onChanged: () -> Unit = {},
     /** 第 113 批 4A：命名不撞「对账」（余额校准），独立历史账单页入口。 */
-    onOpenBillingHistory: (Long) -> Unit = {}
+    onOpenBillingHistory: (Long) -> Unit = {},
+    /** 第 117 批 3A：账单规则时间线（银行中途调整账单日/还款日）。 */
+    onOpenBillingRules: (Long) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val vm: AccountDetailViewModel = viewModel(
@@ -179,6 +181,8 @@ fun AccountDetailScreen(
                     )
                     DropdownMenuItem(text = { Text("历史账单") },
                         onClick = { menu = false; onOpenBillingHistory(accountId) })
+                    DropdownMenuItem(text = { Text("账单规则变更") },
+                        onClick = { menu = false; onOpenBillingRules(accountId) })
                     DropdownMenuItem(text = { Text("查看全部流水") },
                         onClick = {
                             menu = false

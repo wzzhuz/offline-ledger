@@ -83,8 +83,8 @@ def main():
 
     db = read("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
-    if not any(("version = %d," % v) in db for v in (10, 11)):
-        errs.append("升表口径被破坏（version 必须为 10 或 11）")
+    if not any(("version = %d," % v) in db for v in (10, 11, 12)):
+        errs.append("升表口径被破坏（version 必须为 10 / 11 / 12）")
     test = ROOT / "app/src/test/java/com/zwz/offlineledger/data/FilterChipClearTest.kt"
     if not test.is_file(): errs.append("缺 clearField 纯 JVM 单测")
     gradle = read("app/build.gradle.kts")

@@ -22,7 +22,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v8 及更早备份缺键按「未开启账单周期」兼容。
     // 第 116 批：BackupAccount 增加 billingCutoffHour（默认 null），CURRENT 升 10；
     // MIN_SUPPORTED 仍为 1，v9 及更早备份缺键按「不启用日切」兼容。
-    const val CURRENT: Int = 10
+    // 第 117 批：BackupAccount 增加 billingCycleTimelineRaw（默认 null），CURRENT 升 11；
+    // MIN_SUPPORTED 仍为 1，v10 及更早备份缺键按「无时间线」兼容。
+    const val CURRENT: Int = 11
     const val MIN_SUPPORTED: Int = 1
 }
 

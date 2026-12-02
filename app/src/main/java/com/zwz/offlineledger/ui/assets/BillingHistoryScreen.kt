@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.billing.BillingCycle
 import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.billing.BillingPeriod
+import com.zwz.offlineledger.core.billing.BillingTimelineCodec
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
@@ -114,8 +116,11 @@ class BillingHistoryViewModel(
             val plans = InstallmentCodec.decode(prefs.installmentPlansRaw)
                 .filter { it.accountId == accountId }
             val excluded = BillingCycle.excludedRecordIds(plans, accountId)
+            // 第 117 批：按规则时间线生成，历史期用当时的规则，不再把当前 config 回推 24 期。
+            // 无时间线时 BillingTimelineCodec.decode(null) 为空 → 与旧 history() 逐期等价。
+            val timeline = BillingTimelineCodec.decode(acc.billingCycleTimelineRaw)
             val currentYm = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate / 100
-            val rows = BillingCycle.history(cfg, currentYm, count).map { period ->
+            val rows = BillingCycle.periodsFromTimeline(cfg, timeline, currentYm, count).map { period ->
                 // 第 116 批：粗筛起点用 queryFromLocalDate（启用日切时往前多取一天），
                 // 仍走 Index(localDate,id)；再在 Kotlin 侧按 timestamp 半开区间精筛。
                 val coarse = recordDao.recordsForBillingCycle(
@@ -157,7 +162,11 @@ class BillingHistoryViewModel(
 }
 
 @Composable
-fun BillingHistoryScreen(accountId: Long, onBack: () -> Unit) {
+fun BillingHistoryScreen(
+    accountId: Long,
+    onBack: () -> Unit,
+    onOpenBillingRules: (Long) -> Unit = {}
+) {
     val context = LocalContext.current
     val vm: BillingHistoryViewModel = viewModel(
         factory = ledgerFactory(context) { ep ->
@@ -245,6 +254,30 @@ fun BillingHistoryScreen(accountId: Long, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        // 第 117 批：标注该期用的规则；空 = 无时间线，不显示多余文字。
+                        if (first.ruleLabel.isNotBlank()) {
+                            Text(
+                                first.ruleLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        // 跨段 MUST 首尾相接；若手工覆盖造成区间断裂/重叠，给可跳转的提示。
+                        val gaps = (0 until state.rows.size - 1).count { i ->
+                            !BillingCycle.isContinuous(
+                                state.rows[i + 1].period, state.rows[i].period
+                            )
+                        }
+                        if (gaps > 0) {
+                            Text(
+                                "有 $gaps 处相邻期区间不连续，可能出现漏记或重复计。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LedgerColors.ExpenseRed
+                            )
+                            TextButton(onClick = { onOpenBillingRules(accountId) }) {
+                                Text("去调整逐期区间")
+                            }
+                        }
                         Text(
                             "账单周期只影响本只读视图；全局统计与预算仍按自然月。",
                             style = MaterialTheme.typography.labelSmall,
@@ -305,7 +338,9 @@ fun BillingHistoryScreen(accountId: Long, onBack: () -> Unit) {
                                 text = row.period.rangeLabel +
                                     " · " + row.recordCount + " 笔" +
                                     (if (row.installmentCents > 0L)
-                                        " · 含分期 " + formatCents(row.installmentCents) + " 元" else ""),
+                                        " · 含分期 " + formatCents(row.installmentCents) + " 元" else "") +
+                                    (if (row.period.ruleLabel.isNotBlank())
+                                        " · " + row.period.ruleLabel else ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral
                             )

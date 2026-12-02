@@ -190,8 +190,9 @@ def main():
     # 第 69-74 批零改表锁 7；第 75 批升 8；第 82 批 accounts.iconRef 升 9。
     m = re.search(r"version = (\d+)", db)
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11):
-        errors.append("AppDatabase.version 应为 7~11（第116批升表为 11）")
+    # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12):
+        errors.append("AppDatabase.version 应为 7~12（第117批升表为 12）")
     if "emptyArray()" not in mig:
         errors.append("Migrations.ALL 不再为空")
     for key in ("import androidx.compose.foundation.layout.FlowRow",

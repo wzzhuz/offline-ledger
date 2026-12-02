@@ -30,6 +30,10 @@ import java.time.YearMonth
  * `cutoffHour: Int?` 默认 null（零回归）；启用后用**半开时间区间**
  * `[上期账单日 h:00, 本期账单日 h:00)` 精筛，粗筛仍走 `Index(localDate,id)`。
  * 24 期加总不变，只是临界笔在相邻两期之间挪位。
+ *
+ * 第 117 批：规则时间线。银行中途调整账单日/还款日时，历史期 MUST 用当时的规则，
+ * MUST NOT 把当前一份 config 回推 24 期。`periodsFromTimeline` 正序生成，
+ * 本期 from 恒 = 上一期实际 to + 1，保证跨段不漏不重；`configFor` 按账单月选段。
  */
 enum class RepaymentMode { FIXED_DAY, AFTER_BILLING }
 
@@ -89,7 +93,11 @@ data class BillingPeriod(
     val fromEpochMilli: Long? = null,
     /** 半开区间终点（不含）；null = 未启用日切。 */
     val toEpochMilli: Long? = null,
-    val cutoffHour: Int? = null
+    val cutoffHour: Int? = null,
+    /** 第 117 批：该期用的规则标注；空 = 无时间线（零回归，不显示多余文字）。 */
+    val ruleLabel: String = "",
+    /** 该期起止是否被逐期区间覆盖（过渡期），为 true 时忽略日切、用纯日期口径。 */
+    val overridden: Boolean = false
 ) {
     /**
      * 第 116 批：一笔流水是否属于本期。
@@ -172,9 +180,102 @@ object BillingCycle {
             .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
     }
 
-    /** 从当前账单月往前推 count 期， newest first。 */
+    /** 从当前账单月往前推 count 期， newest first。详情页当前周期预览仍用它。 */
     fun history(config: BillingCycleConfig, currentYearMonth: Int, count: Int = 24): List<BillingPeriod> =
         (0 until count).map { periodFor(config, InstallmentMath.addMonths(currentYearMonth, -it)) }
+
+    /** YYYYMMDD + N 天 → YYYYMMDD，跨月/跨年由 java.time 处理。 */
+    fun plusDays(localDate: Int, days: Long): Int {
+        val y = localDate / 10000
+        val m = localDate / 100 % 100
+        val d = localDate % 100
+        return LocalDate.of(y, m, d).plusDays(days).toYyyymmdd()
+    }
+
+    /**
+     * 第 117 批：按账单月选段。`ym >= currentFromYm` 用当前 6 列规则；
+     * 否则取「effectiveFromYm <= ym」的最后一段；早于所有段则用第一段
+     * （初始规则一直有效）；无时间线时恒返回当前规则，与 v0.2.95 逐字等价。
+     */
+    fun configFor(
+        timeline: BillingTimeline,
+        current: BillingCycleConfig,
+        ym: Int
+    ): BillingCycleConfig {
+        if (timeline.isEmpty) return current
+        val from = timeline.currentFromYm
+        if (from != null && ym >= from) return current
+        val hit = timeline.segments
+            .filter { it.effectiveFromYm <= ym }
+            .maxByOrNull { it.effectiveFromYm }
+        return (hit ?: timeline.segments.minByOrNull { it.effectiveFromYm })
+            ?.config ?: current
+    }
+
+    /**
+     * 第 117 批 1A：按时间线**正序**生成 count 期，再反转成 newest first。
+     *
+     * 跨段连续的关键：本期 `fromLocalDate` 恒等于上一期实际 `toLocalDate + 1`，
+     * 而**不是**各段自己 `periodFor` 出来的 from——否则换规则那个月会出现
+     * 一段没人管的日期（漏记）或两段重叠（重复计）。
+     * 锚点取最老一期再往前一期的 `to`，保证第 1 期也有正确的起点。
+     *
+     * `overrides` 只改该期起止，MUST NOT 改金额；覆盖期忽略日切（纯日期口径），
+     * 避免「日期边界」与「时刻半开区间」互相矛盾。
+     *
+     * 无时间线时：每期 = `periodFor(current, ym)`，与 `history()` 逐期一致（单测守住）。
+     */
+    fun periodsFromTimeline(
+        current: BillingCycleConfig,
+        timeline: BillingTimeline,
+        currentYearMonth: Int,
+        count: Int = 24
+    ): List<BillingPeriod> {
+        require(current.isValid()) { "账单周期配置非法" }
+        val oldestYm = InstallmentMath.addMonths(currentYearMonth, -(count - 1))
+        val anchorYm = InstallmentMath.addMonths(oldestYm, -1)
+        var prevTo = periodFor(configFor(timeline, current, anchorYm), anchorYm).toLocalDate
+        val out = mutableListOf<BillingPeriod>()
+        var ym = oldestYm
+        repeat(count) {
+            val cfg = configFor(timeline, current, ym)
+            val base = periodFor(cfg, ym)
+            val ov = timeline.overrides.firstOrNull { it.yearMonth == ym }
+            val from = ov?.fromLocalDate ?: plusDays(prevTo, 1)
+            val to = ov?.toLocalDate ?: base.toLocalDate
+            // 覆盖期用纯日期口径；常规期沿用该段自己的日切小时。
+            val cutoff = if (ov != null) null else base.cutoffHour
+            val ruleLabel = when {
+                timeline.isEmpty -> ""
+                ov != null -> "过渡期 · 区间手动覆盖"
+                cfg.billingDay == current.billingDay -> "当前规则 · ${cfg.billingDay} 日"
+                else -> "旧规则 · ${cfg.billingDay} 日"
+            }
+            out += BillingPeriod(
+                yearMonth = ym,
+                fromLocalDate = from,
+                toLocalDate = to,
+                dueLocalDate = base.dueLocalDate,
+                label = base.label,
+                queryFromLocalDate = if (cutoff != null) prevTo else from,
+                fromEpochMilli = cutoff?.let { epochMillis(prevTo, it) },
+                toEpochMilli = cutoff?.let { epochMillis(to, it) },
+                cutoffHour = cutoff,
+                ruleLabel = ruleLabel,
+                overridden = ov != null
+            )
+            prevTo = to
+            ym = InstallmentMath.addMonths(ym, 1)
+        }
+        return out.asReversed()
+    }
+
+    /**
+     * 3A 辅助：相邻两期是否首尾相接（上一期 to + 1 == 本期 from）。
+     * rows 为 newest first，故比较 rows[i+1]（较老）与 rows[i]。
+     */
+    fun isContinuous(older: BillingPeriod, newer: BillingPeriod): Boolean =
+        plusDays(older.toLocalDate, 1) == newer.fromLocalDate
 
     /**
      * 分期按出账日摊入本周期：只看计划自己的 `billingDayOfMonth`，

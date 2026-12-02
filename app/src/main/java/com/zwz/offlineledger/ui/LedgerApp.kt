@@ -43,6 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import com.zwz.offlineledger.ui.assets.AccountIconManageScreen
 import com.zwz.offlineledger.ui.assets.AccountDetailScreen
 import com.zwz.offlineledger.ui.assets.BillingHistoryScreen
+import com.zwz.offlineledger.ui.assets.BillingRuleHistoryScreen
 import com.zwz.offlineledger.ui.assets.AccountQuickSortScreen
 import com.zwz.offlineledger.ui.assets.AssetsScreen
 import com.zwz.offlineledger.ui.budget.BudgetManagerScreen
@@ -231,13 +232,23 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                         navController.navigate("detail") { launchSingleTop = true }
                     },
                     onChanged = { refreshTick += 1 },
-                    onOpenBillingHistory = { aid -> navController.navigate("billing-history/$aid") }
+                    onOpenBillingHistory = { aid -> navController.navigate("billing-history/$aid") },
+                    onOpenBillingRules = { aid -> navController.navigate("billing-rules/$aid") }
                 )
             }
             // 第 113 批 2A：独立历史账单页，按账单周期列金额，对齐银行 App 历史账单。
             composable("billing-history/{accountId}") { entry ->
                 val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
-                BillingHistoryScreen(accountId = id, onBack = { goBack() })
+                BillingHistoryScreen(
+                    accountId = id,
+                    onBack = { goBack() },
+                    onOpenBillingRules = { aid -> navController.navigate("billing-rules/$aid") }
+                )
+            }
+            // 第 117 批 3A：账单规则时间线管理页（显式添加变更，不自动封存）。
+            composable("billing-rules/{accountId}") { entry ->
+                val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
+                BillingRuleHistoryScreen(accountId = id, onBack = { goBack() })
             }
             // 第 60 批 Q4A：独立「全部账户排序」页，不改 4 Tab 结构。
             composable("account-icons") {

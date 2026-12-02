@@ -785,6 +785,13 @@ private fun BillingCycleSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral
             )
+            Text(
+                "若银行中途调整过账单日 / 还款日：到账户详情 ⋮ → 账单规则变更里" +
+                    "按生效账单月添加历史规则，历史账单才会按当时的规则逐期对账。" +
+                    "改这里只是修正当前规则，不会自动封存为一次银行调整。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 

@@ -32,11 +32,12 @@ def main():
     # 零改表 / 零改备份
     db = read(MAIN + "data/local/AppDatabase.kt")
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
-    if not any(("version = %d," % v) in db for v in (10, 11)):
-        e.append("Room version MUST 为 10 或 11")
+    # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
+    if not any(("version = %d," % v) in db for v in (10, 11, 12)):
+        e.append("Room version MUST 为 10 / 11 / 12")
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10)):
-        e.append("BackupSchema.CURRENT MUST 为 9 或 10")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11)):
+        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11")
     # 完成判定唯一出口
     core = read(MAIN + "core/installment/InstallmentPlan.kt")
     if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:

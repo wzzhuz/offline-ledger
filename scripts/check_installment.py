@@ -23,8 +23,9 @@ def main():
 
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10)):
-        e.append("BackupSchema.CURRENT MUST 为 9 或 10")
+    # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11)):
+        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED 必须保持 1（旧备份缺键按默认值兼容）")
     for k in ["val installmentPlans: Int = 0", "val installmentTrashPlans: Int = 0"]:
@@ -240,9 +241,9 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.95"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.95")
-    if 'defaultVersionName = "0.2.95"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.96"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.96")
+    if 'defaultVersionName = "0.2.96"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
@@ -266,7 +267,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.95）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.96）")
     return 0
 
 
