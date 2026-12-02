@@ -16,6 +16,7 @@ import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.paging.RecordFilter
 import com.zwz.offlineledger.data.paging.FilterField
 import com.zwz.offlineledger.data.paging.DetailGranularity
+import com.zwz.offlineledger.data.paging.DetailTimeMode
 import com.zwz.offlineledger.data.paging.RecordPagingSource
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.data.repository.LedgerRepository
@@ -173,9 +174,15 @@ class DetailViewModel(
         viewModelScope.launch { refreshMonthCounts(year) }
     }
 
-    /** 第 48 批：左右箭头以单一周期源为基准，统计下钻态不会从旧月跳。 */
-    fun switchMonth(deltaMonths: Int) =
-        locateMonth(MonthRange.shift(_filter.value.displayYearMonth(), deltaMonths))
+    /**
+     * 第 119 批：左右箭头按当前粒度步进。年粒度 MUST 一次换一年，
+     * 旧实现恒 shift(±1) 在同一年内挪月，标题与列表纹丝不动。
+     * 统计下钻态仍以单一周期源为基准，不会从旧月跳。
+     */
+    fun switchMonth(delta: Int) {
+        val f = _filter.value
+        locateMonth(MonthRange.shift(f.displayYearMonth(), delta * f.switchStep()))
+    }
 
     /** YearMonthPicker 一步跳到任意年月，只定位不清条件。 */
     fun selectMonth(yearMonth: Int) = locateMonth(yearMonth)
@@ -238,17 +245,13 @@ class DetailViewModel(
         _filter.value = next
     }
 
-    /** 第 118 批：顶部「按月 / 全部」切换，保留全部其它筛选条件。 */
-    fun setTimeMode(allMonths: Boolean) {
-        val f = _filter.value
-        _filter.value = f.copy(
-            allMonths = allMonths,
-            fromDate = null,
-            toDate = null,
-            periodDisplayName = null,
-            granularity = DetailGranularity.MONTH,
-            revision = f.revision + 1
-        )
+    /**
+     * 第 119 批：⋮ 里「按月 / 按年 / 全部」三态单选。
+     * 逻辑下沉到 RecordFilter.withTimeMode 纯函数，可单测；
+     * MUST NOT 再把按年强制归回 MONTH。
+     */
+    fun setTimeMode(mode: DetailTimeMode) {
+        _filter.value = _filter.value.withTimeMode(mode)
     }
 
     /** 第 45 批：顶部「月 / 年」切换；只改粒度，不丢其它筛选条件。 */

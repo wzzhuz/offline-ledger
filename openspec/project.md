@@ -2565,3 +2565,31 @@ false 的 `showArchivedBadge`，仅明细筛选传 true。
 
 新增第 29 个静态脚本 `check_detail_time_mode.py`、6 例 JVM 单测，
 同步修订 4 份旧单测里依赖「由条件数量裁决」的断言。零改表、可直接覆盖 v0.2.96。
+
+
+## 第 119 批：年粒度箭头 + 明细顶部 ⋮ 收口（v0.2.98）
+
+**根因一**：`switchMonth(±1)` 恒按 1 个月 shift，年粒度下 `periodBounds()`
+按 `yearMonth/100` 取整年、标题也只出年，于是点箭头三样全不动。
+`YearMonthPickerDialog` 又是 12 格月份网格 + `disableEmptyMonths=true`，
+按年想跳到没流水的年份根本点不进去。
+
+**根因二**：顶部两套 chip 各说半句话 —— 标题行「月 / 年」+ 第二行
+「按月 / 全部」，加独立虚拟账本图标共 6 个可点元素；`setTimeMode()` 还把
+granularity 强制归回 MONTH，切全部再切按月会把按年悄悄打回按月。
+
+**1A**：`RecordFilter.switchStep()`（MONTH=1 / YEAR=12）下沉纯 JVM，
+VM 按粒度乘步长；`YearMonthPickerDialog` 加 `yearMode`，按年展开年份网格、
+点年直接 `onConfirm(y*100+1)`、不受空月禁用。
+
+**2A**：新增 `DetailTimeMode { MONTH, YEAR, ALL }`，`timeMode()` 是 ⋮ 单选态
+唯一派生出口（自定义范围返回 null），`withTimeMode()` 是切换唯一纯函数出口
+且 **ALL 保留 granularity**。`timeSummary()` 明写「按月 / 按年」。
+VM `setTimeMode(mode)` 只调一行，撤掉强制归回 MONTH。
+
+**3A/4A**：标题行降到 ‹ / 标题▾ / › / ⋮；⋮ 用资产页同款 DropdownMenu 收
+时间模式三态、虚拟账本菜单项、清空筛选。新增 `VirtualBookSwitcherMenuItems`
+输出可平铺菜单项，`LedgerApp` 换接避免菜单套菜单；筛选 chips 行删「清空」。
+
+新增第 30 个静态脚本 `check_detail_top_ia.py`、6 例 JVM 单测；
+上批脚本的箭头 / chip 断言同步。零改表，可直接覆盖 v0.2.97。

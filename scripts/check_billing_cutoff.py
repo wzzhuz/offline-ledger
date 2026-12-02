@@ -114,8 +114,8 @@ def main():
               "twenty_four_period_total_is_unchanged"]:
         if k not in test:
             e.append("缺 JVM 单测: " + k)
-    if 'defaultVersionName = "0.2.97"' not in gradle:
-        e.append("版本号未升 0.2.97")
+    if 'defaultVersionName = "0.2.98"' not in gradle:
+        e.append("版本号未升 0.2.98")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cutoff.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
@@ -132,7 +132,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cutoff: %d 项失败" % len(e)); return 1
-    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / 0.2.97）")
+    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / 0.2.98）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

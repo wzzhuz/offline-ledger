@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -32,6 +33,41 @@ import com.zwz.offlineledger.core.prefs.VirtualBookStore
  * 不再自带 Surface / statusBarsPadding / 说明文字：状态栏避让由 LedgerApp 的
  * 薄 topBar 统一处理，说明文字收进设置页，避免每个 Tab 都少一行内容区。
  */
+/**
+ * 第 119 批：明细页右上角 ⋮ 里的虚拟账本菜单项。
+ *
+ * 标题行原来挂一枚独立图标按钮（自带 DropdownMenu），与「月 / 年」
+ * 两枚 chip、‹ › 挤在 360dp 里。现在把同一份内容平铺进 ⋮ 的菜单，
+ * 不再出现「菜单套菜单」。原 VirtualBookSwitcher 保留给其它调用方。
+ */
+@Composable
+fun VirtualBookSwitcherMenuItems(
+    onOpen: (VirtualBook) -> Unit,
+    onManage: () -> Unit
+) {
+    val context = LocalContext.current
+    val store = remember { VirtualBookStore(context) }
+    // 不用 remember 缓存列表：从设置页返回后重组即读到最新定义。
+    val books = store.active()
+    if (books.isEmpty()) {
+        DropdownMenuItem(
+            text = { Text("还没有虚拟账本 · 去新建") },
+            onClick = onManage
+        )
+    } else {
+        books.forEach { book ->
+            DropdownMenuItem(
+                text = { Text(book.name) },
+                onClick = { onOpen(book) }
+            )
+        }
+    }
+    DropdownMenuItem(
+        text = { Text("管理虚拟账本") },
+        onClick = onManage
+    )
+}
+
 @Composable
 fun VirtualBookSwitcher(
     onOpen: (VirtualBook) -> Unit,

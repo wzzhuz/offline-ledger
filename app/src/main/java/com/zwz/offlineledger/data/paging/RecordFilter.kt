@@ -12,6 +12,13 @@ import com.zwz.offlineledger.core.time.MonthRange
 enum class DetailGranularity { MONTH, YEAR }
 
 /**
+ * 第 119 批：顶部 ⋮ 里的**单一时间模式**，合并旧「月 / 年 chip」与
+ * 「按月 / 全部 chip」两套各说半句话的控件。自定义起止范围不属三态，
+ * timeMode() 返回 null，菜单里三项都不勾。
+ */
+enum class DetailTimeMode { MONTH, YEAR, ALL }
+
+/**
  * 第 76 批：筛选条件字段标识。UI 侧 chips 的独立 ✕ 只传这个枚举，
  * MUST NOT 在 Composable 里各自 copy() 拼字段。
  */
@@ -131,6 +138,39 @@ data class RecordFilter(
         granularity == DetailGranularity.YEAR
 
     /**
+     * 第 119 批：左右箭头步长。年粒度点一次 MUST 换一年（±12 月），
+     * 否则 shift(±1) 在同一年内挪一个月，periodBounds() 与标题都不变，
+     * 真机表现就是「按年点箭头没反应」。纯 JVM，单测可直接锁。
+     */
+    fun switchStep(): Int = if (granularity == DetailGranularity.YEAR) 12 else 1
+
+    /** 第 119 批：⋮ 单选态的单一派生出口；自定义范围返回 null。 */
+    fun timeMode(): DetailTimeMode? = when {
+        fromDate != null || toDate != null -> null
+        allMonths -> DetailTimeMode.ALL
+        granularity == DetailGranularity.YEAR -> DetailTimeMode.YEAR
+        else -> DetailTimeMode.MONTH
+    }
+
+    /**
+     * 第 119 批：切换时间模式的唯一纯函数出口。
+     * ALL MUST 保留 granularity（切「全部」再切「按年」不被打回按月）；
+     * 三种模式都清掉自定义范围与下钻周期名，保留全部其它筛选条件。
+     */
+    fun withTimeMode(mode: DetailTimeMode): RecordFilter = copy(
+        allMonths = mode == DetailTimeMode.ALL,
+        granularity = when (mode) {
+            DetailTimeMode.MONTH -> DetailGranularity.MONTH
+            DetailTimeMode.YEAR -> DetailGranularity.YEAR
+            DetailTimeMode.ALL -> granularity
+        },
+        fromDate = null,
+        toDate = null,
+        periodDisplayName = null,
+        revision = revision + 1
+    )
+
+    /**
      * 第 47 批：顶部月概览（支出 / 收入 / 结余）是否可见，单一出口纯函数。
      * overview 按 _overview.yearMonth 整月聚合，与筛选 / 下钻范围无关；
      * 只有「无筛选 + 月粒度 + 单月窄视图」时它才和列表同口径。
@@ -157,9 +197,9 @@ data class RecordFilter(
             (totalCount?.let { " · 共 " + it + " 条命中" } ?: "")
         else -> when (displayGranularity()) {
             DetailGranularity.MONTH ->
-                "时间：当前月 " + MonthRange.label(displayYearMonth()) + "（切月看其他月）"
+                "时间：按月 " + MonthRange.label(displayYearMonth()) + "（切月看其他月）"
             DetailGranularity.YEAR ->
-                "时间：" + (displayYearMonth() / 100).toString() + " 年（切年看其他年）"
+                "时间：按年 " + (displayYearMonth() / 100).toString() + " 年（切年看其他年）"
         }
     }
 

@@ -46,11 +46,16 @@ fun YearMonthPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
     /** 第 42 批：明细页传 true，空月灰显不可点；记一笔 / 筛选面板传 false。 */
-    disableEmptyMonths: Boolean = false
+    disableEmptyMonths: Boolean = false,
+    /**
+     * 第 119 批：明细页按年粒度时传 true —— 默认展开年份网格、点年直接
+     * 确认并关闭，MUST NOT 要求先选一个「有流水的月份」才能跳到目标年。
+     */
+    yearMode: Boolean = false
 ) {
     var year by rememberSaveable { mutableStateOf(initial / 100) }
     var selected by rememberSaveable { mutableStateOf(initial) }
-    var showYears by rememberSaveable { mutableStateOf(false) }
+    var showYears by rememberSaveable { mutableStateOf(yearMode) }
     val today = remember { MonthRange.currentYearMonth() }
     LaunchedEffect(year) { onYearShown(year) }
 
@@ -68,7 +73,7 @@ fun YearMonthPickerDialog(
                     TextButton(onClick = {
                         year = today / 100
                         selected = today
-                    }) { Text("回到本月") }
+                    }) { Text(if (yearMode) "回到今年" else "回到本月") }
                 }
                 if (showYears) {
                     Column(
@@ -84,7 +89,15 @@ fun YearMonthPickerDialog(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 40.dp)
-                                            .clickable { year = y; showYears = false },
+                                            .clickable {
+                                                year = y
+                                                if (yearMode) {
+                                                    selected = y * 100 + 1
+                                                    onConfirm(y * 100 + 1)
+                                                } else {
+                                                    showYears = false
+                                                }
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -104,7 +117,7 @@ fun YearMonthPickerDialog(
                             row.forEach { ym ->
                                 val n = monthCounts[ym] ?: 0
                                 val chosen = ym == selected
-                                val enabled = !disableEmptyMonths || n > 0
+                                val enabled = yearMode || !disableEmptyMonths || n > 0
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)

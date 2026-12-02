@@ -34,12 +34,16 @@ def main():
         e.append("clearField MUST 保留用户选的时间模式（清 RANGE 回按月）")
     if 'resolveAllMonths(v.allMonths)' in vm:
         e.append("applyFilter MUST NOT 再调用 resolveAllMonths 隐式翻转")
-    if 'fun setTimeMode(allMonths: Boolean)' not in vm:
+    if 'fun setTimeMode(mode: DetailTimeMode)' not in vm:
         e.append("顶部切换 MUST 有 setTimeMode 且保留其它筛选条件")
-    if 'onTimeMode = { vm.setTimeMode(it) }' not in ds or 'TimeModeChips(' not in ds:
-        e.append("顶部 MUST 提供「按月 / 全部」chip 入口")
-    if 'if (allMonths) "定位到上一个月" else "上个月"' not in ds:
-        e.append("全部态箭头 MUST 标明只作定位")
+    if 'onTimeMode = { vm.setTimeMode(it) }' not in ds:
+        e.append("顶部 MUST 把时间模式接到 VM（⋮ 菜单形态）")
+    if 'TimeModeChips(' in ds:
+        e.append("第 119 批 MUST NOT 再常驻两套 chip（已收进 ⋮）")
+    if 'fun withTimeMode(mode: DetailTimeMode)' not in rf:
+        e.append("三态切换 MUST 下沉到 RecordFilter.withTimeMode 纯函数")
+    if 'val navPrefix = if (allMonths) "定位到上一" else "上一"' not in ds:
+        e.append("全部态箭头 MUST 标明只作定位（第 119 批改为按粒度拼接）")
     if 'class DetailTimeModeTest' not in test or test.count('@Test') < 6:
         e.append("新增 JVM 单测 MUST 覆盖 6 条时间模式契约")
 
@@ -64,8 +68,8 @@ def main():
         e.append("账户 tile MUST 在开启角标时显示「（已归档）」")
 
     # ---- 交付契约 ----
-    if 'defaultVersionName = "0.2.97"' not in gradle:
-        e.append("版本号未升 0.2.97")
+    if 'defaultVersionName = "0.2.98"' not in gradle:
+        e.append("版本号未升 0.2.98")
     for wf, name in [(build, 'build.yml'), (release, 'release.yml')]:
         if 'python3 scripts/check_detail_time_mode.py' not in wf:
             e.append(name + " 未注册第 29 个静态脚本")
@@ -75,7 +79,7 @@ def main():
         print("check_detail_time_mode: FAIL (%d)" % len(e))
         return 1
     print("check_detail_time_mode: PASS（1A时间模式三态显式 / 顶部如实显示 / "
-          "3A候选持续Flow+归档可查 / 6单测 / 第29脚本 / 0.2.97）")
+          "3A候选持续Flow+归档可查 / 6单测 / 第29脚本 / 0.2.98）")
     return 0
 
 if __name__ == "__main__":

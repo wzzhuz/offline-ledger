@@ -6,6 +6,7 @@ import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.ui.components.TagChips
 import com.zwz.offlineledger.ui.components.RecordRowCard
 import com.zwz.offlineledger.data.paging.DetailGranularity
+import com.zwz.offlineledger.data.paging.DetailTimeMode
 import com.zwz.offlineledger.data.paging.FilterField
 import com.zwz.offlineledger.data.paging.RecordFilter
 import com.zwz.offlineledger.data.local.entity.AccountEntity
@@ -37,8 +38,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +97,10 @@ fun DetailScreen(
     vm: DetailViewModel,
     listState: LazyListState,
     onEdit: (Long) -> Unit,
-    /** 第 93 批：虚拟账本入口只在明细页标题行占一枚图标按钮，其他 Tab 不常驻。 */
+    /**
+     * 第 93 批引入；第 119 批改形态：不再是标题行独立图标按钮，
+     * 而是平铺进右上角 ⋮ 菜单的一组菜单项（其他 Tab 仍不常驻）。
+     */
     virtualBookEntry: @Composable () -> Unit = {}
 ) {
     val pagingItems = vm.pagingData.collectAsLazyPagingItems()
@@ -176,8 +182,9 @@ fun DetailScreen(
                     periodTitle = filter.displayPeriodLabel(),
                     granularity = filter.granularity,
                     allMonths = filter.allMonths,
+                    timeMode = filter.timeMode(),
                     onTimeMode = { vm.setTimeMode(it) },
-                    onGranularity = { vm.setGranularity(it) },
+                    onClear = { vm.clearFilter() },
                     onPrev = { vm.switchMonth(-1) },
                     onNext = { vm.switchMonth(1) },
                     onPickMonth = { showMonthPicker = true },
@@ -202,9 +209,6 @@ fun DetailScreen(
                                 onOpen = { showFilter = true },
                                 onClear = { vm.clearFilterField(c.field) }
                             )
-                        }
-                        TextButton(onClick = { vm.clearFilter() }) {
-                            Text("清空", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -349,7 +353,8 @@ fun DetailScreen(
             onYearShown = { vm.loadMonthCounts(it) },
             onDismiss = { showMonthPicker = false },
             onConfirm = { vm.selectMonth(it); showMonthPicker = false },
-            disableEmptyMonths = true
+            disableEmptyMonths = filter.granularity != DetailGranularity.YEAR,
+            yearMode = filter.granularity == DetailGranularity.YEAR
         )
     }
 
@@ -379,28 +384,6 @@ fun DetailScreen(
     }
 }
 
-/** 第 118 批：顶部时间模式切换，两枚紧凑 chip，不清空其它筛选条件。 */
-@Composable
-private fun TimeModeChips(allMonths: Boolean, onTimeMode: (Boolean) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FilterChip(
-            selected = !allMonths,
-            onClick = { if (allMonths) onTimeMode(false) },
-            label = { Text("按月", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-            modifier = Modifier.heightIn(min = 30.dp)
-        )
-        FilterChip(
-            selected = allMonths,
-            onClick = { if (!allMonths) onTimeMode(true) },
-            label = { Text("全部", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-            modifier = Modifier.heightIn(min = 30.dp)
-        )
-    }
-}
-
 @Composable
 private fun MonthOverviewCard(
     overview: MonthOverview,
@@ -409,10 +392,11 @@ private fun MonthOverviewCard(
     showOverview: Boolean,
     periodTitle: String,
     granularity: DetailGranularity,
-    /** 第 118 批：时间模式显式三态，顶部可直接切换且不清其它筛选条件。 */
+    /** 第 119 批：时间模式三态由 ⋮ 单选，标题行不再常驻两套 chip。 */
     allMonths: Boolean,
-    onTimeMode: (Boolean) -> Unit,
-    onGranularity: (DetailGranularity) -> Unit,
+    timeMode: DetailTimeMode?,
+    onTimeMode: (DetailTimeMode) -> Unit,
+    onClear: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onPickMonth: () -> Unit,
@@ -425,13 +409,18 @@ private fun MonthOverviewCard(
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        // 第 46 批：月 / 年粒度切换收进标题行，不再独立占一行；
-        // 标题 weight(1f) + 单行省略，chip 紧凑排列，触摸区仍保留 Material 默认值。
+        // 第 119 批：标题行只留 ‹ / 标题▾ / › / ⋮ 四个可点元素。
+        // 旧「月 / 年」chip、第二行「按月 / 全部」chip、独立虚拟账本图标
+        // 全部收进右上角 ⋮；360dp 下标题 weight(1f) 不再被挤窄。
+        var menuExpanded by remember { mutableStateOf(false) }
+        val unit = if (granularity == DetailGranularity.YEAR) "年" else "月"
+        val navPrefix = if (allMonths) "定位到上一" else "上一"
+        val navSuffix = if (allMonths) "定位到下一" else "下一"
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev) {
                 Icon(
                     Icons.Filled.KeyboardArrowLeft,
-                    contentDescription = if (allMonths) "定位到上一个月" else "上个月"
+                    contentDescription = navPrefix + unit
                 )
             }
             Text(
@@ -442,25 +431,81 @@ private fun MonthOverviewCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).clickable(onClick = onPickMonth)
             )
-            listOf(
-                DetailGranularity.MONTH to "月",
-                DetailGranularity.YEAR to "年"
-            ).forEach { (g, label) ->
-                FilterChip(
-                    selected = granularity == g,
-                    onClick = { onGranularity(g) },
-                    label = { Text(label, maxLines = 1) },
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
             IconButton(onClick = onNext) {
                 Icon(
                     Icons.Filled.KeyboardArrowRight,
-                    contentDescription = if (allMonths) "定位到下一个月" else "下个月"
+                    contentDescription = navSuffix + unit
                 )
             }
-            // 第 93 批：一枚 36dp 图标按钮，不新增一行、不带说明文字。
-            virtualBookEntry()
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = LedgerColors.OnSurface
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    Text(
+                        "时间模式",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                    listOf(
+                        DetailTimeMode.MONTH to "按月",
+                        DetailTimeMode.YEAR to "按年",
+                        DetailTimeMode.ALL to "全部"
+                    ).forEach { (mode, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = {
+                                Text(
+                                    if (timeMode == mode) "✓" else "",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            onClick = { menuExpanded = false; onTimeMode(mode) }
+                        )
+                    }
+                    if (timeMode == null) {
+                        Text(
+                            "当前为自定义范围 · 选任一模式会清除起止日期",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+                    )
+                    Text(
+                        "虚拟账本",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                    // 第 119 批：不再是独立图标按钮，菜单项直接平铺在 ⋮ 里。
+                    virtualBookEntry()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+                    )
+                    DropdownMenuItem(
+                        text = { Text("清空筛选") },
+                        enabled = activeFilterCount > 0,
+                        onClick = { menuExpanded = false; onClear() }
+                    )
+                }
+            }
         }
         // 第 47 批：顶部月概览只在「无筛选 · 月粒度 · 单月窄视图」显示。
         // 统计下钻 / 显式范围 / 全部时间 / 年粒度 / 任意筛选条件下，
@@ -496,7 +541,6 @@ private fun MonthOverviewCard(
                     color = if (overview.balanceCents < 0) LedgerColors.ExpenseRed
                     else LedgerColors.IncomeGreen
                 )
-                TimeModeChips(allMonths, onTimeMode)
                 TextButton(onClick = onFilter) {
                     Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
                 }
@@ -516,7 +560,6 @@ private fun MonthOverviewCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TimeModeChips(allMonths, onTimeMode)
                 TextButton(onClick = onFilter) {
                     Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
                 }

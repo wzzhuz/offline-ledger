@@ -72,7 +72,7 @@ import com.zwz.offlineledger.core.prefs.VirtualBookStore
 import com.zwz.offlineledger.ui.settings.VirtualBookSettingsScreen
 import com.zwz.offlineledger.ui.settings.VirtualBookCreateScreen
 import com.zwz.offlineledger.ui.virtual.VirtualBookScreen
-import com.zwz.offlineledger.ui.virtual.VirtualBookSwitcher
+import com.zwz.offlineledger.ui.virtual.VirtualBookSwitcherMenuItems
 
 private data class TabSpec(val route: String, val label: String, val icon: ImageVector)
 
@@ -205,7 +205,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                     listState = detailListState,
                     onEdit = { id -> openEditor(id) },
                     virtualBookEntry = {
-                        VirtualBookSwitcher(
+                        VirtualBookSwitcherMenuItems(
                             onOpen = { book -> navController.navigate("virtual-book/${book.id}") },
                             onManage = { navController.navigate("virtual-book-settings") }
                         )
