@@ -48,6 +48,23 @@ def main():
         e.append("新建页与编辑页 MUST 共用账单信息组")
     if "按账单周期查看" not in assets or "出账日算在本期" not in assets:
         e.append("账单信息组缺关键开关")
+    # 第 114 批：两个大输入框 → 常驻标签行 + 离散选择器
+    seg = assets.split("private fun BillingCycleSection(")[1] \
+        .split("private fun AddAccountDialog(")[0]
+    if "OutlinedTextField" in seg or "toIntOrNull()" in seg:
+        e.append("账单日/还款日 MUST NOT 再用文本输入框（默认值删不掉 / 输不了 9）")
+    if seg.count("BottomPickerSheet(") < 2:
+        e.append("出账日与还款日 MUST 各有一个 BottomPickerSheet 离散选择器")
+    if 'label = "出账日"' not in seg or 'label = "还款日"' not in seg:
+        e.append("两行 MUST 有常驻标签说明")
+    if "BillingValueRow" not in seg or "BillingValueRow(" not in assets:
+        e.append("MUST 有共用的标签+值+› 行组件")
+    if "数字比出账日小是正常的" not in seg:
+        e.append("MUST 明说固定还款日小于出账日会顺延次月、不会被拒绝")
+    if "1..28" not in seg or "1..max" not in seg:
+        e.append("选择器 MUST 覆盖 1~28 / 1~30 全值域")
+    if "BillingCycle.periodFor(config, currentYm)" not in seg:
+        e.append("MUST 有当前周期实时预览")
     if "历史账单" not in detail or "onOpenBillingHistory" not in detail:
         e.append("详情页 ⋮ MUST 给历史账单入口")
     if 'composable("billing-history/{accountId}")' not in app:
@@ -66,8 +83,8 @@ def main():
     if "账单周期与历史账单" not in facts: e.append("AppFacts 缺机制条目")
 
     # 版本与文档
-    if 'defaultVersionName = "0.2.92"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.92")
+    if 'defaultVersionName = "0.2.93"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.93")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cycle.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -75,6 +92,8 @@ def main():
         ("openspec/changes/archive/2026-12-02-credit-billing-cycle/tasks.md", "改表"),
         ("openspec/project.md", "第 113 批"),
         ("docs/页面优化经验与避坑指南.md", "§7.93"),
+        ("openspec/changes/archive/2026-12-02-billing-picker-polish/proposal.md", "第 114 批"),
+        ("openspec/changes/archive/2026-12-02-billing-picker-polish/tasks.md", "选择器"),
     ]:
         if not (ROOT / f).is_file() or k not in read(f): e.append("文档未登记: " + f)
     if not (ROOT / "app/src/test/java/com/zwz/offlineledger/core/BillingCycleTest.kt").is_file():
@@ -83,7 +102,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cycle: %d 项失败" % len(e)); return 1
-    print("check_billing_cycle: PASS（1B改表version10 / 备份v9 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 0.2.92）")
+    print("check_billing_cycle: PASS（1B改表version10 / 备份v9 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器与常驻标签 / 0.2.93）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

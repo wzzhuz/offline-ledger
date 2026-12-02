@@ -65,9 +65,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zwz.offlineledger.core.billing.BillingCycle
 import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.billing.RepaymentMode
 import com.zwz.offlineledger.core.currency.LedgerCurrency
+import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.data.local.entity.AccountEntity
@@ -568,9 +570,17 @@ private fun AssetFormSectionTitle(text: String) {
 /**
  * 第 113 批：信用账户「账单信息」组，新建页与编辑页共用同一份。
  *
- * 出账日 1~28；还款日支持「固定日期」与「账单日后 N 天」两种口径；
- * 「出账日算在本期」决定周期是「上月 D+1 .. 本月 D」还是「上月 D .. 本月 D−1」。
- * 开关关掉时其余字段收起，落库写 null / false，零回归。
+ * 第 114 批修订：出账日 / 还款日从两个**带默认值的文本输入框**改成
+ * 「常驻标签 + 当前值 + ›」行 + `BottomPickerSheet` 离散选择器。
+ * 三个真机缺陷同源：
+ *   ① `value` 恒为数字，placeholder（也就是唯一的标题）永远不显示 → 两个光秃秃大框；
+ *   ② 空串 `toIntOrNull()` 为 null 就不更新 state → 默认 8 删不掉；
+ *   ③ 删不掉 8 再按 9 会拼成 "89" 被 `coerceIn` 钳到 30 → 输不了 9。
+ * 而且账单日是「每月第几日」的**重复规则**，不是某年某月某日的一次性日期，
+ * 日历式日期选择器带年月反而误导；离散选 1~28 / 1~30 才是正解。
+ *
+ * 还款日两种模式：固定日期（每月 1~28 日，早于出账日自动顺延次月）
+ * / 账单日后 N 天（1~30）。**数字比出账日小是合法的**，不会被拒绝。
  * 仅展示，不做后台提醒：App 无 INTERNET / 后台 / 通知权限。
  */
 @Composable
@@ -578,6 +588,15 @@ private fun BillingCycleSection(
     config: BillingCycleConfig,
     onChange: (BillingCycleConfig) -> Unit
 ) {
+    var showBillingDay by remember { mutableStateOf(false) }
+    var showRepayment by remember { mutableStateOf(false) }
+    val currentYm = remember {
+        LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate / 100
+    }
+    val preview = if (config.enabled && config.isValid()) {
+        BillingCycle.periodFor(config, currentYm)
+    } else null
+
     AssetFormSectionTitle("账单信息（信用账户）")
     Column(
         modifier = Modifier
@@ -597,48 +616,31 @@ private fun BillingCycleSection(
                 onCheckedChange = { onChange(config.copy(enabled = it)) }
             )
         }
+        Text(
+            "按银行账单周期统计，方便和月度账单逐期对账；只影响本只读视图，" +
+                "全局统计与预算仍按自然月。",
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral
+        )
         if (config.enabled) {
-            OutlinedTextField(
-                value = config.billingDay.toString(),
-                onValueChange = { v ->
-                    v.toIntOrNull()?.let { onChange(config.copy(billingDay = it.coerceIn(1, 28))) }
-                },
-                placeholder = { Text("出账日（每月 1~28）", style = MaterialTheme.typography.bodyMedium) },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+            BillingValueRow(
+                label = "出账日",
+                value = "每月 ${config.billingDay} 日",
+                hint = "每月几号出账单（1~28，短月份按月末）",
+                onClick = { showBillingDay = true }
             )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                TextButton(
-                    onClick = { onChange(config.copy(repaymentMode = RepaymentMode.FIXED_DAY)) },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (config.repaymentMode == RepaymentMode.FIXED_DAY) "● 固定日期" else "固定日期") }
-                TextButton(
-                    onClick = { onChange(config.copy(repaymentMode = RepaymentMode.AFTER_BILLING)) },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (config.repaymentMode == RepaymentMode.AFTER_BILLING) "● 账单日后 N 天" else "账单日后 N 天") }
-            }
-            OutlinedTextField(
-                value = config.repaymentValue.toString(),
-                onValueChange = { v ->
-                    v.toIntOrNull()?.let {
-                        val max = if (config.repaymentMode == RepaymentMode.FIXED_DAY) 28 else 30
-                        onChange(config.copy(repaymentValue = it.coerceIn(1, max)))
-                    }
-                },
-                placeholder = {
-                    Text(
-                        if (config.repaymentMode == RepaymentMode.FIXED_DAY) "还款日（每月 1~28）"
-                        else "账单日后 N 天（1~30）",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+            ListDivider()
+            BillingValueRow(
+                label = "还款日",
+                value = if (config.repaymentMode == RepaymentMode.FIXED_DAY)
+                    "每月 ${config.repaymentValue} 日"
+                else "账单日后 ${config.repaymentValue} 天",
+                hint = if (config.repaymentMode == RepaymentMode.FIXED_DAY)
+                    "固定日期；早于出账日自动顺延次月"
+                else "出账日之后第 N 天（1~30），自动跨月",
+                onClick = { showRepayment = true }
             )
+            ListDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "出账日算在本期",
@@ -650,13 +652,141 @@ private fun BillingCycleSection(
                     onCheckedChange = { onChange(config.copy(billingDayIncluded = it)) }
                 )
             }
+            preview?.let {
+                Text(
+                    "本期 " + it.rangeLabel +
+                        (it.dueLabel?.let { d -> " · 还款日 " + d } ?: "") +
+                        "。示例：出账日每月 5 日 →「01/06–02/05」为一个账单周期。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Text(
-                "例如出账日为每月 5 日，「01/06–02/05」为一个账单周期；" +
-                    "关掉开关则出账日当天归下一期。还款日仅展示，不做后台提醒。",
+                "还款日仅展示，不做后台提醒。",
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral
             )
         }
+    }
+
+    // 两个 sheet 与全屏表单并列（独立 Dialog，返回键先关 sheet）。
+    // 选中即时写 state，点上部空白关闭 MUST NOT 回滚。
+    if (showBillingDay) {
+        BottomPickerSheet(title = "选择出账日 · 每月几号", onDismiss = { showBillingDay = false }) {
+            Text(
+                "短月份按该月最后一天出账，故限定 1~28。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            (1..28).toList().chunked(7).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { d ->
+                        FilterChip(
+                            selected = config.billingDay == d,
+                            onClick = {
+                                onChange(config.copy(billingDay = d))
+                                showBillingDay = false
+                            },
+                            label = { Text("$d") },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
+                    }
+                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    if (showRepayment) {
+        BottomPickerSheet(title = "选择还款日", onDismiss = { showRepayment = false }) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                FilterChip(
+                    selected = config.repaymentMode == RepaymentMode.FIXED_DAY,
+                    onClick = {
+                        onChange(config.copy(
+                            repaymentMode = RepaymentMode.FIXED_DAY,
+                            repaymentValue = config.repaymentValue.coerceIn(1, 28)
+                        ))
+                    },
+                    label = { Text("固定日期") },
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                )
+                FilterChip(
+                    selected = config.repaymentMode == RepaymentMode.AFTER_BILLING,
+                    onClick = {
+                        onChange(config.copy(repaymentMode = RepaymentMode.AFTER_BILLING))
+                    },
+                    label = { Text("账单日后 N 天") },
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                )
+            }
+            Text(
+                if (config.repaymentMode == RepaymentMode.FIXED_DAY)
+                    "每月几号还款（1~28）。数字比出账日小是正常的：" +
+                        "例如出账 20 日、还款 9 日，会自动顺延到次月 9 日，不会被拒绝。"
+                else "出账日之后第 N 天还款（1~30），自动跨月。",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            val max = if (config.repaymentMode == RepaymentMode.FIXED_DAY) 28 else 30
+            (1..max).toList().chunked(7).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { d ->
+                        FilterChip(
+                            selected = config.repaymentValue == d,
+                            onClick = {
+                                onChange(config.copy(repaymentValue = d))
+                                showRepayment = false
+                            },
+                            label = { Text("$d") },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
+                    }
+                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** 常驻标签 + 当前值 + ›，替代原来两个没有标题的大输入框。 */
+@Composable
+private fun BillingValueRow(
+    label: String,
+    value: String,
+    hint: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = LedgerColors.Neutral
+            )
+        }
+        Text(
+            hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral
+        )
     }
 }
 

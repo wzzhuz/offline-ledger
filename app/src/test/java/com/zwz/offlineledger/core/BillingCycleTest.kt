@@ -106,6 +106,18 @@ class BillingCycleTest {
         assertTrue(InstallmentMath.periodBillingDate(plan(), 1) <= today)
     }
 
+    /** 使用者原话：「还款日通常会下个月，数字比出账日小是正常的」。 */
+    @Test
+    fun repayment_day_9_with_billing_day_20_rolls_to_next_month() {
+        val p = BillingCycle.periodFor(
+            BillingCycleConfig(
+                billingDay = 20, repaymentMode = RepaymentMode.FIXED_DAY,
+                repaymentValue = 9
+            ), 202612
+        )
+        assertEquals(20270109, p.dueLocalDate)
+    }
+
     @Test
     fun config_of_rejects_disabled_or_invalid() {
         assertTrue(BillingCycleConfig.of(null, null, null, true, false) == null)
