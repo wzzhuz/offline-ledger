@@ -3047,3 +3047,15 @@ MUST NOT 要求用户手打 `文本分类 A = B` 语法；列表配置 SHALL 单
 `AndroidManifest` launcher icon SHALL 为自有矢量自适应图标，
 MUST NOT 使用系统默认 drawable；主 App 与剪贴板记账入口 MUST 视觉可区分。
 完整 Scenario 见归档 change `2026-12-01-about-page-and-launcher-icon`。
+
+
+---
+
+### Requirement: 编辑账户表单（第 109 批）
+
+`EditAccountDialog` SHALL 与 `AddAccountDialog` 同壳：近全屏 Dialog、
+`AssetFormSectionTitle` 五组分组、`CardSurface` 圆角卡、全页滚动、
+TopBar 与底部两处固定保存。币种 SHALL 走 `BottomPickerSheet` 且即时写 state，
+预置图标网格 SHALL 默认收起，金额/卡号 SHALL 走数字键盘。
+MUST NOT 再用 `AlertDialog` 或内联 `DropdownMenu`。
+完整 Scenario 见归档 change `2026-12-02-account-edit-form-polish`。

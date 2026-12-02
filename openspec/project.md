@@ -2301,3 +2301,32 @@ MUST NOT 硬编码。底部那段隐私基线文字从设置页搬进关于页�
 零改表（version 仍 9）、零改备份 DTO / CSV / 统计 SQL / 4 Tab /
 自动记账逻辑，零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.86。
 静态脚本 19 → 20（新增 `check_about_and_launcher.py`）。
+
+
+## 第 109 批：编辑账户表单与添加账户同壳（v0.2.88）
+
+**问题**：`AssetsScreen.kt` 里「添加账户」是第 59 批的近全屏分组表单，
+「编辑账户」仍是第 3 批的 `AlertDialog`——13 个控件塞进一个**没有滚动**的
+`Column`，键盘弹起 + 180dp 预置图标网格展开会把下半段挤没，且无分组、
+无卡片边界，与同页新建表单两套语言。
+
+**落地（1A / 2A / 3A）**：编辑账户改成同款近全屏 `Dialog` + TopBar +
+全页 `verticalScroll` + 底部固定 52dp 保存；五组（账户信息 / 账户类型 /
+卡种 / 余额与币种 / 账户图标）复用 `AssetFormSectionTitle` 与
+`CardSurface` 圆角卡；TopBar 与底部**两处保存**与新建页逐字一致，
+取消并入返回箭头与系统返回键。
+
+**配套**：币种 10 项 `DropdownMenu` 改成「当前值 + ›」行 + 复用
+`ui/record.BottomPickerSheet`（点上部空白关闭、即时写 state）；预置图标网格
+默认收起并去掉内层 180dp 滚动（避免嵌套同向滚动抢手势）；卡号用
+`KeyboardType.Number`、期初/信用额度用 `Decimal`；类型与卡种 chip
+按 `weight(1f)` 均分。
+
+**契约**：`onConfirm` 9 参数、`editAccount`、资产页与详情页两个调用点零改动；
+`EditAccountDialog` 函数名与详情页 ⋮ 的 `Text("编辑账户")` 字面串保留
+（`check_installment.py` 依赖）。两个 `Dialog` 并列调用而非嵌套，
+系统返回键先关币种 sheet 再关表单。
+
+零改表（version 仍 9）、零改备份 DTO / CSV / 统计 SQL / 4 Tab、
+零新增依赖 / 权限 / `INTERNET`，可直接覆盖 v0.2.87。
+静态脚本 20 → 21（新增 `check_account_edit_form.py`）。

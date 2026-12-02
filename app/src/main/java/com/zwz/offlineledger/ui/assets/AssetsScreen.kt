@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -71,6 +74,7 @@ import com.zwz.offlineledger.engine.Reconciliation
 import com.zwz.offlineledger.ui.components.CategoryHeaderBlue
 import com.zwz.offlineledger.ui.components.CategoryIcon
 import com.zwz.offlineledger.ui.components.ListDivider
+import com.zwz.offlineledger.ui.record.BottomPickerSheet
 import com.zwz.offlineledger.ui.components.formatCents
 import com.zwz.offlineledger.ui.components.rememberKeyedReorder
 import com.zwz.offlineledger.ui.ledgerFactory
@@ -690,7 +694,24 @@ private fun AddAccountDialog(
     }
 }
 
-/** 第三批：账户类型可改，解决「类型选错只能重建」。本批零改动。 */
+/**
+ * 第 109 批（1A / 2A / 3A）：编辑账户从 AlertDialog 小弹窗改成与「添加资产账户」
+ * 同构的近全屏分组表单。
+ *
+ * 旧实现把 13 个控件全塞进一个**没有滚动**的 Column（名称 / 卡号 / 类型 chip /
+ * 卡种 chip / 期初 / 信用额度 / 币种 DropdownMenu / Switch / Divider / 图标预览 +
+ * 三个按钮 / 180dp 预置网格 / 两行说明），键盘弹起与网格展开会把下半段挤没，
+ * 且和同文件第 59 批的新建页是两套壳。
+ *
+ * 本批：复用 AssetFormSectionTitle（蓝色竖条）+ LedgerColors.CardSurface 圆角卡，
+ * 五组（账户信息 / 账户类型 / 卡种 / 余额与币种 / 账户图标），全页 verticalScroll，
+ * 底部固定 52dp 保存（与新建页逐字一致），TopBar 也留一处保存。
+ * 币种改 BottomPickerSheet（点上部空白可关）、预置图标网格默认收起、
+ * 数字键盘、chip 按 weight 均分。
+ *
+ * onConfirm 9 参数签名、AssetsViewModel.editAccount、资产页与详情页两个调用点
+ * 全部零改动；零改表（version 仍 9）。
+ */
 @Composable
 fun EditAccountDialog(
     account: AccountEntity,
@@ -703,8 +724,7 @@ fun EditAccountDialog(
     var name by remember {
         mutableStateOf(stripLegacyCardSuffix(account.name, account.cardLast4))
     }
-    // 第 61 批 Q3：编辑页补「卡种」状态。原实现把 account.cardKind 写死传给
-    // onConfirm，就算有选择器也存不回去——这才是「编辑也选择不了」的真根因。
+    // 第 61 批 Q3：编辑页补「卡种」状态，MUST 由 state 传给 onConfirm 落库。
     var cardKind by remember { mutableStateOf(account.cardKind) }
     var last4 by remember { mutableStateOf(account.cardLast4 ?: "") }
     var type by remember { mutableStateOf(account.type) }
@@ -714,10 +734,10 @@ fun EditAccountDialog(
     ) }
     var currency by remember { mutableStateOf(account.currencyCode) }
     var include by remember { mutableStateOf(account.includeInTotal) }
-    var expanded by remember { mutableStateOf(false) }
     // 第 82 批：账户图标关联（预制 / 本机导入 / 自动），随「保存」一次落库。
     var iconRef by remember { mutableStateOf(account.iconRef) }
     var showPreset by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val importLauncher = rememberLauncherForActivityResult(
@@ -729,178 +749,351 @@ fun EditAccountDialog(
             .onFailure { importError = it.message ?: "导入失败" }
     }
 
-    AlertDialog(
+    val save = {
+        onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("编辑账户") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    value = name, onValueChange = { name = it },
-                    placeholder = { Text("账户名称", style = MaterialTheme.typography.bodyMedium) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp), singleLine = true
-                )
-                // 第 60 批 Q3A：编辑页补上卡号输入，修掉「改不了卡号信息」。
-                OutlinedTextField(
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    value = last4,
-                    onValueChange = { last4 = it.filter { ch -> ch.isDigit() }.take(4) },
-                    placeholder = { Text("卡号后四位（可选）", style = MaterialTheme.typography.bodyMedium) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                    singleLine = true
-                )
-                Column {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = LedgerColors.Background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // TopBar 与「添加资产账户」逐字一致（仅标题换「编辑账户」）。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LedgerColors.CardSurface)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowLeft,
+                            contentDescription = "返回",
+                            tint = LedgerColors.OnSurface
+                        )
+                    }
+                    Text(
+                        text = "编辑账户",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = LedgerColors.OnSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = save) { Text("保存", color = LedgerColors.OnSurface) }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    // ── 组 1：账户信息 ──
+                    AssetFormSectionTitle("账户信息")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AccountIconBox(
+                                name = name,
+                                cardKind = cardKind,
+                                iconKey = AccountIconCatalog.iconKeyFor(name),
+                                iconRef = iconRef,
+                                size = 44
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                placeholder = {
+                                    Text("账户名称", style = MaterialTheme.typography.bodyMedium)
+                                },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = last4,
+                            onValueChange = { last4 = it.filter { ch -> ch.isDigit() }.take(4) },
+                            placeholder = {
+                                Text("卡号后四位（可选）", style = MaterialTheme.typography.bodyMedium)
+                            },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        )
+                    }
+
+                    // ── 组 2：账户类型（chip 均分，两行不再参差）──
+                    AssetFormSectionTitle("账户类型")
                     AccountType.entries.chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             pair.forEach { t ->
                                 FilterChip(
                                     selected = type == t,
                                     onClick = { type = t },
-                                    label = { Text(t.displayName()) }
+                                    label = { Text(t.displayName()) },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
+                            repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                }
-                // 第 61 批：编辑页补卡种三态选择，导入 / 自定义账户也能补上
-                //「储」「信」小标志；选中值由 cardKind 传给 onConfirm 落库。
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(null to "不设", "DEBIT" to "储蓄卡", "CREDIT" to "信用卡")
-                        .forEach { (k, label) ->
-                            FilterChip(
-                                selected = cardKind == k,
-                                onClick = { cardKind = k },
-                                label = { Text(label) }
-                            )
-                        }
-                }
-                OutlinedTextField(
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    value = initial, onValueChange = { initial = it },
-                    placeholder = { Text("期初余额（元）", style = MaterialTheme.typography.bodyMedium) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp), singleLine = true
-                )
-                if (type == AccountType.LIABILITY) {
-                    OutlinedTextField(
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                    value = limit, onValueChange = { limit = it },
-                        placeholder = { Text("信用额度（元，可空）", style = MaterialTheme.typography.bodyMedium) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp), singleLine = true
-                    )
-                }
-                Box {
-                    TextButton(onClick = { expanded = true }) { Text("币种：$currency") }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        LedgerCurrency.SUPPORTED.forEach { code ->
-                            DropdownMenuItem(
-                                text = { Text(code) },
-                                onClick = { currency = code; expanded = false }
-                            )
-                        }
+
+                    // ── 组 3：卡种 ──
+                    AssetFormSectionTitle("卡种（可选）")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(null to "不设", "DEBIT" to "储蓄卡", "CREDIT" to "信用卡")
+                            .forEach { (k, label) ->
+                                FilterChip(
+                                    selected = cardKind == k,
+                                    onClick = { cardKind = k },
+                                    label = { Text(label) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("计入净资产", modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(
-                        checked = include, onCheckedChange = { include = it }
-                    )
-                }
-                ListDivider()
-                Text(
-                    "账户图标",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AccountIconBox(
-                        name = name,
-                        cardKind = cardKind,
-                        iconKey = AccountIconCatalog.iconKeyFor(name),
-                        iconRef = iconRef,
-                        size = 40
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { showPreset = !showPreset }) { Text("预置") }
-                    TextButton(onClick = { importLauncher.launch(arrayOf("image/png")) }) {
-                        Text("导入 PNG")
-                    }
-                    TextButton(onClick = {
-                        iconRef = null; showPreset = false; importError = null
-                    }) { Text("自动") }
-                }
-                if (showPreset) {
-                    val keys = remember {
-                        AccountTemplates.ALL.mapNotNull { it.iconKey }.distinct()
-                    }
+
+                    // ── 组 4：余额与币种 ──
+                    AssetFormSectionTitle("余额与币种")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState())
+                            .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        keys.chunked(5).forEach { row ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                row.forEach { k ->
-                                    val res = AccountIconCatalog.drawableFor(k)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (iconRef == "preset:$k")
-                                                    LedgerColors.Primary.copy(alpha = 0.12f)
-                                                else Color.Transparent
-                                            )
-                                            .clickable {
-                                                iconRef = "preset:$k"
-                                                showPreset = false
-                                                importError = null
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (res != null) {
-                                            Icon(
-                                                painter = painterResource(res),
-                                                contentDescription = null,
-                                                tint = Color.Unspecified,
-                                                modifier = Modifier.size(30.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
+                        OutlinedTextField(
+                            value = initial,
+                            onValueChange = { initial = it },
+                            placeholder = {
+                                Text("期初余额（元）", style = MaterialTheme.typography.bodyMedium)
+                            },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        )
+                        if (type == AccountType.LIABILITY) {
+                            OutlinedTextField(
+                                value = limit,
+                                onValueChange = { limit = it },
+                                placeholder = {
+                                    Text("信用额度（元，可空）", style = MaterialTheme.typography.bodyMedium)
+                                },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            )
+                        }
+                        // 第 109 批：10 项 DropdownMenu 改成「当前值 + ›」的行，
+                        // 点开复用记一笔的 BottomPickerSheet（点上部空白关闭，
+                        // 选完即时写 state，关闭 MUST NOT 回滚）。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showCurrencySheet = true }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "币种",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                currency,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = LedgerColors.Neutral
+                            )
+                            Icon(
+                                Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = LedgerColors.Neutral
+                            )
+                        }
+                        ListDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "计入净资产",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.Switch(
+                                checked = include,
+                                onCheckedChange = { include = it }
+                            )
                         }
                     }
-                }
-                importError?.let {
+
+                    // ── 组 5：账户图标（预置网格默认收起，不再一进页面就吃 180dp）──
+                    AssetFormSectionTitle("账户图标")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AccountIconBox(
+                                name = name,
+                                cardKind = cardKind,
+                                iconKey = AccountIconCatalog.iconKeyFor(name),
+                                iconRef = iconRef,
+                                size = 40
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "预置 / 本机 PNG / 自动",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            TextButton(
+                                onClick = { showPreset = !showPreset },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (showPreset) "收起预置" else "预置") }
+                            TextButton(
+                                onClick = { importLauncher.launch(arrayOf("image/png")) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("导入 PNG") }
+                            TextButton(
+                                onClick = {
+                                    iconRef = null; showPreset = false; importError = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("自动") }
+                        }
+                        if (showPreset) {
+                            val keys = remember {
+                                AccountTemplates.ALL.mapNotNull { it.iconKey }.distinct()
+                            }
+                            // 不设内层 verticalScroll：外层全页滚动已能带到，
+                            // 避免嵌套同向滚动抢手势（第 59 批新建页同款口径）。
+                            keys.chunked(5).forEach { row ->
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    row.forEach { k ->
+                                        val res = AccountIconCatalog.drawableFor(k)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 44.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (iconRef == "preset:$k")
+                                                        LedgerColors.Primary.copy(alpha = 0.12f)
+                                                    else Color.Transparent
+                                                )
+                                                .clickable {
+                                                    iconRef = "preset:$k"
+                                                    showPreset = false
+                                                    importError = null
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (res != null) {
+                                                Icon(
+                                                    painter = painterResource(res),
+                                                    contentDescription = null,
+                                                    tint = Color.Unspecified,
+                                                    modifier = Modifier.size(30.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        importError?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.ExpenseRed
+                            )
+                        }
+                        Text(
+                            "导入的图标仅保存在本机，不上传、不进备份；请使用透明底 PNG。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
+
                     Text(
-                        it,
+                        "改期初余额或类型会按流水重新计算余额；改币种只改标签。",
                         style = MaterialTheme.typography.labelSmall,
-                        color = LedgerColors.ExpenseRed
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
+                    errorText?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LedgerColors.ExpenseRed,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
                 }
-                Text(
-                    "导入的图标仅保存在本机，不上传、不进备份；请使用透明底 PNG。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral
-                )
-                Text(
-                    text = "改期初余额或类型会按流水重新计算余额；改币种只改标签。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral
-                )
-                errorText?.let { Text(it, color = LedgerColors.ExpenseRed) }
+
+                // 底部拇指区主操作：与「添加资产账户」逐字一致，不随表单滚动。
+                Button(
+                    onClick = save,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .heightIn(min = 52.dp)
+                ) { Text("保存") }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)
-            }) {
-                Text("保存")
+        }
+    }
+
+    // 币种 sheet 与全屏表单并列（两个独立 Dialog 窗口，返回键先关 sheet）。
+    // 字段即时写 state，点上部空白关闭 MUST NOT 回滚已选值。
+    if (showCurrencySheet) {
+        BottomPickerSheet(
+            title = "选择币种",
+            onDismiss = { showCurrencySheet = false }
+        ) {
+            LedgerCurrency.SUPPORTED.forEach { code ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { currency = code; showCurrencySheet = false }
+                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (code == currency) {
+                        Text(
+                            "当前",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Primary
+                        )
+                    }
+                }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
+        }
+    }
 }
-
-
