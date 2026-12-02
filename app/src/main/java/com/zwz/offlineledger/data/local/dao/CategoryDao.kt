@@ -5,11 +5,16 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY sortOrder, id")
     suspend fun all(): List<CategoryEntity>
+
+    /** 第 118 批：明细筛选面板候选改为持续观察，新建/归档分类后无需重启。 */
+    @Query("SELECT * FROM categories ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<CategoryEntity>>
 
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun byId(id: Long): CategoryEntity?

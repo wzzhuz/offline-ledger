@@ -94,8 +94,8 @@ def main():
         e.append("关于页 MUST 引用 MECHANISMS")
 
     # ---- 版本 / 文档 / workflow ----
-    if 'defaultVersionName = "0.2.96"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.96")
+    if 'defaultVersionName = "0.2.97"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.97")
     for f, k in [("openspec/project.md", "第 111 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.91"),
                  ("openspec/changes/archive/2026-12-02-account-icon-color-cleanup/proposal.md", "保留原色"),
@@ -110,7 +110,7 @@ def main():
         for x in e: print("  FAIL", x)
         print("check_account_icon_import: %d 项失败" % len(e))
         return 1
-    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.96）")
+    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.97）")
     return 0
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.zwz.offlineledger.data.local.entity.RecordEntity
+import kotlinx.coroutines.flow.Flow
 
 data class AccountDeltaRow(val accountId: Long, val deltaCents: Long)
 data class CategoryTotalRow(val categoryId: Long, val totalCents: Long)
@@ -645,6 +646,10 @@ interface RecordDao {
      */
     @Query("SELECT DISTINCT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' ORDER BY counterparty ASC")
     suspend fun allCounterparties(): List<String>
+
+    /** 第 118 批：明细筛选「交易对方」联想候选持续观察，导入新对方后无需重启。 */
+    @Query("SELECT DISTINCT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' ORDER BY counterparty ASC")
+    fun observeAllCounterparties(): Flow<List<String>>
 
     @Query("UPDATE records SET currencyCode = :code")
     suspend fun updateAllCurrency(code: String)

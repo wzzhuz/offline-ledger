@@ -51,13 +51,13 @@ data class RecordFilter(
     val counterpartyDisplayName: String? = null,
     val accountDisplayName: String? = null,
     /**
-     * 第 42 批：默认 true = 时间范围留空即查看全部记录，不再隐式夹击当前月。
-     * 这是「视图模式」而非筛选条件，MUST NOT 计入 activeCount()。
-     * false 仅在主动选「当前月」快捷段 / 明确切按月视图时置位。
+     * 第 118 批：时间模式是「视图模式」而非筛选条件，MUST NOT 计入 activeCount()。
+     * false = 按月（默认，与 currentMonth 工厂一致）、true = 全部记录；
+     * 自定义起止范围则构成第三态。三态均由用户显式选择，不由条件数量推导。
      */
     /** 第 44 批：统计下钻带进明细的周期只读展示名，不进 SQL、不进 activeCount()。 */
     val periodDisplayName: String? = null,
-    val allMonths: Boolean = true,
+    val allMonths: Boolean = false,
     /** 第 45 批：无筛选时按此粒度收窄；有筛选无范围时 allMonths=true 优先。 */
     val granularity: DetailGranularity = DetailGranularity.MONTH
 ) {
@@ -99,9 +99,18 @@ data class RecordFilter(
     }
 
     /** 第 48 批：顶部标题单一出口。下钻态直接用统计周期只读展示名。 */
-    fun displayPeriodLabel(): String = periodDisplayName ?: when (displayGranularity()) {
-        DetailGranularity.MONTH -> MonthRange.label(displayYearMonth())
-        DetailGranularity.YEAR -> (displayYearMonth() / 100).toString() + " 年"
+    fun displayPeriodLabel(): String = periodDisplayName ?: when {
+        allMonths && fromDate == null && toDate == null -> "全部记录"
+        fromDate != null || toDate != null -> when (displayGranularity()) {
+            DetailGranularity.YEAR -> (displayYearMonth() / 100).toString() + " 年"
+            DetailGranularity.MONTH ->
+                (fromDate?.let { MonthRange.dateLabel(it) } ?: "不限") +
+                    " ~ " + (toDate?.let { MonthRange.dateLabel(it) } ?: "不限")
+        }
+        else -> when (displayGranularity()) {
+            DetailGranularity.MONTH -> MonthRange.label(displayYearMonth())
+            DetailGranularity.YEAR -> (displayYearMonth() / 100).toString() + " 年"
+        }
     }
 
     /** 第 45 批：顶部标题用的周期文案，月 / 年共用单一出口。 */
@@ -111,12 +120,11 @@ data class RecordFilter(
     }
 
     /**
-     * 第 45 批：筛选面板提交时的语义裁决，纯函数可单测。
-     * 有显式范围 → 尊重面板选择；无范围 + 有筛选条件 → 全部时间；
-     * 无范围 + 无筛选条件 → 回到按周期的窄视图。
+     * 第 118 批：时间模式是**独立显式维度**，MUST NOT 由其它筛选条件裁决。
+     * 旧实现在「无范围 + 有账户/分类等条件」时强制改成全部时间，导致
+     * 「想按月查看」做不到。保留函数名以兼容既有调用与静态契约，语义收成恒等。
      */
-    fun resolveAllMonths(requested: Boolean): Boolean =
-        if (fromDate != null || toDate != null) requested else activeCount() > 0
+    fun resolveAllMonths(requested: Boolean): Boolean = requested
 
     /** 是否跨月模式，用于 UI 明示「月份条只作定位」。 */
     fun isCrossMonth(): Boolean = allMonths || fromDate != null || toDate != null ||
@@ -214,9 +222,9 @@ data class RecordFilter(
             )
             FilterField.PERIOD -> copy(periodDisplayName = null)
         }
-        val hasRange = next.fromDate != null || next.toDate != null
-        val all = if (hasRange) next.allMonths
-        else next.activeCount() > 0 || next.periodDisplayName != null
+        // 第 118 批：时间模式是独立维度。清账户/分类等条件 MUST NOT 改时间模式；
+        // 显式清掉 RANGE 则回到「按月」这个明确的默认态，不静默切成全部。
+        val all = if (field == FilterField.RANGE) false else this.allMonths
         return next.copy(allMonths = all, revision = revision + 1)
     }
 

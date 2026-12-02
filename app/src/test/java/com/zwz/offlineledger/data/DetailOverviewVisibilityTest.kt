@@ -34,7 +34,7 @@ class DetailOverviewVisibilityTest {
 
     @Test
     fun filterWithoutRangeHidesOverview() {
-        // 先带上筛选条件，再由 resolveAllMonths 裁决：空对象上调用会得到 false。
+        // 第 118 批：全部时间由用户显式选，不再靠条件数量裁决。
         val withFilter = RecordFilter.currentMonth().copy(
             yearMonth = nov, counterpartyQuery = "肯德基"
         )

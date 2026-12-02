@@ -8,15 +8,18 @@ import org.junit.Test
 
 class RecordFilterTest {
 
-    /** 第 42 批：不带时间 = 全部记录，不再隐式夹击当前月。 */
+    /** 第 118 批：默认按月；「全部记录」必须显式选，不再由条件隐式翻转。 */
     @Test
-    fun `defaults to all records when time range is empty`() {
+    fun `default view is month and all time must be explicit`() {
         val f = RecordFilter(202611)
-        assertEquals(true, f.allMonths)
-        assertNull(f.effectiveFromDate())
-        assertNull(f.effectiveToDate())
+        assertEquals(false, f.allMonths)
+        assertEquals(20261101, f.effectiveFromDate())
+        assertEquals(20261130, f.effectiveToDate())
         assertEquals(0, f.activeCount())
-        assertEquals("时间：全部记录 · 当前定位 2026-11", f.timeSummary())
+        val all = f.copy(allMonths = true)
+        assertNull(all.effectiveFromDate())
+        assertNull(all.effectiveToDate())
+        assertEquals("时间：全部记录 · 当前定位 2026-11", all.timeSummary())
     }
 
     @Test
@@ -29,7 +32,7 @@ class RecordFilterTest {
 
     @Test
     fun `time summary reports hit count without a new query`() {
-        val f = RecordFilter(202611)
+        val f = RecordFilter(202611, allMonths = true)
         assertEquals(
             "时间：全部记录 · 当前定位 2026-11 · 共 37 条命中",
             f.timeSummary(37)

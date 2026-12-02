@@ -2537,3 +2537,31 @@ Decimal 键盘 / 数 weight 次数」改成「检查共用组件调用」，随�
 
 `Migrations.ALL` 仍空 → **v0.2.95 覆盖安装会开库失败，MUST 卸载重装并恢复备份**。
 新增第 28 个静态脚本 `check_billing_timeline.py`、8 个 JVM 单测。
+
+
+## 第 118 批：明细筛选账户候选 + 时间模式显式化（v0.2.97）
+
+**根因一**：`DetailViewModel` 的账户 / 分类 / 交易对方候选在 `init` 里各查一次，
+明细是主 Tab、进程启动即创建；恢复加密备份后筛选永远停在空快照，而记一笔
+每次 `load()` 重查，于是「记一笔可以、筛选不行」。另外筛选面板与账户
+picker 都写死排除归档账户 —— 可筛选恰恰是查历史流水。
+
+**根因二**：`resolveAllMonths()` 在无显式范围时返回 `activeCount() > 0`，
+加了账户 / 分类就被强制切成全部时间；`displayPeriodLabel()` 又不看
+`allMonths`，顶部永远显示「2026年12月」，实际口径只藏在一行会被截断的小字里。
+
+**1A 三态显式**：`resolveAllMonths` 收成恒等、`applyFilter` 直接尊重面板选择、
+`clearField` 保留时间模式（显式清 RANGE 回按月）、字段默认值与工厂统一为
+`false`。`displayPeriodLabel()` 改成三态单一出口。撤掉隐式裁决后
+`relocateToMonth()` 在按月态本身就真按 `periodBounds()` 过滤，顶部 ‹ ›
+自然恢复按月切换能力，无需改 SQL。
+
+**2A 顶部切换**：「按月 / 全部」两枚 chip 放在 timeSummary 行，两态都可见；
+全部态箭头只作定位提示。`setTimeMode` 清范围但保留其它全部条件。
+
+**3A 候选**：新增 `CategoryDao.observeAll()` / `RecordDao.observeAllCounterparties()`
+两条 Flow，三条 `collect` 替换一次性快照；通用 `AccountSelectDialog` 加默认
+false 的 `showArchivedBadge`，仅明细筛选传 true。
+
+新增第 29 个静态脚本 `check_detail_time_mode.py`、6 例 JVM 单测，
+同步修订 4 份旧单测里依赖「由条件数量裁决」的断言。零改表、可直接覆盖 v0.2.96。

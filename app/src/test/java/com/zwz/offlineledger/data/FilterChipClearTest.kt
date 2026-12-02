@@ -19,7 +19,8 @@ class FilterChipClearTest {
     fun `01 activeCount 计入 tagName`() {
         val f = base().copy(tagName = "家用")
         assertEquals(1, f.activeCount())
-        assertTrue(f.resolveAllMonths(false))
+        assertFalse("时间模式 MUST NOT 被条件数量裁决", f.resolveAllMonths(false))
+        assertTrue(f.resolveAllMonths(true))
     }
 
     @Test
@@ -87,11 +88,11 @@ class FilterChipClearTest {
     }
 
     @Test
-    fun `07 清掉最后一个条件回落到当前月口径`() {
+    fun `07 清掉最后一个条件仍保留用户选的时间模式`() {
         val f = base().copy(tagName = "家用")
         val next = f.clearField(FilterField.TAG)
         assertEquals(0, next.activeCount())
-        assertFalse("无筛选时 allMonths 应为 false（当前月视图）", next.allMonths)
+        assertTrue("无筛选也可以看全部，MUST NOT 被隐式翻回按月", next.allMonths)
         assertEquals(4, next.revision)
     }
 

@@ -140,7 +140,9 @@ fun AccountSelectDialog(
     title: String,
     onSelect: (Long?) -> Unit,
     onDismiss: () -> Unit,
-    noneLabel: String = "不指定账户"
+    noneLabel: String = "不指定账户",
+    /** 第 118 批：明细筛选查历史流水，归档账户可见并带角标；记一笔默认 false。 */
+    showArchivedBadge: Boolean = false
 ) {
     val (layout, onLayoutChange) = rememberAccountPickerLayout()
     val currentLabel = accounts.firstOrNull { it.id == selectedId }
@@ -240,14 +242,14 @@ fun AccountSelectDialog(
                     if (allowNone) add(AccountSlot.None(noneLabel))
                     accounts.sortedWith(GlobalComparator).forEach { add(AccountSlot.Item(it)) }
                 }
-                items(slots.chunked(2)) { row -> SlotRow(row, selectedId) { pick(it) } }
+                items(slots.chunked(2)) { row -> SlotRow(row, selectedId, showArchivedBadge) { pick(it) } }
             } else {
                 // 第 84 批 3：「不指定」收进网格第一格，不再单独占一条横幅。
                 // 分组视图里它排在所有组标题之前（不属于任何 AccountType 组），
                 // 第一格之后留一格空位；全局视图则与第一个账户同行。
                 if (allowNone) {
                     items(listOf(listOf(AccountSlot.None(noneLabel)))) { row ->
-                        SlotRow(row, selectedId) { pick(it) }
+                        SlotRow(row, selectedId, showArchivedBadge) { pick(it) }
                     }
                 }
                 AccountTypeOrder.forEach { type ->
@@ -262,7 +264,7 @@ fun AccountSelectDialog(
                         )
                     }
                     items(group.map { AccountSlot.Item(it) }.chunked(2)) { row ->
-                        SlotRow(row, selectedId) { pick(it) }
+                        SlotRow(row, selectedId, showArchivedBadge) { pick(it) }
                     }
                 }
             }
@@ -304,6 +306,7 @@ private fun LayoutGridGlyph() {
 private fun SlotRow(
     slots: List<AccountSlot>,
     selectedId: Long?,
+    showArchivedBadge: Boolean,
     onPick: (Long?) -> Unit
 ) {
     Row(
@@ -315,6 +318,7 @@ private fun SlotRow(
                 is AccountSlot.Item -> AccountTile(
                     a = slot.account,
                     selected = slot.account.id == selectedId,
+                    showArchivedBadge = showArchivedBadge,
                     onClick = { onPick(slot.account.id) },
                     modifier = Modifier.weight(1f)
                 )
@@ -334,6 +338,7 @@ private fun SlotRow(
 private fun AccountTile(
     a: AccountEntity,
     selected: Boolean,
+    showArchivedBadge: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -360,7 +365,7 @@ private fun AccountTile(
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    a.name,
+                    a.name + if (showArchivedBadge && a.isArchived) "（已归档）" else "",
                     style = MaterialTheme.typography.labelMedium,
                     color = LedgerColors.OnSurface,
                     maxLines = 1,

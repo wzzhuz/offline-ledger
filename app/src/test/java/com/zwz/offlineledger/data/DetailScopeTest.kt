@@ -9,7 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 第 45 批：无筛选收窄到周期；有筛选无范围放开到全部时间。 */
+/**
+ * 第 45 批：无筛选收窄到周期。
+ * 第 118 批：时间模式改为独立显式维度，MUST NOT 再由其它筛选条件裁决。
+ */
 class DetailScopeTest {
 
     @Test
@@ -42,16 +45,21 @@ class DetailScopeTest {
     }
 
     @Test
-    fun `filter with no range resolves to all time`() {
+    fun `time mode is independent of other filter conditions`() {
         val f = RecordFilter(202611, allMonths = false, type = "EXPENSE")
-        assertTrue(f.resolveAllMonths(false))
+        assertFalse("带筛选条件也 MUST 能按月查看", f.resolveAllMonths(false))
+        assertTrue(f.resolveAllMonths(true))
+        assertEquals(20261101, f.effectiveFromDate())
+        assertEquals(20261130, f.effectiveToDate())
         assertNull(f.copy(allMonths = true).effectiveFromDate())
     }
 
     @Test
-    fun `no condition without range resolves back to period`() {
+    fun `all time stays all time without any condition`() {
         val f = RecordFilter(202611, allMonths = true)
-        assertFalse(f.resolveAllMonths(true))
+        assertTrue(f.resolveAllMonths(true))
+        assertNull(f.effectiveFromDate())
+        assertNull(f.effectiveToDate())
         assertEquals(20261101, f.copy(allMonths = false).effectiveFromDate())
     }
 

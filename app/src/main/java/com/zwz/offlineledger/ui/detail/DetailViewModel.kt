@@ -62,8 +62,8 @@ data class FilterValues(
     val categoryDisplayName: String? = null,
     val counterpartyDisplayName: String? = null,
     val accountDisplayName: String? = null,
-    /** 第 42 批：默认看全部记录；「当前月」快捷段才置 false。 */
-    val allMonths: Boolean = true
+    /** 第 118 批：时间模式显式三态之一；false=按月、true=全部、有起止=范围。 */
+    val allMonths: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,9 +122,13 @@ class DetailViewModel(
 
     init {
         viewModelScope.launch { refreshMonthCounts(MonthRange.currentYearMonth() / 100) }
-        viewModelScope.launch { _accounts.value = accountDao.all() }
-        viewModelScope.launch { _categories.value = categoryDao.all() }
-        viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
+        // 第 118 批：三份候选改持续 Flow。旧实现只在 init 查一次，恢复加密备份 /
+        // 新建账户 / 导入流水后明细筛选永远停留在空快照，记一笔却能选到。
+        viewModelScope.launch { accountDao.observeAccounts().collect { _accounts.value = it } }
+        viewModelScope.launch { categoryDao.observeAll().collect { _categories.value = it } }
+        viewModelScope.launch {
+            recordDao.observeAllCounterparties().collect { _counterparties.value = it }
+        }
         viewModelScope.launch { _filter.collect { f -> reload(f) } }
     }
 
@@ -230,8 +234,21 @@ class DetailViewModel(
             allMonths = v.allMonths,
             revision = _filter.value.revision + 1
         )
-        // 第 45 批：面板的 allMonths 只作意图，最终由是否有筛选条件裁决。
-        _filter.value = next.copy(allMonths = next.resolveAllMonths(v.allMonths))
+        // 第 118 批：直接尊重面板选择，MUST NOT 再被 activeCount() 隐式翻转。
+        _filter.value = next
+    }
+
+    /** 第 118 批：顶部「按月 / 全部」切换，保留全部其它筛选条件。 */
+    fun setTimeMode(allMonths: Boolean) {
+        val f = _filter.value
+        _filter.value = f.copy(
+            allMonths = allMonths,
+            fromDate = null,
+            toDate = null,
+            periodDisplayName = null,
+            granularity = DetailGranularity.MONTH,
+            revision = f.revision + 1
+        )
     }
 
     /** 第 45 批：顶部「月 / 年」切换；只改粒度，不丢其它筛选条件。 */

@@ -147,12 +147,14 @@ fun FilterSheet(
     )
     // 第 62 批：筛选面板账户选项带卡号后四位；picker 的搜索按 label 匹配，
     // 于是输入「3344」也能定位到那张卡，多张同名银行卡不再分不出来。
+    // 第 118 批：筛选是查历史流水，归档账户 MUST 仍可选；带角标便于分辨。
     val accountOptions = listOf<Pair<String, String?>>("全部账户" to null) +
-        accounts.filter { !it.isArchived }
-            .map { accountBaseLabel(it) to it.id.toString() }
-    // 第 52 批：停用语义收窄为「默认快捷栏不展示、全量选择器仍可选」。
-    // 筛选面板本身就是带搜索的全量选择器，去掉 enabled 过滤即可对齐，不新增入口；
-    // 归档项仍不进选择器（归档 = 不再新选），停用项加角标便于分辨。
+        accounts.map {
+            (accountBaseLabel(it) + if (it.isArchived) "（已归档）" else "") to it.id.toString()
+        }
+    // 第 52 批：分类的停用语义收窄为「默认快捷栏不展示、全量选择器仍可选」；
+    // 归档分类仍不进选择器（归档 = 不再新选）。账户不同：筛选查历史流水，
+    // 归档账户在上方选项与下方 picker 里都 MUST 可见（第 118 批）。
     val rootOptions = listOf<Pair<String, String?>>("全部一级" to null) +
         categories.filter { it.level == 0 && !it.isArchived }
             .map { categoryOptionLabel(it) to it.id.toString() }
@@ -160,8 +162,7 @@ fun FilterSheet(
         categories.filter { it.level == 1 && it.parentId == rootId && !it.isArchived }
             .map { categoryOptionLabel(it) to it.id.toString() }
     val currencyOptions = listOf<Pair<String, String?>>("全部币种" to null) +
-        accounts.filter { !it.isArchived }
-            .map { it.currencyCode }.distinct().sorted()
+        accounts.map { it.currencyCode }.distinct().sorted()
             .map { it to it }
     Dialog(onDismissRequest = onDismiss) {
         Surface(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
@@ -203,8 +204,9 @@ fun FilterSheet(
                     onFrom = { dateTarget = 1 },
                     onTo = { dateTarget = 2 },
                     onClear = {
+                        // 第 118 批：清掉范围回到「按月」，而不是静默切成全部。
                         fromDate = null; toDate = null
-                        allMonths = true; timePresetKey = "all"
+                        allMonths = false; timePresetKey = "month"
                     }
                 )
                 Row(
@@ -234,10 +236,12 @@ fun FilterSheet(
                     }
                 }
                 Text(
-                    text = if (allMonths)
-                        "全部记录：跨月一屏到底，顶部月份条只作定位"
-                    else
-                        "仅当前月；填起止或选快捷段 = 跨月，不再按月份重复夹击",
+                    text = when (timePresetKey) {
+                        "all" -> "全部记录：跨月一屏到底，顶部月份条只作定位"
+                        "custom" -> "自定义范围：按起止日期过滤"
+                        "recent3", "year" -> "快捷段：按所选范围过滤"
+                        else -> "按月：跟随顶部 ‹ › 切月，可与账户 / 分类 / 标签组合"
+                    } + "；时间模式独立于其它筛选条件，不会被自动改写",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -431,13 +435,14 @@ fun FilterSheet(
         )
     } else if (picker == "account") {
         // 第 83 批：账户筛选改通用选择器（统计账户排行下钻也走同一份面板）。
-        // 「全部账户」= allowNone；归档项仍不进选择器（第 52 批口径）。
+        // 「全部账户」= allowNone；第 118 批：归档账户 MUST 可见并带角标。
         AccountSelectDialog(
-            accounts = accounts.filter { !it.isArchived },
+            accounts = accounts,
             selectedId = accountId,
             allowNone = true,
             title = "账户",
             noneLabel = "全部账户",
+            showArchivedBadge = true,
             onSelect = { accountId = it },
             onDismiss = { picker = null }
         )
