@@ -26,10 +26,16 @@
 
 ## 验证与交付
 
-- [ ] 9.1 本地全部静态检查 PASS
-- [ ] 9.2 push CI 全绿
-- [ ] 9.3 release workflow success（R8 / tag `v0.2.104` / 坚果云）
-- [ ] 9.4 实测编号回填 `project.md` 与本 tasks
+- [x] 9.1 本地全部静态检查 PASS（含新增第 125 批防回归断言，无一项失败）
+- [x] 9.2 push CI `47054570471` **全绿**（单次提交，Kotlin 编译无报错）
+- [x] 9.3 release `47055271046` **success**（head `8be08d5b`，R8 / 单测 /
+      静态检查 / 签名核对 / tag / Release / 坚果云 全 success）；
+      tag `v0.2.104`，附件
+      `offline-ledger-v0.2.104-release-8be08d5b.apk` **3,722,900 B**
+- [x] 9.4 实测编号已回填 `project.md` 第 125 批段落与本 tasks
+
+> §10 真机七项仍全部 `[ ]`：取到包 ≠ 真机验过。
+> 本批零改表、零改统计口径，v0.2.103 可直接覆盖安装。
 
 ## 真机待验（全部 `[ ]`）
 

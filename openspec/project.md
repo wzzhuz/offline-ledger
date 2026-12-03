@@ -2888,3 +2888,23 @@ MUST NOT 加「明细」按钮或跨 Tab 出口。
 
 `reporting-ui` 4 条 MODIFIED + `category-stats` 2 条 MODIFIED，
 主 spec 同步追加「第 125 批修订」段落；`check_stats_merge.py` 加防回归断言。
+
+
+### 第 125 批实测回填（2026-12-03）
+
+- 代码 `8be08d5b`（parent `e02ccbd6`，单次提交 34 个文件、新增 5 个：
+  `refine-stats-page-ia` 四件套 + 2 份 delta）。
+- push CI `47054570471` **success**（Kotlin 编译 / 全量静态检查 / 单测 全绿，
+  单次提交无编译失败）。
+- release `47055271046` **success**（head `8be08d5b`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.104`，附件
+  `offline-ledger-v0.2.104-release-8be08d5b.apk` **3,722,900 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.104
+- **零改表、零改统计口径**：`AppDatabase.version = 12` 与 `Migrations.ALL`
+  一字未动，`drillDownRows*` / `LIMIT 100` / `ChartData.netSlices` /
+  合计一致性警告 / 环图径向折点全部保持 v0.2.103 行为。
+  v0.2.103 可直接覆盖安装，不需要卸载重装。
+- **真机验收仍留 `[ ]`**：tasks §10 七项（顶部一行 / 冗余说明消失 /
+  总结卡 3 级字号与负号 / 趋势卡标题行 / 下钻点行开编辑器 /
+  图表零回归 / 覆盖安装不丢数据）待验。

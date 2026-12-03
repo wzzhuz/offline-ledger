@@ -144,3 +144,26 @@ MUST NOT 在 sheet 内提供『去明细』按钮」，第 69 批 design 里还�
 `AppDatabase.version = 12` / `Migrations.ALL` / 备份 DTO / 幂等键 /
 统计口径 / `CategorySelectDialog` / `AmountMask` / `LedgerType` /
 红绿语义与 `applyReverseColors` / 4 Tab / 三条铁律。
+
+
+## 7. 第 125 批交付结果
+
+单次提交 `8be08d5b`（34 文件、新增 5 文件），push CI `47054570471` 全绿，
+release `47055271046` 全绿，tag `v0.2.104`，附件 3,722,900 B，坚果云 success。
+无编译失败、无回滚、无二次修复。
+
+**实现期两处值得记的**：
+
+1. **「标题行要用 shownValues，但它在标题之后才定义」**。
+   没有把数据计算提前重排一大段，而是把「标题行 + chip 行」整体下移到
+   `series` 之后、`LineChart` 之前 —— Composable 里前面的 `val` 全是纯 JVM
+   派生、不渲染，UI 顺序完全不变。比搬动 90 行计算代码安全得多。
+2. **`PeriodSwitcher` / `CurrencySwitcher` 不改名、不加参数**。
+   `check_stats_merge.py` 用精确串 `PeriodSwitcher(state, vm)` 锁单一真相；
+   菜单点完不自动收起，所以也不需要传 `onDismiss` 闭包，
+   两参数原样保住断言。菜单内 ✓ 随重组即时更新，连切周期+币种反而更顺。
+
+**版本号批量替换没再踩第 124 批的坑**：只对
+`app/build.gradle.kts` 的 `defaultVersionName` 与 `scripts/*.py` 做替换，
+`.md` 里的历史附件名（`offline-ledger-v0.2.103-release-...apk`）一律不动，
+新写的业务文案也不带版本号断言字符串。
