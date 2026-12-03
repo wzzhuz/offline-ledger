@@ -91,7 +91,7 @@ class PresetCategorySyncTest {
             row(11_009L, 11L, "家用"), existing(11_009L, "家用", "flower", false)))
         // 归档 / 排序不在 ExistingCategoryRow 里，天然不参与比较
         assertFalse(PresetCategorySync.changed(
-            row(11_001L, 11L, "理发美容", "home", true),
+            row(11_001L, 11L, "理发美容"),
             existing(11_001L, "理发美容", "home", true)))
     }
 

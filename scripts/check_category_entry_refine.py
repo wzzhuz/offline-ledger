@@ -5,6 +5,7 @@
 """
 import json
 import os
+import re
 import sys
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -109,6 +110,12 @@ def main():
             e.append(wf + ' 未接入新静态检查')
     if 'defaultVersionName = "0.2.101"' not in read('app/build.gradle.kts'):
         e.append('版本号未升 0.2.101')
+    # 防复发：纯 JVM 单测的 row() helper 只接受 3 个参数（第 122 批首推 CI 编译错）
+    tst = read('app/src/test/java/com/zwz/offlineledger/core/PresetCategorySyncTest.kt')
+    for m in re.finditer(r'(?<![A-Za-z])row\(([^)]*)\)', tst):
+        a = m.group(1)
+        if a.strip() and a.count(',') >= 3:
+            e.append('row() helper 调用超过 3 参数: ' + a[:60])
 
     if e:
         print('check_category_entry_refine: FAIL')
