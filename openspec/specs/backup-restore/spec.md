@@ -685,3 +685,94 @@ CSV 导出与加密备份 DTO SHALL 包含 `categories.enabled`，重建后停�
 #### Scenario: 重建后状态一致
 - **WHEN** 导出后清库再导入
 - **THEN** 各分类的启用 / 停用状态与导出前一致
+
+
+---
+
+## 第 123 批：FF3 二级分类自动推断与账户名尾号提取
+
+### Requirement: Firefly III 分类映射自动推断到同名二级
+
+「Firefly III 导入」预览生成时 SHALL 对 `ck.root` / `ck.child` 做四级推断，
+推断 SHALL 由纯 JVM 出口 `FireflyCategoryInference.pick()` 承载，
+候选 MUST 先按 `type` 隔离并排除归档项：
+
+1. 一级名 == `root` 且其下二级名 == `child` 恰好一条 → 自动映射到该**二级 id**；
+2. 仅一级名恰好一条命中 → 映射到该一级（与第 74 批行为一致）；
+3. 一级未命中但同 `type` 下二级名 == `child` 全局恰好一条 → 映射到该二级；
+4. 其余 → `targetCategoryId = null`，保持「按原名自动新建」。
+
+**多命中 MUST NOT 猜**：一级同名多条、或二级同名多条时 SHALL 返回 null，
+由使用者在预览页用全量只读选择器手动指定。
+自动命中二级时 `targetDisplayName` SHALL 为「一级名 / 二级名」，
+`targetCategoryId` SHALL 仍是唯一真相源，MUST NOT 退回按名称匹配。
+`LedgerRepository.importFirefly` 的按 id 精确映射分支 SHALL 零改动。
+
+#### Scenario: FF3「餐饮-外卖」对上本机「餐饮 / 外卖」
+
+- **GIVEN** 本机已存在一级「餐饮」(EXPENSE) 与其下二级「外卖」
+- **WHEN** 导入含 `category = "餐饮-外卖"` 的 Withdrawal 行并打开映射预览
+- **THEN** 该行副行显示「映射到 · 餐饮 / 外卖」，无需点「选择分类」
+- **AND** 确认导入后流水 `categoryId` = 该二级 id、`rootCategoryId` = 餐饮 id
+- **AND** MUST NOT 新建同名二级
+
+#### Scenario: 二级名跨父级重名时不猜
+
+- **GIVEN** 使用者手工在「交通」与「养车」下各建了名为「洗车」的二级
+- **WHEN** 导入含 `category = "生活-洗车"` 且本机无「生活」一级的 FF3 行
+- **THEN** 该行不自动预填，保持「按原名自动新建」
+- **AND** 使用者仍可点「选择分类」手动指定任一二级
+
+**理由**：清单 v5 的 100 个二级名跨父级零重复，全局唯一命中是安全的；
+但使用者手工造的重名不受清单约束，沿用既有「多命中不猜」口径。
+
+### Requirement: Firefly III 账户名自动提取卡号后四位
+
+「Firefly III 导入」SHALL 由纯 JVM 出口 `FireflyAccountName.parse()`
+从源账户名解析 `(纯名, 后四位?)`，SHALL 复用
+`AccountCsvMatch.parseAccountCell` 的括号口径，并补 FF3 特有的
+全角括号、裸尾数与分隔尾数（`交通银行信用卡2203` / `中国银行9565` /
+`中国石化加油卡-5663`）。解析边界 SHALL 为：末尾恰好 4 位数字、
+纯名长度 ≥ 2 且至少含一个非数字字符、纯名 MUST NOT 为纯数字；
+非四位后缀（如 `我的卡 (12)`）与无尾号名（`支付宝花呗`）MUST NOT 被改写。
+`FireflyAccountChoice` SHALL 新增 `sourceCardLast4` 承载源尾号，
+MUST NOT 复用表示映射目标的 `targetCardLast4`。
+
+匹配已有账户 SHALL 走既有 `resolveAccount(AccountRef 列表, ParsedAccount)`，
+按 `(纯名, last4)` 复合键并继承第 98 批卡种词归一：
+`Unique` 才自动映射，`Missing` / `Ambiguous` 保持 `isNew`，
+MUST NOT 静默取同名第一张卡。新建账户 SHALL 写
+`name = 纯名` 与 `cardLast4 = 源尾号`。预览行 SHALL 显示「识别尾号 xxxx」，
+使用者仍可在下拉里改。
+
+`plan.accountNames` SHALL 继续以**原始名**作 `accountIds` /
+`openingBySource` 的 key，`inferAccountType` SHALL 继续吃原始名，
+两者 MUST NOT 因解析而改变。解析结果 MUST NOT 写回既落库的账户名。
+
+#### Scenario: 裸尾数与同名两卡
+
+- **GIVEN** FF3 含 `中国银行9565` 与 `中国银行7375` 两个账户名，
+  本机已有「中国银行」两张卡且 `cardLast4` 分别为 9565 / 7375
+- **WHEN** 打开映射预览
+- **THEN** 两行分别显示「识别尾号 9565」「识别尾号 7375」并各映射到对应卡
+- **AND** 确认导入后两账户的流水不交叉，`newAccounts = 0`
+
+#### Scenario: 本机还没有该账户
+
+- **GIVEN** FF3 含 `交通银行信用卡2203` 且本机无同名账户
+- **WHEN** 确认导入
+- **THEN** 新建账户名为「交通银行信用卡」、`cardLast4 = "2203"`、
+  类型仍为 `LIABILITY`
+- **AND** 预览行与资产页展示为「交通银行信用卡 (2203)」，
+  MUST NOT 出现「交通银行信用卡2203 (2203)」
+
+#### Scenario: 不误伤与零回归
+
+- **GIVEN** FF3 含 `支付宝花呗`、`美团月付`、`我的卡 (12)`
+- **WHEN** 打开映射预览并确认导入
+- **THEN** 三者账户名原样保留、`cardLast4 = null`
+- **AND** 三态期初、第二次导入幂等、分类选择器零回归
+
+**理由**：`cardLast4` 列自第 30 批已存在，零改表即可补齐；
+`AccountCsvMatch` 的正则属自有 CSV 口径，扩它会破坏第 98 批零回归，
+故另建 FF3 专用出口并复用其 `parseAccountCell` / `resolveAccount`。

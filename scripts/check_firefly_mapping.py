@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第 74 批：Firefly III 映射静态校验（分类选择器 / 三态期初 / 修暗条件）。
+"""第 74 批建、第 123 批扩：Firefly III 映射静态校验（分类选择器 / 三态期初 / 修暗条件 / 四级推断 / 尾号解析）。
 
 纯文本校验，不依赖 Android SDK / Gradle。防止：
 1) 分类又回到 DropdownMenu 逐项列出；
@@ -24,6 +24,8 @@ def main():
     repo = (SRC / "data/repository/LedgerRepository.kt").read_text()
     vm = (SRC / "ui/settings/SettingsViewModel.kt").read_text()
     db = (SRC / "data/local/AppDatabase.kt").read_text()
+    infer = (SRC / "backup/csv/FireflyCategoryInference.kt").read_text()
+    accname = (SRC / "backup/csv/FireflyAccountName.kt").read_text()
 
     # 1. 分类 MUST 用全量选择器，下拉里 MUST NOT 有分类
     for key in ("CategorySelectDialog(", "FireflyCategoryRow(choice, state.categories)",
@@ -87,6 +89,38 @@ def main():
     if "columns = 4" not in picker or "allowAll" not in picker:
         errors.append("CategorySelectDialog 被改动（本批 MUST 零改动复用）")
 
+    # 4b. 第 123 批：四级分类推断 + 账户名尾号解析
+    for key in ("data class FireflyCategoryRef", "fun pick(",
+                "val roots = inType.filter", "if (roots.size > 1) return null",
+                "val byName = inType.filter"):
+        if key not in infer:
+            errors.append("FireflyCategoryInference 缺: " + key)
+    for key in ("data class ParsedFireflyAccount", "fun parse(",
+                "parseAccountCell(trimmed, null)", "PAREN_SUFFIX",
+                "BARE_SUFFIX", "private fun isValidBase"):
+        if key not in accname:
+            errors.append("FireflyAccountName 缺: " + key)
+    if "sourceCardLast4" not in models:
+        errors.append("FireflyAccountChoice 缺第 123 批字段 sourceCardLast4")
+    for key in ("FireflyCategoryInference.pick(", "resolveAccount(",
+                "FireflyAccountName.parse(", "sourceCardLast4 = parsed.cardLast4"):
+        if key not in vm:
+            errors.append("SettingsViewModel 缺第 123 批推断: " + key)
+    if "识别尾号 " not in screen:
+        errors.append("FireflyImportScreen 缺识别尾号回显")
+    for key in ("FireflyAccountName.parse(name)", "cardLast4 = parsed.cardLast4",
+                "name = parsed.pureName"):
+        if key not in repo:
+            errors.append("importFirefly 新建账户未写纯名 / 尾号: " + key)
+    # 既有 CSV 口径 MUST NOT 被改成吃裸尾数
+    csv_match = (SRC / "backup/csv/AccountCsvMatch.kt").read_text()
+    if r'"""^(.*?)\s*\((\d{4})\)$"""' not in csv_match:
+        errors.append("AccountCsvMatch.CARD_SUFFIX 被改动（第 98 批零回归破坏）")
+    tst_dir = ROOT / "app/src/test/java/com/zwz/offlineledger/backup/csv"
+    for f in ("FireflyAccountNameTest.kt", "FireflyCategoryInferenceTest.kt"):
+        if not (tst_dir / f).is_file():
+            errors.append("缺第 123 批纯 JVM 单测: " + f)
+
     # 5. delta spec 合规
     titles = []
     for f in sorted(DELTA.rglob("spec.md")):
@@ -105,20 +139,37 @@ def main():
     for f in BASE.rglob("spec.md"):
         for m in re.finditer(r"^### Requirement: (.+)$", f.read_text(), re.M):
             base_titles.add(m.group(1).strip())
-    if len(titles) != 2:
-        errors.append("delta 应为 2 条 ADDED，实际 %d" % len(titles))
+    # 第 74 批 2 条 + 第 123 批 2 条 = 4 条。
+    # 第 123 批翻转：工作流已改为 delta 同批合并回主 spec，
+    # 旧「ADDED 与基线标题冲突即报错」不再成立，改为新 2 条 MUST 已合并。
+    if len(titles) != 4:
+        errors.append("delta 应为 4 条 ADDED，实际 %d" % len(titles))
     for r in titles:
-        if r["t"] in base_titles:
-            errors.append("ADDED 与基线标题冲突: " + r["t"])
         if r["sc"] < 1 or not r["rfc"]:
             errors.append("delta 条目缺 Scenario 或 RFC2119: " + r["t"])
+    new_titles = (
+        "Firefly III 分类映射自动推断到同名二级",
+        "Firefly III 账户名自动提取卡号后四位",
+    )
+    main_spec = (BASE / "backup-restore/spec.md").read_text()
+    for t in new_titles:
+        if t not in base_titles:
+            errors.append("第 123 批 ADDED 未合并回主 spec: " + t)
+        if t not in main_spec:
+            errors.append("主 spec 缺第 123 批 Requirement 正文: " + t)
+    if 'defaultVersionName = "0.2.102"' not in (ROOT / "app/build.gradle.kts").read_text():
+        errors.append("版本号未升 0.2.102")
+    # 第 123 批：第 74 批建了脚本却没接 workflow，本批补齐并防回归
+    for wf_rel in (".github/workflows/build.yml", ".github/workflows/release.yml"):
+        if "check_firefly_mapping.py" not in (ROOT / wf_rel).read_text():
+            errors.append("双 CI 接入缺失: " + wf_rel)
 
     if errors:
         for e in errors:
             print("  FAIL", e)
         print("check_firefly_mapping: %d 项失败" % len(errors))
         return 1
-    print("check_firefly_mapping: PASS (第74批 分类选择器按id / 三态期初 / ADJUST幂等 / 修暗条件 / 零升表 / 2 ADDED)")
+    print("check_firefly_mapping: PASS (第74批 + 第123批 四级推断 / 尾号解析 / resolveAccount复合匹配 / 4 ADDED 已合并 / 零升表)")
     return 0
 
 

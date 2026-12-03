@@ -13,6 +13,13 @@ import com.zwz.offlineledger.backup.csv.CsvRow
 import com.zwz.offlineledger.backup.csv.ImportCandidate
 import com.zwz.offlineledger.core.DataRefreshBus
 import com.zwz.offlineledger.backup.csv.FireflyAccountChoice
+import com.zwz.offlineledger.backup.csv.AccountMatch
+import com.zwz.offlineledger.backup.csv.AccountRef
+import com.zwz.offlineledger.backup.csv.FireflyAccountName
+import com.zwz.offlineledger.backup.csv.FireflyCategoryInference
+import com.zwz.offlineledger.backup.csv.FireflyCategoryRef
+import com.zwz.offlineledger.backup.csv.ParsedAccount
+import com.zwz.offlineledger.backup.csv.resolveAccount
 import com.zwz.offlineledger.backup.csv.FireflyCategoryChoice
 import com.zwz.offlineledger.backup.csv.FireflyCsvCodec
 import com.zwz.offlineledger.core.money.Cents
@@ -463,28 +470,51 @@ class SettingsViewModel(
                 val existingCategories = withContext(Dispatchers.IO) {
                     categoryDao.all().filter { !it.isArchived }
                 }
+                // 第 123 批：账户映射复用第 98 批 resolveAccount 的
+                // 「(纯名, last4) 复合键 + 卡种词归一 + 同名多条报歧义」口径。
+                // FF3 原始名先经 FireflyAccountName.parse 拆出裸尾数，
+                // Unique 才自动映射；Missing / Ambiguous 一律 isNew，
+                // MUST NOT 静默取同名第一张卡。
+                val accountRefs = existingAccounts.map {
+                    AccountRef(it.id, it.name, it.cardLast4)
+                }
                 val accountChoices = plan.accountNames.map { name ->
-                    // 第 63 批：源系统账户名里没有卡号，同名多条时 MUST NOT
-                    // 自动映射到第一张卡 —— 改为 isNew，让使用者在下拉里
-                    // 明确选目标（下拉项现在显示带卡号的展示名）。
-                    val sameName = existingAccounts.filter { it.name == name }
-                    val hit = sameName.takeIf { it.size == 1 }?.singleOrNull()
+                    val parsed = FireflyAccountName.parse(name)
+                    val match = resolveAccount(
+                        accountRefs,
+                        ParsedAccount(parsed.pureName, parsed.cardLast4)
+                    )
+                    val hit = (match as? AccountMatch.Unique)?.ref
+                    val resolved = hit?.let { r ->
+                        existingAccounts.firstOrNull { it.id == r.id }
+                    }
                     FireflyAccountChoice(
                         sourceName = name,
-                        targetName = hit?.name ?: "",
-                        targetCardLast4 = hit?.cardLast4,
-                        isNew = hit == null,
-                        type = hit?.type?.name
-                            ?: FireflyCsvCodec.inferAccountType(name)
+                        targetName = resolved?.name ?: "",
+                        targetCardLast4 = resolved?.cardLast4,
+                        isNew = resolved == null,
+                        type = resolved?.type?.name
+                            ?: FireflyCsvCodec.inferAccountType(name),
+                        sourceCardLast4 = parsed.cardLast4
                     )
                 }
+                // 第 123 批：四级分类推断（同父级二级 → 一级 → 全局唯一二级 → 原名新建）。
+                // 推断放纯 JVM 出口，ViewModel 只负责把 id 与显示名写进 choice。
+                val categoryRefs = existingCategories.map {
+                    FireflyCategoryRef(it.id, it.name, it.type.name, it.parentId, it.level)
+                }
                 val categoryChoices = plan.categoryKeys.map { ck ->
-                    // 第 74 批：同名一级自动预填也改成按 id（不再是按名字），
-                    // 使用者可在预览页点「选择分类」用全量选择器改到任意
-                    // 已有/预制一级或二级分类。
-                    val rootHit = existingCategories.firstOrNull {
-                        it.level == 0 && it.type.name == ck.type && it.name == ck.root
-                    }
+                    val hit = FireflyCategoryInference.pick(
+                        categoryRefs, ck.type, ck.root, ck.child
+                    )
+                    val display = hit?.let { h ->
+                        if (h.level == 1) {
+                            val parent = existingCategories.firstOrNull {
+                                it.id == h.parentId
+                            }?.name
+                            (parent?.plus(" / ") ?: "") + h.name
+                        } else h.name
+                    } ?: ""
                     FireflyCategoryChoice(
                         key = ck.key(),
                         root = ck.root,
@@ -492,8 +522,8 @@ class SettingsViewModel(
                         type = ck.type,
                         targetRoot = "",
                         skip = false,
-                        targetCategoryId = rootHit?.id,
-                        targetDisplayName = rootHit?.name ?: ""
+                        targetCategoryId = hit?.id,
+                        targetDisplayName = display
                     )
                 }
                 // 与 repository 的 openingBySource 完全同源：OPENING 行按源名累加分。

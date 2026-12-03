@@ -119,3 +119,151 @@ if (selectedId != null) {
 `CategoryEntity`、所有 DAO、`AppDatabase.version = 7`、`Migrations.ALL`、
 `SeedData`、备份 DTO / SnapshotCodec、CSV 复合匹配键、
 FF3 幂等键、统计口径、`LedgerTheme`、`build.yml`、零 `INTERNET`。
+
+
+---
+
+## 6. 第 123 批：四级分类推断（翻转第 74 批「只按 root 预填」）
+
+### 现状与根因
+
+`readFireflyPlan` 第 74 批把「同名一级自动预填」改成按 id，但条件是：
+
+```kotlin
+val rootHit = existingCategories.firstOrNull {
+    it.level == 0 && it.type.name == ck.type && it.name == ck.root
+}
+```
+
+`ck.child` 不参与。而 `importFirefly` 的按 id 分支一旦命中就
+`return@forEach`，连旧路径里「按 child 名复用同名二级」都跳过了。
+于是 **自动建议越准，越不会落到二级** —— 这正是使用者说的「有点弱」。
+
+### 纯 JVM 出口
+
+新建 `backup/csv/FireflyCategoryInference.kt`，用不依赖 Room 的
+`FireflyCategoryRef(id, name, type, parentId, level)`：
+
+| 级 | 条件 | 动作 |
+|---|---|---|
+| P1 | 一级名 == root 且其下二级名 == child（恰好 1 条） | 返回该**二级** |
+| P2 | 一级名恰好 1 条命中 | 返回该一级（零回归） |
+| P3 | 一级未命中，同 type 二级里 child 名全局恰好 1 条 | 返回该二级 |
+| P4 | 其余 | 返回 null → 保持「按原名自动新建」 |
+
+**多命中不猜**：roots > 1 直接返回 null；P1 命中多条也不返回。
+清单 v5 里 100 个二级名跨父级零重复（已脚本核过），P3 的全局唯一是安全前提；
+使用者手工造了重名二级时自动退回 P4，预览里仍可手动选。
+`isArchived` 由 ViewModel 在取数时过滤，Ref 不带该字段。
+
+显示名由 ViewModel 拼：二级 → `父级名 / 二级名`，一级 → 裸名，
+写进 `targetDisplayName` 供副行回显；`targetCategoryId` 仍是唯一真相源。
+
+### 考虑过的其他方案
+
+| 方案 | 为什么没选 |
+|---|---|
+| 在 `readFireflyPlan` 里直接写筛选逻辑 | 有 DAO 依赖，纯 JVM 单测测不了；第 122 批刚吃过「顶层 @Test」的亏 |
+| 自动预填一级后仍让 repository 按 child 名找二级 | 两套真相，且「按 id 精确映射」契约被破坏 |
+| 按名称而非 id 映射 | 第 74 批 Q1A 已否决，同名会串 |
+| 把所有分类塞回 `DropdownMenu` | 使用者第 74 批明确否决 |
+| 二级名多命中时取第一条 | 违反 `CategoryInference` / `resolveAccount` 既有「不猜」口径 |
+
+**翻转留痕**：第 74 批 design §2 写「同名一级自动预填也改成按 id，
+默认行为等价但不再按名字匹配」——本批把「同名」从一级扩到两级。
+否决理由没过期，是**范围**变了；写清留痕，避免半年后有人照旧表再收窄回去。
+
+## 7. 第 123 批：FF3 账户名尾号解析与复合匹配
+
+### 样本（来自 `FireflyCsvCodecTest` 真实行）
+
+| FF3 账户名 | 解析结果 | 现状 |
+|---|---|---|
+| `交通银行信用卡2203` | `交通银行信用卡` / `2203` | 全名入库、无卡号 |
+| `中国银行9565` | `中国银行` / `9565` | 同上 |
+| `中国银行7375` | `中国银行` / `7375` | 同上 |
+| `中国石化加油卡-5663` | `中国石化加油卡` / `5663` | 同上 |
+| `支付宝花呗` / `美团月付` | 无尾号 | 保持原名 |
+
+`AccountCsvMatch.parseAccountCell` 的正则只认 `^(.*?)\s*\((\d{4})\)$`
+（半角括号 + 可选空格），裸尾数与 `-尾数` 全漏。
+
+### 纯 JVM 出口
+
+新建 `backup/csv/FireflyAccountName.kt`，三段顺序：
+
+1. **复用既有 CSV 口径** `parseAccountCell(raw, null)`：
+   半角括号 / 展示名后缀（`工商银行 (1122)`）→ `(纯名, last4)`；
+2. **补全角括号** `（1122）` / `(1122)` 无空格变体；
+3. **补裸尾数与分隔尾数** `^(.*?)[\s\-—_]*(\d{4})$`：
+   末尾恰好 4 位数字，分隔符可为空格 / `-` / `—` / `_` 或直接连接。
+
+边界（防止把年份 / 编号误判成卡号）：
+
+- 纯名 MUST 长度 ≥ 2 且至少含一个非数字字符，MUST NOT 是纯数字；
+- 末尾非 4 位数字（如 `我的卡 (12)`）一律不提取，原名原样保留；
+- 全名是纯数字时不提取；
+- **已知边界**：`XX2024` 这类名字会被识别成 `XX` / `2024`。
+  预览行会显示「识别尾号 2024」，使用者可在下拉里改回新建或映射到别的账户，
+  不是不可恢复；不为此加「必须含银行/卡字样」的白名单，避免误伤
+  `CMB1234` 之类合法命名。
+
+### 落位
+
+```
+FireflyAccountChoice(+sourceCardLast4)   ← 预览可改，不覆盖 targetCardLast4
+readFireflyPlan:
+  parsed = FireflyAccountName.parse(name)
+  resolveAccount(AccountRef(id,name,cardLast4) 列表,
+                 ParsedAccount(parsed.pureName, parsed.cardLast4))
+    → Unique 才自动映射；Missing / Ambiguous 保持 isNew
+importFirefly 新建分支:
+  AccountEntity(name = parsed.pureName, cardLast4 = parsed.cardLast4, ...)
+```
+
+复用 `resolveAccount` 而不是另写一套，直接继承第 98 批的
+「卡种词归一 + `(name, cardLast4)` 复合键 + 同名多条报歧义」口径：
+FF3「交通银行信用卡2203」对上本机「交通银行 / 2203」时，
+`stripCardKind` 会把前者剥成「交通银行」，last4 一致 → Unique。
+
+`plan.accountNames` 仍以**原始名**作 `accountIds` / `openingBySource` 的 key，
+`inferAccountType(name)` 仍吃原始名，两条口径一字不动。
+`FireflyImportScreen` 账户行在副行加「识别尾号 xxxx」小字，
+不改变下拉项与三态期初的任何既有交互。
+
+### 考虑过的其他方案
+
+| 方案 | 为什么没选 |
+|---|---|
+| 只把 CSV 的 `parseAccountCell` 接过来 | 裸尾数 / `-尾数` 全漏，等于没修 |
+| 扩 `CARD_SUFFIX` 正则让它同时吃裸尾数 | 会改变自有 CSV 与支付宝账单的匹配语义，第 98 批零回归被破坏 |
+| 新建账户保留原名、只补 `cardLast4` | 展示会变成「中国银行9565 (9565)」，重复且难看 |
+| 把尾号写进 `targetCardLast4` | 那是映射目标的卡号，源尾号是另一件事，会污染下拉选择 |
+| 为卡号升表 / 写 Migration | `cardLast4` 列自第 30 批就在，零改表即可 |
+
+## 8. 静态检查口径翻转（第 74 批脚本）
+
+`check_firefly_mapping.py` 原有两条断言在第 123 批会撞红：
+
+1. `len(titles) != 2` → delta 由 2 条 ADDED 增至 **4 条**；
+2. `if r["t"] in base_titles: 报错「ADDED 与基线标题冲突」` ——
+   第 74 批假设 delta **不合并**回主 spec，而第 122 批起工作流已改为
+   delta 同批合并回主 spec（单一真相源）。该断言对旧 2 条仍成立、
+   对新 2 条会误报，故改为「新 2 条 MUST 已在主 spec」的正向断言。
+
+同时新增：两个纯 JVM 文件存在、`resolveAccount` / `sourceCardLast4` /
+`FireflyCategoryInference.pick` / `识别尾号` / 新建账户写 `cardLast4`
+等结构断言，以及 `defaultVersionName = "0.2.102"`。
+
+## 9. 明确未动（第 123 批）
+
+`AppDatabase.version = 12`、`Migrations.ALL`、`AccountEntity` / `CategoryEntity`、
+所有 DAO、`CategorySelectDialog`、`CategoryDisplay`、备份 DTO /
+SnapshotCodec / CsvCodec、FF3 幂等键、三态期初、统计口径、
+`build.yml` 步骤、4 Tab、三条铁律、零 `INTERNET`。
+
+
+**补充（实现期）**：核查发现第 74 批虽新建了 `check_firefly_mapping.py`，
+但 `build.yml` / `release.yml` 都未调用它 —— 本批把脚本接进两个 workflow，
+并加一条「双 CI 接入」防回归断言。在此之前该脚本只在本地跑，
+CI 全绿并不代表它的断言真的执行过。

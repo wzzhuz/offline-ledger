@@ -110,6 +110,7 @@ jobs:
           python3 scripts/check_detail_overview_compact.py
           python3 scripts/check_preset_category_sync.py
           python3 scripts/check_category_entry_refine.py
+          python3 scripts/check_firefly_mapping.py
 
       - name: 校验固定签名密钥存在
         run: |

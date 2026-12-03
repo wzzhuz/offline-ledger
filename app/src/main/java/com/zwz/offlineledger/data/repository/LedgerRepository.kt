@@ -46,6 +46,7 @@ import com.zwz.offlineledger.backup.csv.parseAccountCell
 import com.zwz.offlineledger.backup.csv.resolveAccount
 import com.zwz.offlineledger.backup.csv.CsvRow
 import com.zwz.offlineledger.backup.csv.FireflyKind
+import com.zwz.offlineledger.backup.csv.FireflyAccountName
 import com.zwz.offlineledger.backup.csv.FireflyMapping
 import com.zwz.offlineledger.backup.csv.FireflyOpeningPolicy
 import com.zwz.offlineledger.backup.csv.FireflyPlan
@@ -1422,8 +1423,13 @@ class LedgerRepository @Inject constructor(
                     // 保守默认：LIABILITY 归信用卡（信用负债即信用卡类），
                     // ASSET 不猜（微信零钱 / 支付宝 / 储蓄卡混在一起，猜了会误标）。
                     // 使用者可在编辑页随时改成「不设 / 储蓄卡 / 信用卡」。
+                    // 第 123 批：FF3 原始名拆成纯名 + 卡号后四位。
+                    // plan.accountNames / openingBySource / inferAccountType 仍吃原始 name，
+                    // 这里只改落库的两个字段，MUST NOT 动其它账户属性。
+                    val parsed = FireflyAccountName.parse(name)
                     AccountEntity(
-                        name = name,
+                        name = parsed.pureName,
+                        cardLast4 = parsed.cardLast4,
                         type = type,
                         initialBalanceCents = opening,
                         currencyCode = "CNY",

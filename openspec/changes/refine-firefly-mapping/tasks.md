@@ -40,3 +40,46 @@
 - [ ] 3.10 无 OPENING 行三种策略都不动；新建账户仍用导出值
 - [ ] 3.11 v0.2.52 直接覆盖安装数据不丢、不升表
 - [ ] 3.12 §8 第 45–73 批既有真机待验项整体继承
+
+
+## 第 123 批实现（v0.2.102）
+
+- [x] 4.1 新建纯 JVM `FireflyCategoryInference.kt`（P1/P2/P3/P4 + 多命中不猜）
+- [x] 4.2 新建纯 JVM `FireflyAccountName.kt`（复用 `parseAccountCell` +
+      全角括号 + 裸尾数 / 分隔尾数，边界不误伤）
+- [x] 4.3 `FireflyAccountChoice` 加 `sourceCardLast4: String? = null`
+- [x] 4.4 `readFireflyPlan` 分类改四级推断、拼「一级 / 二级」显示名
+- [x] 4.5 `readFireflyPlan` 账户改 `resolveAccount` 复合匹配，
+      `isNew` 判定不再静默取同名第一张卡
+- [x] 4.6 `importFirefly` 新建账户写 `pureName` + `cardLast4`；
+      `inferAccountType` / `plan.accountNames` / `openingBySource` 口径不动
+- [x] 4.7 `FireflyImportScreen` 账户行显示「识别尾号 xxxx」
+- [x] 4.8 新增 2 份纯 JVM 单测（解析边界 / 四级推断 / 多命中不猜）
+- [x] 4.9 `check_firefly_mapping.py`：delta 2→4、冲突断言翻转、结构断言、
+      接入 `build.yml` / `release.yml` 双 CI（第 74 批建了脚本但没接）
+- [x] 4.10 主 spec 2 条 ADDED 合并 + 本 change delta 2 条 ADDED +
+      `project.md` 第 123 批 + 活文档 §7.103 + `FireflyIII导入说明.md`
+- [x] 4.11 版本号 `0.2.101` → `0.2.102`（build.gradle.kts + 20 个脚本）
+- [x] 4.12 第 122 批实测编号回填（只回填编号，真机项仍留 `[ ]`）
+
+## 第 123 批验证与交付
+
+- [ ] 5.1 本地全部静态检查 PASS（含 `check_firefly_mapping.py` 新断言）
+- [ ] 5.2 push CI 全绿
+- [ ] 5.3 release workflow success（R8 / tag `v0.2.102` / Release 附件 / 坚果云）
+- [ ] 5.4 实测编号回填到 `project.md` 与本 tasks
+
+## 第 123 批真机待验（§9，全部 `[ ]`）
+
+- [ ] 6.1 FF3 样本「活-购物」等二级唯一命中时，预览副行直接显示
+      「映射到 · 一级 / 二级」，无需手点「选择分类」
+- [ ] 6.2 手工造同名二级（跨父级）时不自动预填、留手动
+- [ ] 6.3 一级命中但二级不存在时仍映射到一级，与 v0.2.101 行为一致
+- [ ] 6.4 `交通银行信用卡2203` 导入后账户名为「交通银行信用卡」、
+      `cardLast4 = 2203`，预览行显示「识别尾号 2203」
+- [ ] 6.5 同名两卡（如「中国银行」9565 / 7375）按尾号精确落位，
+      流水不归错账户
+- [ ] 6.6 `支付宝花呗` / `美团月付` 无尾号，账户名原样不拆
+- [ ] 6.7 `我的卡 (12)` 等非四位后缀不被误提取
+- [ ] 6.8 三态期初 / 分类选择器 / 第二次导入幂等零回归
+- [ ] 6.9 v0.2.101 直接覆盖安装不丢数据、不升表

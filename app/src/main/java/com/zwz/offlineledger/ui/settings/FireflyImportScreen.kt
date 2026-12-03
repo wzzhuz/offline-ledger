@@ -373,6 +373,14 @@ private fun FireflyAccountRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = choice.sourceName, style = MaterialTheme.typography.bodyMedium)
+            // 第 123 批：源账户名解析出的尾号回显，使用者仍可在下拉里改。
+            if (!choice.sourceCardLast4.isNullOrBlank()) {
+                Text(
+                    text = "识别尾号 " + choice.sourceCardLast4,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Primary
+                )
+            }
             Text(
                 text = if (choice.isNew) {
                     "新建 · " + choice.type

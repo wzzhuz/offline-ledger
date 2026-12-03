@@ -78,14 +78,14 @@ def main():
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_text_category_config.py" not in read(wf):
             e.append(wf + " 未挂 check_text_category_config.py")
-    if 'defaultVersionName = "0.2.101"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.101")
+    if 'defaultVersionName = "0.2.102"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.102")
 
     if e:
         for x in e: print("  FAIL", x)
         print("check_text_category_config: %d 项失败" % len(e))
         return 1
-    print("check_text_category_config: PASS（结构化列表 / 纯 JVM 编解码 / 一次性迁移 / 默认不复活 / 入口可见 / 版本 0.2.101）")
+    print("check_text_category_config: PASS（结构化列表 / 纯 JVM 编解码 / 一次性迁移 / 默认不复活 / 入口可见 / 版本 0.2.102）")
     return 0
 
 if __name__ == "__main__":

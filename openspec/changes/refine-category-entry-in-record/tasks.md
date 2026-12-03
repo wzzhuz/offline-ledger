@@ -42,11 +42,22 @@
 
 ## 6. 推送与出包
 
-- [ ] 6.1 单次 commit 推送（parent = 远端 main HEAD），按新 commit sha 逐文件比对 blob sha
-- [ ] 6.2 push CI 全绿（静态检查 / 单测 / debug APK / release lintVital）
-- [ ] 6.3 触发 release workflow（R8 / create_release / upload_nutstore），取 run id 与制品名
-- [ ] 6.4 回填实测编号到 `project.md` 与本 tasks，第二个 commit
-- [ ] 6.5 校验坚果云上传诊断与 Release 附件
+- [x] 6.1 单次 commit 推送 `ce3d79a6`（parent `1d526b3f`）；
+      修复 `d683809e`（单测 helper 5 参数）、二次修复 `2fa33bc9`（diff 用例数据名不一致），
+      三次均逐文件比对 blob sha 一致
+- [x] 6.2 push CI 首推 `47028019238` / 二推 `47028823727` 挂单测，
+      三推 `47029439907` **全绿**
+- [x] 6.3 release workflow `47030161366` **success**
+      （R8 / 单测 / 静态检查 / 签名核对 / tag / Release / 坚果云 全 success）
+- [x] 6.4 tag `v0.2.101`，附件
+      `offline-ledger-v0.2.101-release-2fa33bc9.apk` **3,706,512 B**；
+      实测编号已回填 `project.md`（第 123 批段落内）
+- [x] 6.5 使用者 2026-12-03 确认已从坚果云取到新包，
+      且「补充预制分类」流程 OK
+
+> §7 真机验收项仍全部 `[ ]`：取到包 ≠ 真机验过。
+> 使用者本轮按测试数据口径卸载重装（养车 id 重排，字段同步不解决
+> 既有 `categoryId` 显示名错位），并明确该现象。
 
 ## 7. 真机验收（沙盒不能验，CI 全绿不得替代）
 

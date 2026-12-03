@@ -75,3 +75,79 @@
 → **新建 change `refine-firefly-mapping`**。
 不动 4 个已归档 change（含刚归档的 `polish-stats-like-yiyu`）
 与其余 6 个进行中 change。
+
+
+---
+
+## 第 123 批追加：二级分类自动推断 + 账户名尾号提取
+
+> 使用者 2026-12-03 真机后反馈，两条都是「能力有、没接上」：
+> ①「从 firefly iii 导入数据分类映射有点弱，二级分类同名不会自动推断，需要手动选择」
+> ②「不能从 firefly iii 账户名中提取卡号，需要导入后再手动编辑写卡号后四位」。
+
+### 为什么改
+
+`SettingsViewModel.readFireflyPlan` 的自动建议只查
+`level == 0 && type 一致 && name == ck.root` —— `ck.child` 完全不参与，
+命中也只映射到一级。更隐蔽的是 `LedgerRepository.importFirefly`
+的「按原名自动新建」路径本来会按 child 名复用同名二级，但只要自动预填了
+`targetCategoryId`，就直接走「按 id 精确映射」分支短路，反而**不会**再找二级。
+FF3「餐饮-外卖」→ 本机「餐饮 / 外卖」，自动只落在「餐饮」，二级得手点「选择分类」。
+
+账户侧：预览用 `existingAccounts.filter { it.name == name }` 拿 FF3 原始名做
+精确等值匹配，压根没走 `AccountCsvMatch`；`isNew` 时 `importFirefly` 直接
+`name = name`，`cardLast4` 留 null。且 CSV 既有正则只认括号 `(1122)`，
+FF3 真实样本是**裸尾数**：`交通银行信用卡2203` / `中国银行9565` /
+`中国石化加油卡-5663` / `中国银行7375`，接过来也匹配不上。
+
+### 改什么
+
+- **分类推断四级优先级**（清单 v5 的 100 个二级名**全部唯一**，跨父级唯一命中安全）：
+  P1 一级名 == root **且**其下二级名 == child → 直接映射到该**二级 id**；
+  P2 只一级命中 → 映射一级（零回归）；
+  P3 一级没命中但同 type 未归档二级里 child 名全局唯一 → 映射到该二级；
+  P4 都不命中 → 保持「按原名自动新建」。
+  **多命中一律不猜、留手动**，沿用 `CategoryInference` 与 `resolveAccount` 的既有口径。
+- **卡号解析**：新建纯 JVM `FireflyAccountName.parse()`，复用第 63/98 批
+  `parseAccountCell` 的括号口径，补 FF3 特有的全角括号、裸尾数、分隔尾数；
+  新增 `FireflyAccountChoice.sourceCardLast4` 承载（**不复用** `targetCardLast4`，
+  那是映射目标）。匹配已有账户改按 `(纯名, last4)` 复合键消歧；
+  新建账户写纯名 + `cardLast4`；预览行显示「识别尾号 xxxx」且仍可改。
+- `inferAccountType` 仍吃原始名（「交通银行信用卡」剥离后仍含「信用卡」→ LIABILITY）。
+
+### 不改什么
+
+- ❌ 表结构 / `AppDatabase.version` / `Migrations.ALL` / 备份 DTO /
+  SnapshotCodec / CSV 自有导出导入的复合匹配键 / FF3 幂等键
+  `(FIREFLY_III, journal_id)` / 三态期初 / `CategorySelectDialog` / 统计口径
+- ❌ 4 Tab、三条铁律、设置一级 7 张卡；零新增 Gradle 依赖 / 权限 / `INTERNET`
+- ❌ 不改写既落库账户名；`plan.accountNames` 仍以原始名作 map key，
+  `openingBySource` 口径一字不动
+- ❌ 不按名称而非 id 映射分类（第 74 批已否决）、不把分类塞回下拉框、
+  不裸尾数无边界一律提取
+
+### 对齐结论（阶段 0 已确认，Q1–Q6 全「按推荐来」）
+
+1. **要解决什么**：FF3 二级名能自动对上本机二级，不再逐个手动选；
+   FF3 账户名里的尾号自动进 `cardLast4`，同名两卡能精确映射。
+2. **范围边界**：改 `readFireflyPlan` 推断、`FireflyModels` 加字段、
+   `FireflyImportScreen` 预览、`importFirefly` 新建账户、2 个纯 JVM 出口 +
+   2 份单测、`check_firefly_mapping.py` 断言、主 spec 2 条 ADDED、本 change 四件套；
+   不改预填之外的任何落库逻辑。
+3. **关键约束**：type 隔离 + 归档过滤不放松；多命中不猜；解析只用于匹配与新建；
+   零改表可直接覆盖 v0.2.101；CI 全绿不替代真机；稳定版前口径不动。
+4. **验收标准**：FF3 样本二级唯一命中自动回填且副行显示「映射到 · 一级 / 二级」；
+   多同名二级时不自动、留手动；`中国银行9565` 导入后账户名「中国银行」+
+   尾号 9565，同名两卡按尾号精确落位；第二次导入仍幂等；
+   静态脚本 + 双 CI 全绿 + 真机。
+5. **被否决方案**：按名称映射、下拉框列分类、自动预填一级后仍硬找二级
+   （两套真相）、裸尾数无边界提取（误伤 `XX2024` 这类名字）、
+   为卡号改表或写 Migration、新建第二个同主题 change。
+
+### 分级判定
+
+**并入本 change**，不新建目录：两件事同在 FF3 导入链路、共享
+`readFireflyPlan` / `FireflyModels` / `FireflyImportScreen` / `importFirefly`，
+主题同源，按「不新建第二个同主题 change」收口。
+本 change 仍活跃（真机 3.1–3.12 全 `[ ]`），不归档。
+版本号 `0.2.102`（未占用）。

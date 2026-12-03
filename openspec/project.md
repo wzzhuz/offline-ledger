@@ -2740,3 +2740,51 @@ design 显式记翻转并重写 7.1–7.10；第 121 批两份 change 回填真�
 三处清单 + `SeedData` + `CategoryIconKeys` + 两处单测 + 计数断言同步；
 新增第 33 个静态脚本 `check_category_entry_refine.py`。可直接覆盖 v0.2.100，
 本轮验收按使用者口径用**卸载重装**（测试数据），稳定版后靠 Q2=B 不再清库。
+
+
+## 第 123 批：FF3 二级分类自动推断 + 账户名尾号提取（v0.2.102）
+
+**使用者原话**：「现在从firefly iii导入数据分类映射有点弱，二级分类同名不会自动推断，
+需要手动选择」、「不能从firefly iii账户名中提取卡号，需要导入后再手动编辑写卡号后四位」。
+
+两条都是「能力有、没接上」：`readFireflyPlan` 的自动建议只查一级名
+（`ck.child` 不参与），而 `importFirefly` 的按 id 分支一旦预填就 `return@forEach`，
+把旧路径里「按 child 名复用同名二级」也短路了；
+账户侧拿 FF3 原始名做精确等值匹配，没走 `AccountCsvMatch`，
+且既有正则只认括号 `(1122)`，FF3 真实样本是裸尾数
+（`交通银行信用卡2203` / `中国银行9565` / `中国石化加油卡-5663`）。
+
+**做法**：并入活跃 change `refine-firefly-mapping`，不新建目录。
+新增两个纯 JVM 出口：`FireflyCategoryInference.pick()` 四级优先级
+（P1 同父级二级 → P2 一级 → P3 跨父级唯一二级 → P4 原名新建，多命中不猜）、
+`FireflyAccountName.parse()`（复用 `parseAccountCell` + 全角括号 +
+裸尾数 / 分隔尾数；末尾恰好 4 位、纯名 ≥2 字符且非纯数字）。
+`FireflyAccountChoice` 加 `sourceCardLast4`；`readFireflyPlan` 账户改走
+`resolveAccount` 复合匹配、分类改四级推断；`importFirefly` 新建账户写
+`pureName` + `cardLast4`；预览行显示「识别尾号 xxxx」。
+`inferAccountType` / `plan.accountNames` / `openingBySource` 一字不动。
+
+**明确不做**：不改表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+备份 DTO / CSV 自有导出导入口径 / FF3 幂等键 / 三态期初 /
+`CategorySelectDialog` / 统计口径 / 4 Tab / 三条铁律；零新增依赖 / 权限 /
+`INTERNET`。`cardLast4` 列自第 30 批就在，可直接覆盖 v0.2.101。
+
+**脚本翻转**：`check_firefly_mapping.py` 原断言「delta 恰好 2 条」→ 4 条；
+原「ADDED 与基线标题冲突即报错」是第 74 批「delta 不合并」的旧假设，
+第 122 批起 delta 同批合并回主 spec，改为「新 2 条 MUST 已在主 spec」正向断言。
+
+---
+
+### 第 122 批实测回填（使用者 2026-12-03 已从坚果云取到包）
+
+- 代码 `ce3d79a6` → 修复 `d683809e`（`row()` helper 误传 5 参数）→
+  二次修复 `2fa33bc9`（`existing(11L)` 写成「日常」而 `row()` 默认名是 `n11`，
+  多出一条 outdated）。两次失败 run `47028019238` / `47028823727` 均挂在单测。
+- push CI `47029439907` **success**；release `47030161366` **success**
+  （head `2fa33bc9`，R8 混淆 / 单测 / 静态检查 / 签名核对 /
+  打 tag / 建 Release / 坚果云上传 全部 success）。
+- tag `v0.2.101`，附件 `offline-ledger-v0.2.101-release-2fa33bc9.apk`
+  **3,706,512 B**。
+- **使用者确认**：已从坚果云取到新包，并确认「补充预制分类」流程 OK；
+  本批按测试数据口径建议卸载重装（养车 id 整体重排，字段同步救不了
+  `categoryId` 错位）。三份 change 的真机验收项仍留 `[ ]`，不因取到包提前勾选。

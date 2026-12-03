@@ -90,7 +90,10 @@ data class FireflyAccountChoice(
     val isNew: Boolean,
     val type: String,
     /** 第 63 批：目标账户的卡号后四位，同名两卡靠它精确映射。 */
-    val targetCardLast4: String? = null
+    val targetCardLast4: String? = null,
+    /** 第 123 批：从 FF3 源账户名解析出的尾号，仅预览回显；
+     *  MUST NOT 复用 targetCardLast4（那是映射目标，不是源数据）。 */
+    val sourceCardLast4: String? = null
 )
 
 /**
