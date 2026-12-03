@@ -229,3 +229,18 @@ design 的「考虑过的其他方案」、`project.md`、活文档 §7.106。
 `axis` / `shownValues` 派生、`LineChart`、`ChartFullscreenActivity`、
 净结余一句计算定义、点数据点气泡、四项摘要、年度资产卡、
 统计口径、SQL、`AppDatabase.version = 12`、4 Tab、三条铁律。
+
+
+## 9. 第 126 批交付结果
+
+单次提交 `46e09090`（30 文件、零新增文件），push CI `47061144851` 全绿，
+release `47062167438` 全绿，tag `v0.2.105`，附件 3,722,896 B，坚果云 success。
+无编译失败、无回滚、无二次修复。
+
+**实现期一处修正值得记**：纯图标最初写成 `IconButton + Modifier.size(36.dp)`，
+但 M3 `IconButton` 自带 `minimumInteractiveComponentSize()`（48dp）与固定
+stateLayer 尺寸，会把 36dp 撑大、挤掉 `weight(1f)` 均分出来的 chip 宽度，
+让 §8 的空间账失真。改成 `Box + Modifier.size(36.dp).clip(...).clickable {...}`
+把尺寸锁死，并用 `semantics { contentDescription = "横屏放大" }` 补回无障碍标签。
+项目里 `SwitchLevelIcon` 的 24dp 图标按钮是既有先例，36dp 触摸区可接受。
+**教训与 §7.107 同源：算空间前先确认控件的实际最小尺寸，别只看自己写的 dp。**
