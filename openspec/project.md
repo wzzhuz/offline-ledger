@@ -3136,3 +3136,26 @@ workflow，本批首次挂进 build / release 双 workflow，并加两组新断�
 `amountCents` 语义 / 统计与余额口径 / CSV 与备份格式 / 自动记账算术护栏 /
 转账手续费范围 / 自定义键盘组件 / 零新增依赖与权限。
 **v0.2.107 可直接覆盖安装。**
+
+
+### 第 129 批实测回填（2026-12-03）
+
+- 代码 `608cecbb`（parent `c50fcac33`，单次提交 **41 个文件、0 新增**：
+  全部为原地修订，追加进仍活跃的 `add-discount-and-fee`，**未新建 change**）。
+- push CI `47095335017` **success**（Kotlin 编译 / 全量静态检查 / 单测 全绿；
+  `ExtraAmountRulesTest` 含新增 08「实付 5 / 优惠 10 / 原价 15」通过，
+  单次提交无编译失败）。
+- release `47096276599` **success**（head `608cecbb`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.108`，附件
+  `offline-ledger-v0.2.108-release-608cecbb.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.108
+- **零改表**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+  `amountCents` 实付真相源 / 所有 `SUM(amountCents)` 统计与余额联动 /
+  CSV 列与 `duplicateKey()` / 备份 DTO / 自动记账算术护栏 /
+  转账 `abs(fee) < amount` 全部保持 v0.2.107 行为。
+  v0.2.107 可直接覆盖安装，不需要卸载重装。
+- **首次进 CI 的契约**：`check_extra_amount.py` 自 v0.2.47 起从未挂进
+  workflow，本批挂进 build / release 双流程，静态检查确实跑到了它。
+- **真机验收仍留 `[ ]`**：`add-discount-and-fee` §9 六项，
+  另有 §7 原五项仍未回填。第 126 / 127 / 128 批真机项按约定全部不动。
