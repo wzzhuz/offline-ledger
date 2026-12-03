@@ -107,27 +107,31 @@ fun FireflyImportScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("选择 transactions.csv") }
                     Text(
-                        text = "在 Firefly III 导出页面生成的 transactions.csv，" +
-                            "由你通过系统文件选择器选中；应用不联网、不申请权限。",
+                        text = "选 Firefly III 导出的 transactions.csv；本机读取，不联网、不申请权限。",
                         style = MaterialTheme.typography.bodySmall,
                         color = LedgerColors.Neutral,
                         modifier = Modifier.padding(top = 10.dp)
                     )
-                    Text(
-                        text = "支出取来源账户、收款方取对方；收入取目标账户、" +
-                            "付款方取对方；转账双方都建成账户；期初余额转成账户期初。" +
-                            "拆分交易按原行逐条导入，备注保留分组名与 ff3 流水号用于追溯。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerColors.Neutral,
-                        modifier = Modifier.padding(top = 8.dp)
+                    // 第 124 批：三段连写的大段说明压成「小标题 + 短行」。
+                    // 使用者明确「大段文字会减少阅读意愿」，每条 MUST <= 26 字。
+                    FireflyNoteBlock(
+                        title = "导入要点",
+                        lines = listOf(
+                            "支出取来源账户；收入取目标账户；转账双方建账户",
+                            "期初余额转成账户期初；备注保留分组与流水号",
+                            "标签按逗号拆分；外币不折算；对账行单独报告",
+                            "不导入：规则、订阅、附件、存钱罐、预算"
+                        )
                     )
-                    Text(
-                        text = "标签会按逗号拆分落成账单标签；" +
-                            "不会导入：规则、订阅、附件、存钱罐与预算；" +
-                            "外币按主币种落账不折算；Reconciliation 行单独报告不计入。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LedgerColors.Neutral,
-                        modifier = Modifier.padding(top = 8.dp)
+                    FireflyNoteBlock(
+                        title = "分类映射说明",
+                        lines = listOf(
+                            "写「一级-二级」如 餐饮-正餐 → 自动对上同名二级",
+                            "只写一级名如 餐饮 → 映射到一级",
+                            "只写二级名如 正餐 → 不推断，按原名新建一级",
+                            "一级名须与本机逐字一致；分隔符用半角 -",
+                            "收支各自隔离；重名不猜，预览里可逐条改"
+                        )
                     )
                 }
                 else -> {
@@ -172,15 +176,11 @@ fun FireflyImportScreen(
                     Text(
                         text = when (st.openingPolicy) {
                             FireflyOpeningPolicy.KEEP ->
-                                "保持（默认）：完全不动已有账户的期初，FF3 期初行计入跳过报告；" +
-                                    "新建账户仍用导出值。"
+                                "保持（默认）：不动已有账户期初；新建账户仍用导出值。"
                             FireflyOpeningPolicy.OVERWRITE ->
-                                "覆盖：把 FF3 期初写入 initialBalanceCents。已有流水的账户会" +
-                                    "整体平移历史余额、已对账余额也会变；改名映射同样生效。"
+                                "覆盖：写入 FF3 期初；已有流水整体平移，已对账余额也会变。"
                             FireflyOpeningPolicy.ADJUST ->
-                                "差额调整：不改写历史起点，按「FF3 期初 − 当前期初」走既有" +
-                                    "调整机制；最终余额与覆盖一致，但已对账余额不变。" +
-                                    "第二次导入不会重复累加。"
+                                "差额调整：不改写历史起点，终值同覆盖，已对账余额不变；不重复累加。"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = LedgerColors.Neutral
@@ -222,6 +222,13 @@ fun FireflyImportScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                             )
+                            // 第 124 批：预览页就地给一行规则，避免「推断没生效」时无从判断。
+                            Text(
+                                text = "命名「一级-二级」才自动对上二级；单名不推断。可逐条改。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
                         }
                         items(st.categories) { choice ->
                             FireflyCategoryRow(choice, state.categories) {
@@ -259,8 +266,8 @@ fun FireflyImportScreen(
             title = { Text("确认迁移") },
             text = {
                 Text(
-                    "将写入 " + st.plan.recordCount + " 条流水，并按需新建账户与分类。" +
-                        "确认后在单个事务内完成；任一行失败整体回滚，账本不变。"
+                    "将写入 " + st.plan.recordCount + " 条流水，按需新建账户与分类。" +
+                        "单事务，任一行失败整体回滚。"
                 )
             },
             confirmButton = {
@@ -536,5 +543,30 @@ private fun FireflyCategoryRow(
             },
             onDismiss = { showPicker = false }
         )
+    }
+}
+
+
+/**
+ * 第 124 批：导入页说明统一用「小标题 + 短行」。
+ * 原实现是三段连写的大段文本，阅读意愿低；本组件只做展示，
+ * MUST NOT 触碰任何推断 / 落库逻辑。每条短行由调用方控制在 26 字内。
+ */
+@Composable
+private fun FireflyNoteBlock(title: String, lines: List<String>) {
+    Column(modifier = Modifier.padding(top = 10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = LedgerColors.Primary
+        )
+        lines.forEach { line ->
+            Text(
+                text = "· " + line,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
     }
 }
