@@ -89,3 +89,50 @@ Migration + 备份 DTO 升版 + 兼容测试，本批明确不做。
 | 为显示时间新增表字段 | 现有 `createdAt` 零改表即可，改表无收益 |
 | 术语只改一半（只改入口） | 正是本批要修的病 |
 | 给「余额调整」另建一级菜单 / 独立页面 | 推翻第 105 批 3A 收敛结论 |
+
+
+---
+
+## 第 131 批交付结果与实现期修正（12.1 / 12.2）
+
+实现提交 `9fd3fc97`（42 文件，5 新增），首推两个 workflow 直接 failure，
+修复提交 `1f3ca5f9` 后 push CI `47121484094` 全绿，
+release `47122707329` 全绿，tag `v0.2.110`，附件 3,722,896 B，坚果云 success。
+**无业务代码回滚，只有一次 workflow 缩进修复 + 一处旧静态断言同步。**
+
+### 12.1 旧断言锁死了改名
+
+全量静态检查首跑唯一 FAIL 来自 `check_installment.py` 第 169 行：
+`for k in [..., "Text(\"对账\")", "Text(\"编辑账户\")", ...]`
+—— 第 105 批把 ⋮ 菜单项写进了静态清单。改术语时 MUST 连
+`check_installment.py` / `check_billing_cycle.py` 的 4A 断言一起改，
+否则「跑通 CI」和「术语统一」会互相打架。
+**判据**：改任何 UI 字面串前，先在 `scripts/` 里搜该串是否出现在断言里。
+
+### 12.2 `run: |` 块缩进：第四类「插入点结构」坑
+
+把 `python3 scripts/check_balance_adjustment.py` 插到
+`.github/workflows/build.yml` / `release.yml` 的静态检查 `run: |` 块时，
+用了脚本里顺手的 4 空格，而相邻命令是 **10 空格**。
+GitHub 直接判定 workflow YAML 解析失败，两个 run 名字退化成
+`.github/workflows/build.yml` / `release.yml`，**根本没起编译 job**——
+这类失败在 annotations 里只有 Node.js 20 弃用提示，看不出真实原因，
+必须回到本地 `yaml.safe_load` 才能定位。
+
+修复后本地校验：两文件 `safe_load` 均 OK（jobs `build` / `release`），
+插入行与上一行缩进完全一致。
+
+把三批教训排在一起，是同一类病的不同面：
+
+| 批次 | 插入 / 替换对象 | 必须先验的「结构」 |
+|---|---|---|
+| 第 129 批 | 精确替换锚点 | 锚点串是否存在、缩进是否逐字一致 |
+| 第 130 批 | 往 `.kt` 追加新 `@Test` | 文件末尾是不是 class 闭合 `}` |
+| 第 130 批 | 全局升版本号 | 断言里描述历史批次的串 MUST NOT 含当前版本号 |
+| **第 131 批** | 往 workflow `run: |` 插命令 | **相邻行的实际缩进** |
+
+**写进流程**：今后凡是用脚本往结构化文件（YAML / Kotlin / Markdown 表格）
+插行，PRECHECK 不只要验「锚点存在」，还要验「锚点所在块的缩进 / 层级」。
+本批新脚本 `check_balance_adjustment.py` 已断言双 workflow 都挂了脚本，
+但**没有**断言缩进——下一批可补一条 `yaml.safe_load` 级的 workflow 语法校验
+（现有 `check_workflow_syntax.py` 只查脚本清单，不解析 YAML）。

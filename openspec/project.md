@@ -3283,3 +3283,32 @@ workflow，本批首次挂进 build / release 双 workflow，并加两组新断�
 reconciliation 主 spec MODIFIED）。新建 `check_balance_adjustment.py`
 挂 build / release 双 workflow；`check_transaction_annotations.py` 写方法清单加
 `deleteRevokedAdjustment`。活文档 §7.112 记「spec 写了 SHALL 但 UI 漏渲染」这类债。
+
+
+### 第 131 批实测回填（2026-12-03）
+
+- 实现提交 `9fd3fc97`（parent `deae0e27`，**42 个文件、5 新增**：
+  新建 change `refine-balance-adjustment-records` 四件套 + 新静态脚本 +
+  双 workflow 挂载；其余原地修订）。
+- **首推 CI 两个 workflow 直接 failure**（`47121110712` / `47121113579`，
+  run 名显示为 `.github/workflows/build.yml` / `release.yml` 而非「编译与校验」，
+  **根本没起编译 job**）：把 `check_balance_adjustment.py` 插进 `run: |` 块时
+  用了 4 空格，而相邻命令是 10 空格 → YAML `scanning a simple key` 失败。
+  与业务代码无关、与 Kotlin 编译无关。
+- 修复提交 `1f3ca5f9`（2 文件、2 blob）：缩进改 10 空格，本地
+  `yaml.safe_load` 两文件均 OK（jobs `build` / `release`）。
+  修复后 push CI `47121484094` **success**（含全量静态检查 / 单测 / Debug 编译）。
+- release `47122707329` **success**（head `1f3ca5f9`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.110`，附件
+  `offline-ledger-v0.2.110-release-1f3ca5f9.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.110
+- **零改表**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+  备份 DTO / `reconcile()` 三步事务 / 差额 0 不生成记录 /
+  尾差阈值与「先核对」流程 / 校准不进 `records` 表与全部收支报表 /
+  统计与余额真相源 全部保持 v0.2.109 行为。
+  **v0.2.109 可直接覆盖安装，不需要卸载重装。**
+- **已知未修**：`revokeAdjustment()` 不回退锚点，撤销后「上次核对」仍停旧时间、
+  `lastReconciledBalanceCents` 与当前余额不一致；本批只在 design 登记。
+- **真机验收仍留 `[ ]`**：`refine-balance-adjustment-records` §2 七项；
+  `v0.2.109` 的 §25 六项、第 128 批 §23 五项仍按约定不动。

@@ -15,6 +15,15 @@
 - [x] 1.11 delta / proposal / design / tasks 四件套；`check_transaction_annotations.py` 加写方法
 - [x] 1.12 新建 `check_balance_adjustment.py` 并挂 build / release 双 workflow
 - [x] 1.13 `project.md` 第 131 批段落、活文档 §7.112、版本号 `0.2.109` → `0.2.110`
+- [x] 1.14 实现期：`check_installment.py` 第 169 行旧断言 `Text("对账")` 同步为
+      `Text("余额调整")`（全量静态检查首跑唯一 FAIL，非业务代码问题）
+- [x] 1.15 首推双 workflow YAML 解析失败（新脚本行缩进 4 空格，`run: |` 块需 10 空格）；
+      修复提交 `1f3ca5f9` 后 push CI `47121484094` 全绿
+- [x] 1.16 release `47122707329` 全绿（tag `v0.2.110`，附件 3,722,896 B，
+      坚果云 success，实测编号已回填 `project.md`）
+
+> §2 真机七项仍全部 `[ ]`：取到包 ≠ 真机验过。零改表，可直接覆盖 v0.2.109。
+> `v0.2.109` 的微信优惠真机六项、第 128 批五项按约定全部不动。
 
 ## 明确不做（零改表）
 
