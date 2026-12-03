@@ -13,6 +13,9 @@ class FireflyCategoryInferenceTest {
     private fun leaf(id: Long, parent: Long, name: String, type: String = "EXPENSE") =
         FireflyCategoryRef(id, name, type, parent, 1)
 
+    private fun idOf(r: FireflyCategoryRef?): Long = r?.id ?: -1L
+    private fun levelOf(r: FireflyCategoryRef?): Int = r?.level ?: -1
+
     private fun refs() = listOf(
         root(1L, "餐饮"),
         leaf(1001L, 1L, "正餐"),
@@ -26,20 +29,20 @@ class FireflyCategoryInferenceTest {
     @Test
     fun `P1 maps to same parent child`() {
         val hit = FireflyCategoryInference.pick(refs(), "EXPENSE", "餐饮", "外卖")
-        assertEquals(1002L, hit?.id)
-        assertEquals(1, hit?.level)
+        assertEquals(1002L, idOf(hit))
+        assertEquals(1, levelOf(hit))
     }
 
     @Test
     fun `P2 maps to root when child is blank or unknown`() {
-        assertEquals(1L, FireflyCategoryInference.pick(refs(), "EXPENSE", "餐饮", "")?.id)
-        assertEquals(1L, FireflyCategoryInference.pick(refs(), "EXPENSE", "餐饮", "夜宵")?.id)
+        assertEquals(1L, idOf(FireflyCategoryInference.pick(refs(), "EXPENSE", "餐饮", "")))
+        assertEquals(1L, idOf(FireflyCategoryInference.pick(refs(), "EXPENSE", "餐饮", "夜宵")))
     }
 
     @Test
     fun `P3 maps to globally unique leaf when root is missing`() {
         val hit = FireflyCategoryInference.pick(refs(), "EXPENSE", "生活", "公共交通")
-        assertEquals(2001L, hit?.id)
+        assertEquals(2001L, idOf(hit))
     }
 
     @Test
@@ -52,7 +55,7 @@ class FireflyCategoryInferenceTest {
     fun `type isolation prevents expense hitting income category`() {
         assertNull(FireflyCategoryInference.pick(refs(), "EXPENSE", "工资", "工资"))
         assertEquals(30001L,
-            FireflyCategoryInference.pick(refs(), "INCOME", "工资", "工资")?.id)
+            idOf(FireflyCategoryInference.pick(refs(), "INCOME", "工资", "工资")))
     }
 
     @Test
@@ -73,6 +76,6 @@ class FireflyCategoryInferenceTest {
     fun `globally unique leaf lands on leaf not new category`() {
         val only = listOf(root(1L, "餐饮"), leaf(1002L, 1L, "外卖"))
         assertEquals(1002L,
-            FireflyCategoryInference.pick(only, "EXPENSE", "其它", "外卖")?.id)
+            idOf(FireflyCategoryInference.pick(only, "EXPENSE", "其它", "外卖")))
     }
 }

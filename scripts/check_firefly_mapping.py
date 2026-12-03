@@ -92,9 +92,12 @@ def main():
     # 4b. 第 123 批：四级分类推断 + 账户名尾号解析
     for key in ("data class FireflyCategoryRef", "fun pick(",
                 "val roots = inType.filter", "if (roots.size > 1) return null",
-                "val byName = inType.filter"):
+                "val byName = inType.filter", "rootIds.contains(pid)"):
         if key not in infer:
             errors.append("FireflyCategoryInference 缺: " + key)
+    # Kotlin: Long? in Set<Long> 编译不过（contains(Long) 不接受 nullable）
+    if "parentId in rootIds" in infer:
+        errors.append("FireflyCategoryInference 残留 Long? in Set<Long> 编译错")
     for key in ("data class ParsedFireflyAccount", "fun parse(",
                 "parseAccountCell(trimmed, null)", "PAREN_SUFFIX",
                 "BARE_SUFFIX", "private fun isValidBase"):

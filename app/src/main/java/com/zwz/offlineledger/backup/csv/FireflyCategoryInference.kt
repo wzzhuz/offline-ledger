@@ -36,9 +36,11 @@ object FireflyCategoryInference {
 
         // P1：同父级下二级同名，恰好一条才敢自动
         if (roots.isNotEmpty() && child.isNotBlank()) {
-            val rootIds = roots.map { it.id }.toSet()
-            val hits = inType.filter {
-                it.level == 1 && it.name == child && it.parentId in rootIds
+            val rootIds: Set<Long> = roots.map { it.id }.toSet()
+            val hits = inType.filter { r ->
+                val pid: Long? = r.parentId
+                r.level == 1 && r.name == child &&
+                    pid != null && rootIds.contains(pid)
             }
             if (hits.size == 1) return hits.single()
         }

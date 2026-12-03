@@ -9,8 +9,9 @@ class FireflyAccountNameTest {
 
     private fun check(raw: String, name: String, last4: String?) {
         val p = FireflyAccountName.parse(raw)
-        assertEquals("raw=" + raw + " pureName", name, p.pureName)
-        assertEquals("raw=" + raw + " cardLast4", last4, p.cardLast4)
+        assertEquals(name, p.pureName)
+        if (last4 == null) assertNull(p.cardLast4)
+        else assertEquals(last4, p.cardLast4)
     }
 
     @Test
@@ -58,7 +59,8 @@ class FireflyAccountNameTest {
         val p = FireflyAccountName.parse("中国银行7375")
         val m = resolveAccount(refs, ParsedAccount(p.pureName, p.cardLast4))
         assertNull(FireflyAccountName.parse("支付宝花呗").cardLast4)
-        assertEquals(2L, (m as AccountMatch.Unique).ref.id)
+        val hitId = (m as? AccountMatch.Unique)?.ref?.id ?: -1L
+        assertEquals(2L, hitId)
     }
 
     @Test
@@ -67,6 +69,7 @@ class FireflyAccountNameTest {
         val refs = listOf(AccountRef(7L, "交通银行", "2203"))
         val p = FireflyAccountName.parse("交通银行信用卡2203")
         val m = resolveAccount(refs, ParsedAccount(p.pureName, p.cardLast4))
-        assertEquals(7L, (m as AccountMatch.Unique).ref.id)
+        val hitId = (m as? AccountMatch.Unique)?.ref?.id ?: -1L
+        assertEquals(7L, hitId)
     }
 }
