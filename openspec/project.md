@@ -3432,3 +3432,27 @@ spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 
 不新建 change，追加进 `refine-balance-adjustment-records`；
 主 spec 无 Requirement 变更，只在 delta 记一段。活文档 §7.114 记
 「单一真相页新增条目时，例子要与 UI 逐词对齐、文案换行必须是转义」。
+
+
+### 第 133 批实测回填（2026-12-03）
+
+- 实现提交 `c02d555e`（parent `659fdfdd1`，**32 个文件、0 新增**：
+  纯文案 + 版本号断言串全局同步，无新文件、无业务代码）。
+- push CI `47144767330` **全绿**（单次提交，Kotlin 编译 / Room 注解处理 /
+  全量静态检查 / JVM 单测（含新增 `AppFactsTest` 断言）/ Debug 编译均通过，**无修复提交**）。
+- release `47146147273` **success**（head `c02d555e`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.112`，附件
+  `offline-ledger-v0.2.112-release-c02d555e.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.112
+- **零改表**：`AppDatabase.version = 13` / `BackupSchema.CURRENT = 12` /
+  `Migrations.ALL` / `reconcile()` 事务 / 锚点回退 / 统计与余额真相源
+  全部保持 v0.2.111 行为。**v0.2.111 可直接覆盖安装 v0.2.112**；
+  更早版本覆盖仍会因 `version 13` 开库失败（第 132 批改表），
+  按「还是测试数据」口径卸载重装最干净。
+- 实现期无回滚：本地先模拟验证举例 **7 行 / 最长 27 字 / `split("\n")` 与
+  Kotlin 转义一致**，含未挂载脚本全量静态检查全绿后再推；
+  未重蹈第 131 批 workflow 缩进、第 130 批 `@Test` 落在 class 外、
+  第 132 批版本断言集体撞红三类坑。
+- **真机验收仍留 `[ ]`**：`refine-balance-adjustment-records` §6 四项；
+  v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。
