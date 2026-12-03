@@ -191,8 +191,9 @@ class WechatTextIntakeTest {
         assertTrue(d.amountNeedsReview)
         assertEquals("30.00", d.originalYuan)
         assertEquals("8.00", d.discountYuan)
-        // 算术不是原文实付校验，不写 discountCents，避免把候选当确认值。
-        assertNull(d.discountCents)
+        // 第 130 批翻转：候选只指实付；优惠 8.00 是原文明确文本，随草稿保留。
+        assertEquals(800L, d.discountCents)
+        assertEquals(3000L, d.amountCents + d.discountCents!!) // 原价 = 实付 + 优惠
         assertTrue(TextIntakeInspector.from("clipboard", parkingWithDiscount).warnings
             .any { it.contains("推导") })
     }
@@ -260,3 +261,45 @@ class WechatTextIntakeTest {
         assertTrue(p.missing.isNotEmpty())
     }
 }
+
+
+    /** 第 130 批：使用者真机原文 —— 话费充值，优惠行混文字也能取到 ￥5.00。 */
+    @Test
+    fun `wechat discount text with mixed words keeps discountCents`() {
+        val raw = """
+原价
+￥15.00
+优惠
+中行财富节5元优惠￥5.00
+当前状态
+支付成功
+支付时间
+2026年12月3日 16:22:16
+商品
+为152****5266用户办理话费充值-订单编号:689012521049041728
+商户全称
+中移动金融科技有限公司
+收单机构
+财付通支付科技有限公司
+支付方式
+中国银行信用卡(7975)
+交易单号
+4500000593202612036773634962
+商户单号
+02502026120316220511162205116775
+商家小程序
+""".trimIndent()
+        val p = TextIntakeInspector.from("clipboard", raw)
+        val d = p.commitDraft!!
+        assertEquals("wechat", d.importSource)
+        assertEquals("4500000593202612036773634962", d.sourceId)
+        assertEquals("15.00", d.originalYuan)
+        assertEquals("5.00", d.discountYuan)
+        assertEquals(500L, d.discountCents)
+        assertEquals("10.00", d.amountYuan)
+        assertEquals(1000L, d.amountCents)
+        assertEquals(1500L, d.amountCents + d.discountCents!!)
+        assertTrue(d.amountNeedsReview)
+        // 微信永远只到草稿，本批不为「带优惠」放宽金额门槛。
+        assertFalse(p.readyForAutoCommit)
+    }

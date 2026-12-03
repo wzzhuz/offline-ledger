@@ -382,7 +382,8 @@ object TextIntakeInspector {
      * 微信支付凭证的金额是图片，系统「全选 → 复制」拿不到。
      * 因此本分支 readyForAutoCommit 恒 false，只产出可编辑的预填草稿：
      * 时间（秒级）/ 商户全称 / 支付方式 / 交易单号 / 商品作备注，金额由使用者补。
-     * 第 2 类「原价 ￥30.00 + 优惠 ￥8.00」只推导一个可改候选，标注来源，仍须手工保存。
+     * 第 2 类「原价 ￥30.00 + 优惠 ￥8.00」推导实付作为可改候选，仍须手工保存；
+     * 但优惠本身是原文明确文本，第 130 批起随草稿保留 discountCents，MUST NOT 再丢弃。
      */
     private fun parseWechatExpense(
         source: String,
@@ -414,6 +415,8 @@ object TextIntakeInspector {
         var amountCents = 0L
         var originalYuan = ""
         var discountYuan = ""
+        /** 第 130 批：优惠是原文明确文本，只是实付是候选，两者 MUST NOT 一起丢。 */
+        var discountCents: Long? = null
         var needsReview = false
         val origRaw = findValueAfterLabel(clean, "原价", 2) { YUAN_MONEY.containsMatchIn(it) }
         val discRaw = findValueAfterLabel(clean, "优惠", 2) { YUAN_MONEY.containsMatchIn(it) }
@@ -428,6 +431,9 @@ object TextIntakeInspector {
                 amountCents = cents
                 originalYuan = orig
                 discountYuan = disc
+                // 第 130 批：dc 是原文给出的真值，不是推导候选；
+                // 落库前仍过 commitTextIntake 的 ExtraAmountRules（只校验 d > 0）。
+                discountCents = dc
                 needsReview = true
             }
         }
@@ -451,7 +457,8 @@ object TextIntakeInspector {
             sourceId = sourceId,
             amountCents = amountCents,
             amountYuan = amountYuan,
-            discountCents = null,
+            // 第 130 批：原文优惠随草稿保留；改实付 / 点「清除优惠」时由 DraftForm 置空。
+            discountCents = discountCents,
             discountYuan = discountYuan,
             originalYuan = originalYuan,
             localDate = parsedDt?.first ?: 0,

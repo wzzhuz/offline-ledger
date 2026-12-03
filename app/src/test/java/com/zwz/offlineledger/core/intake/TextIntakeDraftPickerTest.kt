@@ -86,7 +86,8 @@ class TextIntakeDraftPickerTest {
         val d = TextIntakeInspector.from("clipboard", discounted).commitDraft!!
         assertEquals("22.00", d.amountYuan)
         assertTrue(d.amountNeedsReview)
-        assertNull(d.discountCents)
+        // 第 130 批翻转：优惠是原文真值，随草稿保留；候选只指实付。
+        assertEquals(800L, d.discountCents)
         assertNull(d.accountId)
         val picked = d.copy(accountId = 3L, categoryId = 1L, categoryTouched = true)
         assertTrue(picked.amountNeedsReview)

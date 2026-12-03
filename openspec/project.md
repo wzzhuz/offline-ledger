@@ -3159,3 +3159,48 @@ workflow，本批首次挂进 build / release 双 workflow，并加两组新断�
   workflow，本批挂进 build / release 双流程，静态检查确实跑到了它。
 - **真机验收仍留 `[ ]`**：`add-discount-and-fee` §9 六项，
   另有 §7 原五项仍未回填。第 126 / 127 / 128 批真机项按约定全部不动。
+
+
+## 第 130 批（v0.2.109）：微信原文优惠不再被丢弃
+
+**使用者反馈**：贴出一笔微信话费充值原文
+（`原价 ￥15.00` / `优惠 中行财富节5元优惠￥5.00` / 实付图片不可复制），
+「从剪贴板复制没有自动填充优惠信息，金额也推断出来了」。
+
+核查结论：**不是解析失败**。识别成微信、单号 / 时间 / 商户 / 账户全中，
+原价 15.00 与优惠 5.00 都抽到了，10.00 正是由两者推导。
+但 `parseWechatExpense` 第 454 行 `discountCents = null` 是硬编码的 ——
+优惠只被当成算实付的中间量，草稿与落库都丢掉，
+结果页那行还因 `if (draft.discountCents != null)` 连文字都不显示。
+
+**根因是第 100 批的护栏扩错了对象**。design 第 358–360 行写
+「`discountCents` 保持 null（算术不是原文实付校验）」，
+`WechatTextIntakeTest` 与 `TextIntakeDraftPickerTest` 两处 `assertNull` 把它锁死。
+那条理由只适用于**候选实付**（金额是图片、`15 − 5` 必须人工核对），
+不适用于原文白纸黑字给出的 `￥5.00`。为防一个风险牺牲一个已拿到的事实，
+属于「护栏越界」——与第 129 批「把竞品手册的账单金额错安到实付列」是同一类坑。
+
+**修法（零改表、零改统计口径）**：推导成立时填 `discountCents = dc`；
+`commitTextIntake` 本来就会调 `ExtraAmountRules.validate`，第 129 批后只校验 `d > 0`，
+500 直接放行，**落库路径一行不用改**。
+结果页 InfoCard 与草稿页用第 129 批三行术语
+「账单金额（原价） / 优惠 / 实付（上方金额）」；
+草稿页加**只读三行摘要 + 单向「清除优惠」按钮**，不新增输入框
+（目标是核对不是二次录入，让用户自己算 `原价 = 实付 + 优惠` 最容易出错）；
+改实付金额自动清优惠，保住恒等式。
+
+**明确不动**：微信 `readyForAutoCommit = false` 永远只到草稿（金额是图片，
+`check_text_intake.py` 锁着）、资金流转不进解析、
+`importSource=wechat + 交易单号` 幂等键、原文不入库、
+表结构 / `version 12` / `Migrations.ALL`、全部 `SUM(amountCents)` 统计与余额联动、
+第 129 批优惠校验、零新增依赖与权限。**v0.2.108 可直接覆盖安装。**
+
+**change 拆分**：不新建 change，追加进仍活跃的 `text-intake-diagnosis`
+（第 100 批微信草稿就在这儿，同文件同主题）。两处 `assertNull` 翻转 +
+新增使用者原文单测（断言 `discountCents=500` / `amountCents=1000` /
+`wechat` / 单号 / 仍不自动落库），design / proposal / tasks / reporting-ui delta /
+主 spec / 提示词文档 / 活文档 §7.111 / `check_text_intake.py` 逐处写明翻转，不悄悄改。
+
+**v0.2.108 真机回填**：使用者确认「验证 ok 了」，
+`add-discount-and-fee` §9 六项按本轮 Q6 一并回填为 `[x]`。
+第 126 / 127 / 128 批真机项仍按约定不动。

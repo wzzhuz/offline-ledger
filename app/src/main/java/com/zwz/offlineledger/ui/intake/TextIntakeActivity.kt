@@ -369,7 +369,7 @@ class TextIntakeActivity : FragmentActivity() {
                                                     status.kind == "REJECTED" || status.kind == "DUPLICATE")
                                             ) {
                                                 InfoCard("本次识别摘要", listOf(
-                                                    "金额" to (if (draft.amountYuan.isBlank()) "未给出，请在下方填"
+                                                    "实付" to (if (draft.amountYuan.isBlank()) "未给出，请在下方填"
                                                         else "${draft.amountYuan} 元" +
                                                             (if (draft.amountNeedsReview) "（由原价−优惠推导，需核对）" else "")),
                                                     "状态" to draft.statusWord.ifEmpty { "未找到" },
@@ -384,8 +384,12 @@ class TextIntakeActivity : FragmentActivity() {
                                                     "分类" to (draft.categoryRoot ?: "未映射，留空"),
                                                     "来源号尾号" to draft.sourceId.takeLast(6),
                                                 ).let { rows ->
-                                                    if (draft.discountCents != null) rows +
-                                                        listOf("原价 / 优惠" to "${draft.originalYuan} / ${draft.discountYuan}")
+                                                    // 第 130 批：微信原文优惠不再丢，三行术语与第 129 批一致。
+                                                    if (draft.discountCents != null && draft.discountYuan.isNotBlank()) rows +
+                                                        listOf(
+                                                            "账单金额（原价）" to "${draft.originalYuan} 元",
+                                                            "优惠" to "${draft.discountYuan} 元",
+                                                        )
                                                     else rows
                                                 })
                                                 DraftForm(
@@ -1050,6 +1054,8 @@ private fun DraftForm(
     onSave: (TextIntakeCommitDraft) -> Unit,
 ) {
     var amount by remember { mutableStateOf(initial.amountYuan) }
+    /** 第 130 批：单向开关；点「清除优惠」或改实付后优惠不再落库。 */
+    var discountCleared by remember { mutableStateOf(false) }
     /** 第 128 批：来源名与来源号都解锁；默认 alipay / wechat，允许自定义来源。 */
     var importSource by remember { mutableStateOf(initial.importSource) }
     var sourceId by remember { mutableStateOf(initial.sourceId) }
@@ -1071,6 +1077,7 @@ private fun DraftForm(
         categoryTouched = false
         accountId = initial.accountId
         note = initial.note
+        discountCleared = false
         error = ""
     }
 
@@ -1110,12 +1117,26 @@ private fun DraftForm(
             // 第 129 批：草稿页实付金额也调数字键盘，与记一笔优惠输入框同款。
             OutlinedTextField(
                 value = amount,
-                onValueChange = { amount = it },
+                onValueChange = { v ->
+                    amount = v
+                    // 第 130 批：原文优惠与推导实付由「原价 = 实付 + 优惠」绑定，
+                    // 改了实付就必须清优惠，避免落一笔算术不成立的账。
+                    if (v.trim().removePrefix("-") != initial.amountYuan) discountCleared = true
+                },
                 label = { Text("实付金额") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
+            // 第 130 批：只读三行摘要，不新增输入框，避免把草稿页做重。
+            if (initial.discountCents != null && !discountCleared) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    InfoRow("账单金额（原价）", "${initial.originalYuan} 元")
+                    InfoRow("优惠", "${initial.discountYuan} 元")
+                    InfoRow("实付（上方金额）", "$amount 元")
+                    TextButton(onClick = { discountCleared = true }) { Text("清除优惠") }
+                }
+            }
             // 第 128 批翻转：来源名 / 来源号改为可编辑，仍走 commitTextIntake 的
             // importSource + sourceId 复合唯一键去重；原文依旧只留内存，绝不入库。
             OutlinedTextField(
@@ -1157,20 +1178,26 @@ private fun DraftForm(
                     error = "来源号不能为空"
                 } else {
                     val amountEdited = amount.trim().removePrefix("-") != initial.amountYuan
+                    // 第 130 批：改实付 / 手动清除，两条路径都丢弃优惠，保持恒等式。
+                    val clearDiscount = amountEdited || discountCleared
                     val edited = initial.copy(
                         importSource = importSource.trim(),
                         sourceId = sourceId.trim(),
                         amountCents = cents,
                         amountYuan = amount.trim().removePrefix("-"),
-                        discountCents = if (amountEdited) null else initial.discountCents,
-                        discountYuan = if (amountEdited) "" else initial.discountYuan,
-                        originalYuan = if (amountEdited) "" else initial.originalYuan,
+                        discountCents = if (clearDiscount) null else initial.discountCents,
+                        discountYuan = if (clearDiscount) "" else initial.discountYuan,
+                        originalYuan = if (clearDiscount) "" else initial.originalYuan,
                         counterparty = counterparty.trim(),
                         categoryId = categoryId,
                         categoryTouched = categoryTouched,
                         accountId = accountId,
                         note = note,
-                        warnings = initial.warnings + if (amountEdited) listOf("手工改金额后已清除优惠") else emptyList(),
+                        warnings = initial.warnings + when {
+                            amountEdited -> listOf("手工改金额后已清除优惠")
+                            discountCleared -> listOf("已手动清除优惠")
+                            else -> emptyList()
+                        },
                     )
                     error = ""
                     onSave(edited)

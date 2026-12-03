@@ -459,3 +459,29 @@ SHALL 回到主账本；从分享 / 文本选择菜单进入时 SHALL 保持 `fi
 - **GIVEN** 一段未自动落库的原文形成预填草稿
 - **WHEN** 把来源名改成「京东」、补上交易编号后手工保存
 - **THEN** 落库成功且带上新来源名与编号，原文仍不入库
+
+
+---
+
+### Requirement: 微信凭证原文优惠随草稿保留（第 130 批）
+
+微信消费凭证原文同时给出「原价」与「优惠」时，系统 SHALL 以
+`原价 − 优惠` 推导实付作为**可改候选**，同时 SHALL 把原文明确给出的优惠
+填入 `discountCents` 随草稿保留，MUST NOT 再把 `discountCents` 硬编码为 null。
+`readyForAutoCommit` SHALL 恒为 `false`（金额是图片），本条 MUST NOT 被解释为
+放宽自动落库门槛。结果页与预填草稿页 SHALL 以
+「账单金额（原价） / 优惠 / 实付」三行口径只读展示（第 129 批术语），
+草稿页 SHALL 提供单向「清除优惠」入口，MUST NOT 新增第二个金额输入框。
+使用者修改实付金额或点「清除优惠」时，系统 SHALL 丢弃 `discountCents` /
+`discountYuan` / `originalYuan`，以保住 `原价 = 实付 + 优惠` 恒等式，
+MUST NOT 按新实付反推优惠。落库 SHALL 仍过 `ExtraAmountRules.validate`
+（第 129 批后只校验 `d > 0`），MUST NOT 改写统计口径与表结构。
+
+#### Scenario: 话费充值带「中行财富节5元优惠」
+
+- **GIVEN** 微信原文含 `原价 ￥15.00`、`优惠 中行财富节5元优惠￥5.00`、
+  `商户全称`、`交易单号`、中文秒级时间、`支付成功`
+- **WHEN** 从剪贴板进入识别页
+- **THEN** 结果页与草稿页显示「账单金额（原价）15.00 / 优惠 5.00 / 实付 10.00」
+- **AND** `importSource = wechat`、`discountCents = 500`、仍只到草稿
+- **AND** 不改金额手工保存后，明细划线 15.00、详情页三行齐全、统计按 1000 分计

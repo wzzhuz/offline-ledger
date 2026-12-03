@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.108"' not in gd_raw:
-        e.append("版本号未升 0.2.108")
+    if 'defaultVersionName = "0.2.109"' not in gd_raw:
+        e.append("版本号未升 0.2.109")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -424,6 +424,52 @@ def main():
                    ("openspec/changes/text-intake-diagnosis/tasks.md", "第 102 批")]:
         if k5 not in C(p5):
             e.append("文档未登记：" + p5)
+
+    # ---- 第 130 批：微信原文优惠随草稿保留（MUST NOT 再硬编码 null） ----
+    ins130 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    wx130 = ins130.split("private fun parseWechatExpense(")[-1].split("private fun ")[0]
+    if "discountCents = null," in wx130:
+        e.append("第 130 批：微信优惠 MUST NOT 再被硬编码丢弃")
+    for k in ("var discountCents: Long? = null", "discountCents = dc",
+              "discountCents = discountCents,"):
+        if k not in wx130:
+            e.append("Inspector 缺第 130 批优惠保留：" + k)
+    # 微信仍永远只到草稿：本批 MUST NOT 放宽金额门槛
+    if "readyForAutoCommit = false" not in wx130:
+        e.append("微信 MUST 仍永远只到草稿（金额是图片）")
+    act130 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ("账单金额（原价）", "实付（上方金额）", "清除优惠",
+              "discountCleared", "clearDiscount", '"实付" to'):
+        if k not in act130:
+            e.append("Activity 缺第 130 批要素：" + k)
+    model130 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeModels.kt")
+    if "第 130 批" not in model130:
+        e.append("TextIntakeModels 未登记第 130 批口径")
+    wxt130 = ROOT / "app/src/test/java/com/zwz/offlineledger/core/intake/WechatTextIntakeTest.kt"
+    wt130 = wxt130.read_text(encoding="utf-8")
+    for k in ("assertEquals(800L, d.discountCents)",
+              "wechat discount text with mixed words keeps discountCents",
+              "assertEquals(500L, d.discountCents)",
+              "中行财富节5元优惠￥5.00"):
+        if k not in wt130:
+            e.append("微信单测缺第 130 批场景：" + k)
+    dpt130 = ROOT / "app/src/test/java/com/zwz/offlineledger/core/intake/TextIntakeDraftPickerTest.kt"
+    if "assertEquals(800L, d.discountCents)" not in dpt130.read_text(encoding="utf-8"):
+        e.append("TextIntakeDraftPickerTest 未翻转第 100 批断言")
+    if "assertNull(d.discountCents)" in wt130 or "assertNull(d.discountCents)" in dpt130.read_text(encoding="utf-8"):
+        e.append("第 100 批 assertNull(d.discountCents) 仍残留")
+    spec130 = C("openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md")
+    if "第 130 批" not in spec130 or "单向「清除优惠」" not in spec130:
+        e.append("reporting-ui delta 未登记第 130 批")
+    for p130, k130 in [("openspec/project.md", "第 130 批"),
+                       ("docs/页面优化经验与避坑指南.md", "§7.111"),
+                       ("docs/自动记账规则生成提示词.md", "第 130 批"),
+                       ("openspec/changes/text-intake-diagnosis/tasks.md", "第 130 批"),
+                       ("openspec/changes/add-discount-and-fee/tasks.md", "真机回填（2026-12-03）")]:
+        if k130 not in C(p130):
+            e.append("文档未登记第 130 批：" + p130)
+    if 'defaultVersionName = "0.2.109"' not in C("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.109")
 
     if e:
         print("check_text_intake: FAIL")

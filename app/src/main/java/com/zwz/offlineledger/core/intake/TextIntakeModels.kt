@@ -47,7 +47,8 @@ data class TextIntakeCommitDraft(
     val discountLabel: String,
     val pageMarkers: Int,
     val warnings: List<String>,
-    /** 第 100 批：微信实付由「原价 − 优惠」推导，只是可改候选，MUST NOT 自动落库。 */
+    /** 第 100 批：微信实付由「原价 − 优惠」推导，只是可改候选，MUST NOT 自动落库。
+     * 第 130 批：候选只指实付；原文明确给出的优惠随 discountCents 保留，改实付则清。 */
     val amountNeedsReview: Boolean = false,
     /** 第 101 批：草稿页分类选择器选中的分类（可含二级）；MUST NOT 靠手输名字。 */
     val categoryId: Long? = null,

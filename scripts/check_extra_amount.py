@@ -138,8 +138,8 @@ def main():
                  ("openspec/changes/add-discount-and-fee/design.md", "第 129 批")]:
         if k not in rootread(p):
             errors.append("文档未登记: " + p + " / " + k)
-    if 'defaultVersionName = "0.2.108"' not in rootread("app/build.gradle.kts"):
-        errors.append("版本号未升 0.2.108")
+    if 'defaultVersionName = "0.2.109"' not in rootread("app/build.gradle.kts"):
+        errors.append("版本号未升 0.2.109")
     for wf in (".github/workflows/build.yml", ".github/workflows/release.yml"):
         if "check_extra_amount.py" not in rootread(wf):
             errors.append(wf + " 未接入第 129 批静态检查")

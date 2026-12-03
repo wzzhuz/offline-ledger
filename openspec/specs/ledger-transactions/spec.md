@@ -1284,3 +1284,14 @@ MUST NOT 返回「优惠金额不能超过账单金额」。账单金额（原�
 `duplicateKey()` SHALL 零改动；自动记账算术护栏与转账 `abs(fee) < amount`
 SHALL 保持原样。额度、符号与校验细节以活跃 change
 `add-discount-and-fee` 的 delta 为准。
+
+
+### Requirement: 微信草稿原文优惠不丢（第 130 批）
+
+自动记账的微信消费凭证草稿 SHALL 保留原文明确给出的优惠金额到
+`discountCents`，MUST NOT 因「实付是推导候选」而一并丢弃。
+实付仍 SHALL 由 `原价 − 优惠` 推导并标注需核对，微信 SHALL 恒只到草稿；
+修改实付或显式清除优惠时 SHALL 丢弃优惠以保持
+`原价 = 实付 + 优惠` 恒等式。落库 SHALL 仍过 `ExtraAmountRules.validate`，
+所有 `SUM(amountCents)` 统计 / 预算 / 图表 / 余额联动 SHALL 零改动。
+细则以活跃 change `text-intake-diagnosis` 的 `reporting-ui` delta 为准。
