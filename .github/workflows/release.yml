@@ -125,7 +125,18 @@ jobs:
           gradle-version: '8.13'
 
       - name: 运行单元测试
-        run: gradle testDebugUnitTest --stacktrace --no-daemon
+        run: |
+          set +e
+          gradle testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee /tmp/unit_test.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E 'e: |error:|FAILED|FAILURE|Compilation failed|expected:|but was:' \
+              /tmp/unit_test.log | head -60 > /tmp/unit_test_errors.txt || true
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < /tmp/unit_test_errors.txt
+            exit "$rc"
+          fi
 
       # ---------------------------------------------------------------
       # 签名：4 个 Secret 全齐才用正式密钥；缺任一回退仓库内 debug.keystore。
