@@ -476,7 +476,7 @@ fun PreferenceSettingsScreen(onBack: () -> Unit) {
         OutlinedTextField(
             value = thresholdInput,
             onValueChange = { thresholdInput = it; vm.setThresholdYuan(it) },
-            placeholder = { Text("对账尾差阈值（元，默认 1.00）") },
+            placeholder = { Text("余额调整尾差阈值（元，默认 1.00）") },
             textStyle = MaterialTheme.typography.bodyMedium,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

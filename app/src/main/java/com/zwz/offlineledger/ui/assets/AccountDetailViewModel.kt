@@ -99,4 +99,12 @@ class AccountDetailViewModel(
             reload(accountId)
         }
     }
+
+    /** 第 131 批：彻底删除已撤销记录，走 Repository 事务 + 重算余额。 */
+    fun deleteAdjustment(adjustmentId: Long, accountId: Long) {
+        viewModelScope.launch {
+            repository.deleteRevokedAdjustment(adjustmentId)
+            reload(accountId)
+        }
+    }
 }

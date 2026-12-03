@@ -97,7 +97,7 @@ class ReconcileViewModel(
                 )
                 _state.value = s.copy(done = true, errorText = null)
             } catch (e: IllegalArgumentException) {
-                _state.value = s.copy(errorText = e.message ?: "对账失败")
+                _state.value = s.copy(errorText = e.message ?: "余额调整失败")
             }
         }
     }

@@ -47,6 +47,7 @@ import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
+import com.zwz.offlineledger.core.time.RecordTimeText
 import com.zwz.offlineledger.data.local.dao.RecordBriefRow
 import com.zwz.offlineledger.ui.components.RecordRowCard
 import com.zwz.offlineledger.ui.components.formatCents
@@ -123,6 +124,9 @@ fun AccountDetailScreen(
     var showAdjustments by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     var showPrune by remember { mutableStateOf(false) }
+    /** 第 131 批：撤销 / 彻底删除都先二次确认，不在行内直接写库。 */
+    var revokeTarget by remember { mutableStateOf<Long?>(null) }
+    var deleteAdjustmentTarget by remember { mutableStateOf<Long?>(null) }
     var expandedPlanId by remember { mutableStateOf<String?>(null) }
 
     val acc = state.account
@@ -162,7 +166,7 @@ fun AccountDetailScreen(
                     Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("对账") },
+                    DropdownMenuItem(text = { Text("余额调整") },
                         onClick = { menu = false; showReconcile = true })
                     DropdownMenuItem(text = { Text("编辑账户") },
                         onClick = { menu = false; editError = null; showEdit = true })
@@ -248,7 +252,7 @@ fun AccountDetailScreen(
                         Row(Modifier.fillMaxWidth()) {
                             MetricCell("关联流水", "${state.linkedRecordCount} 笔", Modifier.weight(1f))
                             MetricCell("活跃分期", "${activePlans.size} 笔", Modifier.weight(1f))
-                            MetricCell("余额校准", "${state.adjustments.size} 笔", Modifier.weight(1f))
+                            MetricCell("余额调整", "${state.adjustments.size} 笔", Modifier.weight(1f))
                             MetricCell("未到期", formatCents(unbilled) + " 元", Modifier.weight(1f))
                         }
                         // 第 113 批：账单周期只读摘要，金额在独立「历史账单」页算。
@@ -274,7 +278,7 @@ fun AccountDetailScreen(
                         acc.lastReconciledAt?.let {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "上次对账：" + MonthRange.dateLabel(
+                                text = "上次核对：" + MonthRange.dateLabel(
                                     LedgerClock.fromEpochMilli(it).localDate
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
@@ -399,18 +403,26 @@ fun AccountDetailScreen(
                                             )
                                             Text(
                                                 text = listOfNotNull(
+                                                    // 第 131 批：spec 第 331 行本就要求「时间」，此前 UI 漏渲染。
+                                                    if (a.createdAt > 0L)
+                                                        RecordTimeText.detail(a.createdAt, false)
+                                                    else "时间未记录",
                                                     a.memo.takeIf { it.isNotBlank() },
                                                     if (a.isRevoked) "已撤销" else null
-                                                ).joinToString(" · ").ifEmpty { "无备注" },
+                                                ).joinToString(" · "),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = LedgerColors.Neutral
                                             )
                                         }
                                         if (!a.isRevoked) {
-                                            TextButton(onClick = {
-                                                vm.revoke(a.id, accountId)
-                                                onChanged()
-                                            }) { Text("撤销", color = LedgerColors.ExpenseRed) }
+                                            TextButton(onClick = { revokeTarget = a.id }) {
+                                                Text("撤销", color = LedgerColors.ExpenseRed)
+                                            }
+                                        } else {
+                                            // 第 131 批：已撤销行不再是「不能编辑 / 不能删」的僵尸行。
+                                            TextButton(onClick = { deleteAdjustmentTarget = a.id }) {
+                                                Text("彻底删除", color = LedgerColors.ExpenseRed)
+                                            }
                                         }
                                     }
                                 }
@@ -444,6 +456,54 @@ fun AccountDetailScreen(
                 item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+
+    // ---- 第 131 批：余额调整撤销 / 彻底删除，均二次确认 ----
+    if (revokeTarget != null) {
+        AlertDialog(
+            onDismissRequest = { revokeTarget = null },
+            title = { Text("撤销这笔余额调整？") },
+            text = {
+                Text(
+                    "余额会回到未校准数值，记录保留为「已撤销」。" +
+                        "已撤销的记录可在列表里彻底删除；撤销不会改动任何交易流水。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.revoke(revokeTarget!!, accountId)
+                    revokeTarget = null
+                    onChanged()
+                }) { Text("确认撤销", color = LedgerColors.ExpenseRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { revokeTarget = null }) { Text("取消") }
+            }
+        )
+    }
+    if (deleteAdjustmentTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deleteAdjustmentTarget = null },
+            title = { Text("彻底删除这条记录？") },
+            text = {
+                Text(
+                    "将永久删除这条已撤销的余额调整记录，此操作不可撤销。" +
+                        "它已不参与余额计算，删除后账户余额不变。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteAdjustment(deleteAdjustmentTarget!!, accountId)
+                    deleteAdjustmentTarget = null
+                    onChanged()
+                }) { Text("确认删除", color = LedgerColors.ExpenseRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAdjustmentTarget = null }) { Text("取消") }
+            }
+        )
     }
 
     // ---- 清理已完成：二次确认，只删计划不删流水 ----

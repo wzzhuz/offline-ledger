@@ -1,0 +1,37 @@
+# 任务：余额调整记录可用性收口（第 131 批 / v0.2.110）
+
+## 实现
+
+- [x] 1.1 ⋮ 入口「对账」→「余额调整」；`ReconcileDialog` 标题同步
+- [x] 1.2 指标卡「余额校准」→「余额调整」；锚点展示「上次对账」→「上次核对」
+- [x] 1.3 设置页阈值文案、ViewModel 错误文案、账实相符按钮文案同步
+- [x] 1.4 `AppFacts.MECHANISMS` 关于页说明与 `check_billing_cycle.py` 4A 断言同步
+- [x] 1.5 撤销补二次确认 `AlertDialog`（取消不动数据 / 确认后 revoke + 重算）
+- [x] 1.6 `BalanceAdjustmentDao.deleteRevoked`（SQL 锁 `isRevoked = 1`）
+- [x] 1.7 `LedgerRepository.deleteRevokedAdjustment` 单事务（校验 + 删 + 重算）
+- [x] 1.8 `AccountDetailViewModel.deleteAdjustment` + 已撤销行「彻底删除」二次确认
+- [x] 1.9 列表补 `RecordTimeText.detail(createdAt, false)`，`0` 显示「时间未记录」
+- [x] 1.10 主 spec MODIFIED（Requirement + 3 Scenario + 第 131 批修订段落）
+- [x] 1.11 delta / proposal / design / tasks 四件套；`check_transaction_annotations.py` 加写方法
+- [x] 1.12 新建 `check_balance_adjustment.py` 并挂 build / release 双 workflow
+- [x] 1.13 `project.md` 第 131 批段落、活文档 §7.112、版本号 `0.2.109` → `0.2.110`
+
+## 明确不做（零改表）
+
+- 表结构 / `AppDatabase.version = 12` / `Migrations.ALL` / 备份 DTO
+- `reconcile()` 三步事务 / 差额 0 不生成记录 / 尾差阈值 / 「先核对」流程
+- 校准进 `records` 表或任何收支报表 / 统计与余额真相源
+- 「撤销于 xx」所需 `revokedAt` 字段（需 version 13 + Migration）
+- 锚点回退（本批只登记不修）
+- 差额 0 留痕（维持现行设计）
+- 零新增依赖 / 权限 / `INTERNET`
+
+## 第 131 批真机待验（全部 `[ ]`）
+
+- [ ] 2.1 ⋮ 里显示「余额调整」，弹窗标题、指标卡、设置页阈值文案一致
+- [ ] 2.2 点「撤销」弹二次确认；取消后记录与余额都不变
+- [ ] 2.3 确认撤销后余额回到未校准数值、行标「已撤销」、仍显示操作时间
+- [ ] 2.4 已撤销行点「彻底删除」→ 二次确认 → 行消失且余额不变
+- [ ] 2.5 每条记录显示 `yyyy-MM-dd HH:mm`，无伪造秒数
+- [ ] 2.6 大额校准「备注必填 + 二次确认」零回归；差额 0 仍只推进锚点
+- [ ] 2.7 资产页「本期对账」、历史账单「逐期对账」文案与功能零回归

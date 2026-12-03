@@ -15,6 +15,8 @@ SRC_ROOT = os.path.join(BASE, 'app', 'src', 'main', 'java')
 WRITE_METHODS = [
     'insertRecord', 'updateRecord', 'deleteRecord', 'restoreRecord',
     'addAdjustment', 'revokeAdjustment', 'rebuildAllBalances',
+    # 第 131 批：已撤销调整记录的彻底删除（单事务）
+    'deleteRevokedAdjustment',
     'checkAndRepair', 'importBackup',
     # 阶段 3
     'reconcile', 'createAccount', 'updateAccountMeta', 'archiveAccount',

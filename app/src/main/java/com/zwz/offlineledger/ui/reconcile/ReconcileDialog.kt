@@ -87,7 +87,7 @@ fun ReconcileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("对账 · " + state.accountName) },
+        title = { Text("余额调整 · " + state.accountName) },
         text = {
             Column {
                 Text(
@@ -138,7 +138,7 @@ fun ReconcileDialog(
                     when {
                         state.deltaCents == 0L -> {
                             Button(onClick = { vm.reconcile("TAIL_DIFFERENCE") }) {
-                                Text("账实相符，标记已对账")
+                                Text("账实相符，记录已核对")
                             }
                         }
                         state.isTail -> {

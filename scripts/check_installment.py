@@ -166,7 +166,7 @@ def main():
               "首期出账", "billingDayOfMonth", "onEditRecord",
               "InstallmentMath.periodBillingDate(plan, 1)", "currentLocalDate",
               "账户专属流水", "查看全部流水", "DropdownMenu(",
-              "Text(\"对账\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",
+              "Text(\"余额调整\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",
               "onViewAllRecords", "ReconcileDialog(",
               "SectionCard", "SectionTitle", "ActivePlanCard", "DonePlanRow",
               "PlanProgressBar", "pruneCompleted", "isCompleted", "清理已完成",
@@ -241,9 +241,9 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.109"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.109")
-    if 'defaultVersionName = "0.2.109"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.110"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.110"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
@@ -267,7 +267,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.109）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.110）")
     return 0
 
 

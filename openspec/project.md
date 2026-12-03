@@ -3233,3 +3233,53 @@ workflow，本批首次挂进 build / release 双 workflow，并加两组新断�
   `add-discount-and-fee` §9 六项按本轮 Q6 一并回填为 `[x]`。
 - **真机验收仍留 `[ ]`**：`text-intake-diagnosis` §25 六项，
   另有 §23 第 128 批五项仍未回填。第 126 / 127 批真机项按约定全部不动。
+
+
+## 第 131 批（v0.2.110）：余额调整记录可用性收口
+
+**使用者三连反馈**：① 资产里 ⋮ 的「对账」怎么用、记得说过要改成「余额调整」、
+改实际余额会产生什么动作；② 余额调整记录里撤销没有二次确认，撤销后记录还在，
+却不能编辑、不能删除；③ 记录没有操作时间。
+
+**答疑结论**：⋮「对账」在账户详情页（第 105 批 3A 收敛），输实际余额后
+`reconcile()` 单事务三步 —— 插 `balance_adjustments`（不写 `records` 表）→
+`rebuildAllBalancesInternal()` 全量重算 → 推进 `lastReconciledAt` 锚点（只用于缩小核对范围）。
+差额 0 不生成记录仍推进锚点；`≤ 阈值`（默认 1.00 元）一键校准；
+`> 阈值` 默认「先核对」+ 备注必填 + 二次确认。校准不进支出明细 / 分类统计 / 月报 / 年报。
+**第 113 批确实说过「不改名」**：归档 change `credit-billing-cycle/proposal.md` 第 17、
+21–23 行写「4A 新功能命名账单周期 / 历史账单，⋮ 原『对账』仍是余额校准、不改名、不合并」。
+落地只改了一半 —— 列表叫「余额调整记录」、指标卡叫「余额校准」、入口仍叫「对账」、
+设置页叫「对账尾差阈值」、关于页还得专门解释「两个对账不是一回事」。
+
+**本批改动（零改表）**：
+
+- **术语统一**：⋮ 入口 / 弹窗标题 / 指标卡 / 设置页阈值 / 错误文案 → 「余额调整」；
+  锚点展示「上次对账」→「上次核对」；「对账」保留给银行账单口径
+  （资产页「本期对账」、历史账单「逐期对账」）。`AppFacts` 与 `check_billing_cycle.py` 4A 断言同步。
+  **显式翻转**第 113 批「不改名」结论，design / proposal / 主 spec 逐处留痕，不悄悄改。
+- **撤销二次确认**：同文件「清理已完成分期」「删除账户」早有现成 `AlertDialog` 模式，
+  这里漏用。文案写明「余额回到未校准数值、记录保留为已撤销」；取消不动数据。
+- **已撤销行不再僵尸**：DAO 加 `deleteRevoked`（SQL 锁 `isRevoked = 1`），
+  Repository 加 `deleteRevokedAdjustment` 单事务（byId 校验 + require + 删 + 重算），
+  ViewModel / UI 各接一层，删除前再二次确认。已撤销行本就不参与余额计算，
+  删除后余额不变 —— 弹窗写明。**不做编辑差额**（篡改真相源）、**不做恢复**（要重定义锚点）。
+- **操作时间**：`createdAt` 字段与备份 DTO 一直有、`reconcile()` 也写了值，
+  只是 UI 漏渲染；而主 spec 第 331 行本来就 SHALL「时间」，属明确 spec 违背。
+  用 `RecordTimeText.detail(createdAt, false)` 显示 `yyyy-MM-dd HH:mm`，
+  `0` 显示「时间未记录」，不造秒级假精度。
+
+**明确不动**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` / 备份 DTO /
+`reconcile()` 三步事务 / 差额 0 不生成记录 / 尾差阈值与「先核对」流程 /
+校准不进 `records` 表与全部收支报表 / 统计与余额真相源 / `importSource` 幂等 /
+4 Tab / 三条铁律 / 零新增依赖与权限。**v0.2.109 可直接覆盖安装。**
+
+**已知但本批不修**：`revokeAdjustment()` 不回退锚点，撤销后「上次核对」仍停在旧时间、
+`lastReconciledBalanceCents` 与当前余额不一致，`anchorAfterCount` 仍按旧锚点算；
+锚点没有历史表、回退目标需单独定义，只登记不改代码。
+「撤销于 xx」需要 `revokedAt` 新列 → `version 13` + Migration + 备份 DTO 升版，本批不做。
+
+**change 拆分**：现有 13 个活跃 change 无对账主题，归档的 `credit-billing-cycle`
+不该再塞新批次 → **新建 `refine-balance-adjustment-records`**（四件套 +
+reconciliation 主 spec MODIFIED）。新建 `check_balance_adjustment.py`
+挂 build / release 双 workflow；`check_transaction_annotations.py` 写方法清单加
+`deleteRevokedAdjustment`。活文档 §7.112 记「spec 写了 SHALL 但 UI 漏渲染」这类债。

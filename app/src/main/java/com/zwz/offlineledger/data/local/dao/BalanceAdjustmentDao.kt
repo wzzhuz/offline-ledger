@@ -26,4 +26,8 @@ interface BalanceAdjustmentDao {
 
     @Query("SELECT * FROM balance_adjustments WHERE id = :id")
     suspend fun byId(id: Long): BalanceAdjustmentEntity?
+
+    /** 第 131 批：SQL 条件锁死只删已撤销行；MUST NOT 暴露成通用 delete。 */
+    @Query("DELETE FROM balance_adjustments WHERE id = :id AND isRevoked = 1")
+    suspend fun deleteRevoked(id: Long): Int
 }

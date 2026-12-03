@@ -72,8 +72,8 @@ def main():
         e.append("详情页 ⋮ MUST 给历史账单入口")
     if 'composable("billing-history/{accountId}")' not in app:
         e.append("LedgerApp 缺历史账单 route")
-    if "对账" in detail and "余额校准" not in facts:
-        e.append("4A：关于页 MUST 说明两个「对账」不是一回事")
+    if "对账" in detail and ("余额调整" not in facts or "余额校准" not in facts):
+        e.append("4A / 第 131 批：关于页 MUST 说明历史账单与「余额调整」（余额校准）不是一回事")
 
     # 3A 分期摊入 / 只读
     for k in ["installmentCentsInRange", "excludedRecordIds", "periodBillingDate"]:
@@ -86,8 +86,8 @@ def main():
     if "账单周期与历史账单" not in facts: e.append("AppFacts 缺机制条目")
 
     # 版本与文档
-    if 'defaultVersionName = "0.2.109"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.109")
+    if 'defaultVersionName = "0.2.110"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.110")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cycle.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -105,7 +105,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cycle: %d 项失败" % len(e)); return 1
-    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / 0.2.109）")
+    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / 0.2.110）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

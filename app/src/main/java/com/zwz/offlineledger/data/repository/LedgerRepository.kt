@@ -428,6 +428,19 @@ class LedgerRepository @Inject constructor(
         rebuildAllBalancesInternal()
     }
 
+    /**
+     * 第 131 批：彻底删除已撤销的调整记录。
+     * 已撤销行不参与余额计算，重算只是走唯一余额写入路径保持真相源一致。
+     * 锚点不回退（本批不修）；未撤销行 MUST NOT 从这里删。
+     */
+    suspend fun deleteRevokedAdjustment(id: Long) = db.withTransaction {
+        val a = adjustmentDao.byId(id)
+            ?: throw IllegalArgumentException("调整记录不存在：$id")
+        require(a.isRevoked) { "只能删除已撤销的调整记录" }
+        adjustmentDao.deleteRevoked(id)
+        rebuildAllBalancesInternal()
+    }
+
     /** 事务外也可显式调用；冷启动与导入后必跑。 */
     suspend fun rebuildAllBalances() = db.withTransaction {
         rebuildAllBalancesInternal()
