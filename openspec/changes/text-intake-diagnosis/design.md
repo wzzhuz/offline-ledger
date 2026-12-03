@@ -521,3 +521,66 @@ Activity 的 DRAFT 分支用 `matchAccountId` + `inferCategoryId` 预填，用�
 
 微信 `readyForAutoCommit` 仍恒 false；自动落库仍 1 页（支付宝）+ 半自动草稿
 1 渠道（微信）。本批只修可达性、可放弃、可预填，不改覆盖口径。
+
+
+## 12. 第 128 批：两处翻转与一个生命周期边界
+
+### 12.1 来源号从只读改成可编辑
+
+第 101 批把「来源号可编辑」列为被否决方案，理由是它是幂等键。
+这个理由**现在不成立了**：可编辑不等于可随便填。
+`commitTextIntake` 依旧拿 `importSource + sourceId` 做复合唯一键去重，
+使用者改的是「用哪个键」，不是「要不要去重」。
+真实场景是补齐复制内容里缺失的字段、以及支付宝 / 微信之外的来源
+（京东 / 云闪付 / 现金票号）需要一个能自己登记的编号。
+原文依旧只在内存，账本里只多两个短字符串。
+
+**单一出口**：`RecordSourceRules.normalize()` 管「成对填写或成对留空」，
+`RecordDao.countByImportSourceExcept()` 管编辑态排除自身查重。
+MUST NOT 让 SQLite 唯一索引抛原始异常给使用者。
+
+### 12.2 编辑保存抹掉来源元数据（真 bug，不是显示问题）
+
+`RecordEditorViewModel.save()` 重新构造 `RecordEntity(...)` 却没带
+`importSource` / `sourceId`，`EditorState` 里也压根没有这两列；
+`load(recordId)` 读出 `r` 后同样没回填。
+于是 `updateRecord()` 整行写回，两列被 Kotlin 默认值 `null` 覆盖。
+详情页是 `if (row.importSource.isNotBlank())` 才显示来源，自然就「没了」。
+
+结果页那颗「一键改分类」走 `updateRecordCategory()` 的 `r.copy(...)`，
+**不会**丢来源 —— 丢的只有普通「编辑流水」路径。排查时差点被这个
+「一半路径正常」的假象带偏。
+
+### 12.3 第二次点桌面图标为什么识别不到
+
+第 102 批加了 `singleTask + 独立 taskAffinity`，解决的是
+「主 App 已打开时点图标没反应」。本轮是另一个边界：
+**同一个 `TextIntakeActivity` 窗口仍在前台 / 被重新切前**。
+
+两个叠加原因：
+
+1. `onNewIntent` 里直接同步 `maybeReadClipboard()`。
+   `onNewIntent` 早于窗口持焦点，读到空 → `source = "empty"`、
+   `clipboardConsumed = true`、显示「未收到文本」。
+   随后 `onResume` 因为 consumed 护栏直接 return，不再补读。
+   这正是第 101 批已经修过一次的「onCreate 读必空」，
+   第 102 批在 onNewIntent 又踩了一遍。
+2. 部分 ROM 只把已有窗口切前，**不回调 `onNewIntent`**，
+   `clipboardConsumed` 还停在 true，`onResume` 同样不读。
+
+修法分三层：
+
+| 层 | 做法 |
+|---|---|
+| 时机 | `onNewIntent` 不再同步读，改为 `window.decorView.post { maybeReadClipboard() }`；Activity 已在前台时系统不再回调 `onResume`，所以必须自己 post 一次 |
+| 兜底 | `onPause` 递增 `foregroundSession`；`onResume` 按「armed / 首次 pending 未消费 / 新前台会话且已消费过」三种情况统一重读 |
+| 护栏 | `maybeReadClipboard()` 的 `clipboardConsumed` 仍保证一次只读一次；`reloadClipboard()` 读完清 `clipboardPending` |
+
+不注册 `OnPrimaryClipChangedListener`、不加权限、不后台监听；
+只在用户显式点入口 / 切回本入口窗口时读。同一份原文重复读由复合唯一键挡住。
+
+### 12.4 明确未动
+
+`AppDatabase.version = 12` / `Migrations.ALL` / 备份 DTO 与信封 /
+CSV 列定义 / `commitTextIntake` 写入口 / 统计口径 / 金额精度 /
+4 Tab / 三条铁律 / 原文内存态口径 / `FLAG_SECURE` / 零新增依赖。

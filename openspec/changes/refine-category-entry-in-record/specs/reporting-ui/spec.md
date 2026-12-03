@@ -125,3 +125,22 @@ chips 两行 SHALL 位于滚动表单区之外、与键盘同属固定底部区�
 - **AND** 7.1–7.10 真机验收项按新 UI 重写
 
 **理由**：决策依赖的前提（分类是高频操作）变了，必须写清翻转。
+
+
+## ADDED Requirements（第 128 批：来源字段）
+
+### Requirement: 编辑流水保留来源且第二排提供来源 chip
+
+系统 SHALL 在编辑态完整回填并原样写回 `importSource` / `sourceId`，
+MUST NOT 因只改分类 / 补描述而抹成 `null`。键盘上方**第二排** SHALL 新增
+「来源」chip 与对应 `BottomPickerSheet`，内含来源名与交易编号两个可编辑输入框；
+第一行（账户 / 分类 / 备注）SHALL 保持不变。
+两者一空一非空 SHALL 拦截；两者皆有值 SHALL 预检复合唯一键，
+编辑态 MUST 排除当前 `recordId`。MUST NOT 新增表字段 / Migration /
+存储整段原文。
+
+#### Scenario: 改分类后来源仍在
+
+- **GIVEN** 一笔自动记账落库的流水
+- **WHEN** 用普通「编辑流水」改分类后保存
+- **THEN** 详情页「来源 · 编号」仍可见，CSV 导出仍带两列

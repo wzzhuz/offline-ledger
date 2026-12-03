@@ -3010,3 +3010,54 @@ proposal / design 的「考虑过的其他方案」表 / 活文档 **逐处写�
   v0.2.105 可直接覆盖安装，不需要卸载重装。
 - **真机验收仍留 `[ ]`**：tasks §16 六项（无边框不截字 / 选中态可辨 /
   留白舒服 / 4 枚切换正常 / ⛶ 与资产卡零回归 / 覆盖安装不丢数据）待验。
+
+
+## 第 128 批（v0.2.107）：来源字段不再被编辑抹掉 / 可手动填 / 剪贴板窗口复用重读
+
+**使用者反馈两点**：① 通过分享或复制粘贴插入的记录，修改分类或补齐缺失字段后
+「来源新信息」会丢；来源字段应开放手动输入（支付宝 / 微信之外的自定义来源
+与交易编号），做成数字键盘上方第二排 chip。② 剪贴板记账记完一笔不关窗口，
+桌面上再次点「剪贴板记账」识别不到文本。
+
+**① 是真 bug，不是显示问题**：`RecordEditorViewModel.EditorState` 没有
+`importSource` / `sourceId` 两列，`load()` 读出 `r` 未回填、`save()` 重新构造
+`RecordEntity(...)` 也未带，`updateRecord()` 整行写回时被 Kotlin 默认值
+`null` 覆盖。详情页 `if (row.importSource.isNotBlank())` 才显示来源，于是「没了」。
+结果页「一键改分类」走 `updateRecordCategory()` 的 `r.copy(...)` 不丢来源，
+丢的只有普通「编辑流水」路径 —— 这个「一半路径正常」的假象排查时要留意。
+
+**做法（零改表）**：复用既有两列与 `records(importSource, sourceId)` 唯一索引。
+新增 `core/RecordSourceRules`（纯 JVM 归一化：都空写 null、一空一非空拦截、
+都有值保留）+ 5 个单测；`RecordDao.countByImportSourceExcept` 排除自身查重；
+`EditorState` 增两列、load 回填、save 原样写回、保存前查重并给可读文案；
+第二排 chips 新增「来源」chip + `SourceSheet`（来源名 / 交易编号两输入框、
+支付宝 / 微信快捷填入、`清空来源`），第一行账户 / 分类 / 备注不变，
+支出新建态第二排 5 枚按权重仍 ≥40dp 点击区。
+快捷填入刻意写 `alipay` / `wechat` 原值而非中文，否则同一订单号会绕过
+复合唯一索引造成重复记账。
+
+**草稿页翻转第 101 批「来源号只读」**：改为来源名与来源号都可编辑，
+默认 `alipay` / `wechat`，仍走 `commitTextIntake` 既有去重，原文绝不入库。
+delta / design / `check_text_intake.py` 逐处写明翻转理由，
+不悄悄改掉旧结论。
+
+**② 根因是生命周期边界**：第 102 批 `singleTask` 解决的是「主 App 打开时
+点图标没反应」；本轮是「同一个 `TextIntakeActivity` 窗口仍在前台被重新切前」。
+`onNewIntent` 里同步读剪贴板早于窗口持焦点 → 读到空 → `clipboardConsumed=true`、
+显示「未收到文本」，随后 `onResume` 被 consumed 护栏挡住；部分 ROM 甚至不回调
+`onNewIntent`。修法：`onNewIntent` 只置 armed 并 `decorView.post` 读一次
+（已在前台时系统不再回调 `onResume`，必须自己 post）；`onPause` 递增
+`foregroundSession`；`onResume` 按「armed / 首次 pending 未消费 /
+新前台会话且已消费过」三条件统一重读；读完清 `clipboardPending`。
+不注册后台监听、不加权限、不无条件重读。
+
+**change 拆分**：不新建 change，分别追加进活跃的
+`refine-category-entry-in-record`（记一笔来源字段）与
+`text-intake-diagnosis`（草稿页 + 剪贴板生命周期），避免两层 delta 同改
+同一份 `RecordEditorDialog` / `TextIntakeActivity`。
+新增 `scripts/check_record_source.py` 并挂进双 workflow。
+
+**明确不做**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+备份 DTO 与信封 / CSV 列定义 / `commitTextIntake` 写入口 / 统计口径 /
+金额精度 / 4 Tab / 三条铁律 / 原文落库 / 零新增依赖与权限。
+**v0.2.106 可直接覆盖安装。**

@@ -1233,3 +1233,41 @@ MUST NOT 以「localDate 冗余」为由把第一键换成 `timestamp DESC` 却�
 - **GIVEN** 先记当天 17:00 一笔，再补记当天 08:00 一笔（后者 id 更大）
 - **WHEN** 查看明细
 - **THEN** 17:00 仍排在 08:00 之上
+
+
+### Requirement: 编辑流水保留导入来源且支持手动填写（第 128 批）
+
+系统 SHALL 在 `RecordEditorViewModel` 的编辑态完整回填 `records.importSource` 与
+`records.sourceId`，并在 `save()` 构造 `RecordEntity` 时原样写回；
+MUST NOT 因使用者只调整分类 / 补齐描述或备注而把两列覆盖为 `null`。
+只读详情页的「来源 · 编号」与 CSV 明文导出的 `importSource` / `sourceId` 两列
+SHALL 在编辑后保持可读。
+
+系统 SHALL 允许在记一笔里手动填写来源名与交易编号，复用既有两列，
+MUST NOT 新增表字段、MUST NOT 新增 Migration、MUST NOT 存整段原文。
+归一化规则 SHALL 由 `core/RecordSourceRules` 单一出口定义：
+两者皆空写 `null / null`（普通手工流水，不参与唯一约束）；
+一空一非空 SHALL 拦截并提示「来源与交易编号请同时填写或同时留空」；
+两者皆有值 SHALL 在保存前查 `records(importSource, sourceId)` 复合唯一键，
+编辑态查重 MUST 排除当前 `recordId`，
+MUST NOT 依赖 SQLite 唯一索引抛原始异常给使用者。
+
+#### Scenario: 自动记账流水改分类不丢来源
+
+- **GIVEN** 一笔由支付宝分享落库的流水，带 `importSource=alipay` 与订单号
+- **WHEN** 在明细里打开「编辑流水」，只把分类改成「餐饮 / 正餐」并保存
+- **THEN** 详情页仍显示「来源 alipay · 订单号」，CSV 导出仍带两列
+- **AND** 分类改动生效，余额如实重算
+
+#### Scenario: 自定义来源手工填写
+
+- **GIVEN** 新建一笔手工支出
+- **WHEN** 点第二排「来源」chip，写来源名「京东」与编号「JD-20261203-9」并保存
+- **THEN** 落库成功，chip 显示有值小圆点，详情页显示「来源 京东 · JD-20261203-9」
+- **AND** 再次用同一来源名 + 编号保存另一笔时被拦截并提示重复
+
+#### Scenario: 编辑态不改来源也能直接保存
+
+- **GIVEN** 一笔带来源的流水
+- **WHEN** 打开编辑、什么都不改直接点保存
+- **THEN** 不误判「该来源与交易编号已存在」，保存成功

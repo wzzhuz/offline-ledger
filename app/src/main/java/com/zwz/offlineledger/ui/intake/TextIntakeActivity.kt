@@ -118,6 +118,11 @@ class TextIntakeActivity : FragmentActivity() {
     private var lockCleared = false
     /** 第 102 批：最近一次启动是否来自剪贴板/桌面图标，决定返回键是否回主账本。 */
     private var lastLaunchWasClipboard = false
+    /** 第 128 批：onPause 递增的前台会话号，供 onResume 判断「是不是新的一次唤起」。 */
+    private var foregroundSession = 0
+    private var lastClipboardSession = -1
+    /** 第 128 批：onNewIntent 只置位，MUST NOT 在窗口持焦点前同步读剪贴板。 */
+    private var clipboardRelaunchArmed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -675,9 +680,34 @@ class TextIntakeActivity : FragmentActivity() {
      * onCreate 阶段窗口还没 resume，读到的必然是 null/空。
      * 改到 onResume 之后（再叠 decorView.post 兜 ROM 差异）且应用锁解锁后读一次。
      */
+    /** 第 128 批：窗口离开前台记一次会话，供 onResume 识别「又被唤起」。 */
+    override fun onPause() {
+        super.onPause()
+        foregroundSession++
+    }
+
+    /**
+     * 第 128 批：第二次点桌面「剪贴板记账」可能只把已有窗口切前、不回调
+     * `onNewIntent`（第 102 批的 singleTask 只解决「主 App 打开时点了没反应」）。
+     * 故 MUST NOT 唯一依赖 onNewIntent：这里按「显式 armed / 首次 pending 未消费 /
+     * 新前台会话且已消费过」三种情况统一重读，consumed 护栏保证只读一次。
+     */
     override fun onResume() {
         super.onResume()
-        if (clipboardPending && lockCleared) {
+        if (!lockCleared) return
+        if (isClipboardLaunch(intent)) {
+            val shouldRead = clipboardRelaunchArmed ||
+                (clipboardPending && !clipboardConsumed) ||
+                (clipboardConsumed && foregroundSession != lastClipboardSession)
+            if (shouldRead) {
+                clipboardPending = true
+                clipboardConsumed = false
+                autoCommitStarted = false
+                activeDraft.value = null
+                intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…")
+                window.decorView.post { maybeReadClipboard() }
+            }
+        } else if (clipboardPending && !clipboardConsumed) {
             window.decorView.post { maybeReadClipboard() }
         }
     }
@@ -696,9 +726,16 @@ class TextIntakeActivity : FragmentActivity() {
         if (isClipboardLaunch(intent)) {
             clipboardPending = true
             clipboardConsumed = false
+            clipboardRelaunchArmed = true
             source = "clipboard"
+            initialRaw = ""
+            rawTextState.value = ""
             intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…")
-            maybeReadClipboard()
+            // 第 128 批：MUST NOT 同步读。onNewIntent 早于窗口持焦点，读到空会把
+            // 状态锁死在「未收到文本」；decorView.post 落到焦点之后。
+            // Activity 已在前台时系统只回调 onNewIntent、不再回调 onResume，
+            // 所以这里必须自己 post 一次；随后若 onResume 也来，consumed 挡住第二次。
+            window.decorView.post { maybeReadClipboard() }
         } else {
             val ex = extract(this, intent)
             clipboardPending = false
@@ -714,6 +751,8 @@ class TextIntakeActivity : FragmentActivity() {
     private fun maybeReadClipboard() {
         if (!clipboardPending || clipboardConsumed) return
         clipboardConsumed = true
+        clipboardRelaunchArmed = false
+        lastClipboardSession = foregroundSession
         reloadClipboard()
     }
 
@@ -733,6 +772,8 @@ class TextIntakeActivity : FragmentActivity() {
         rawTextState.value = t
         activeDraft.value = null
         autoCommitStarted = false
+        // 第 128 批：读完清 pending，避免残留状态让后续 onResume 误判。
+        clipboardPending = false
         if (t.isBlank()) {
             intakeStatus.value = UiStatus(
                 "未收到文本",
@@ -1007,6 +1048,8 @@ private fun DraftForm(
     onSave: (TextIntakeCommitDraft) -> Unit,
 ) {
     var amount by remember { mutableStateOf(initial.amountYuan) }
+    /** 第 128 批：来源名与来源号都解锁；默认 alipay / wechat，允许自定义来源。 */
+    var importSource by remember { mutableStateOf(initial.importSource) }
     var sourceId by remember { mutableStateOf(initial.sourceId) }
     var counterparty by remember { mutableStateOf(initial.counterparty) }
     var categoryId by remember { mutableStateOf(initial.categoryId) }
@@ -1017,8 +1060,9 @@ private fun DraftForm(
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showAccountPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initial.sourceId, initial.amountYuan, initial.counterparty, initial.categoryId, initial.accountId) {
+    LaunchedEffect(initial.importSource, initial.sourceId, initial.amountYuan, initial.counterparty, initial.categoryId, initial.accountId) {
         amount = initial.amountYuan
+        importSource = initial.importSource
         sourceId = initial.sourceId
         counterparty = initial.counterparty
         categoryId = initial.categoryId
@@ -1062,12 +1106,20 @@ private fun DraftForm(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("预填草稿（未自动写库）", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("实付金额") }, modifier = Modifier.fillMaxWidth())
-            // 来源号是幂等键，MUST NOT 让使用者编辑。
+            // 第 128 批翻转：来源名 / 来源号改为可编辑，仍走 commitTextIntake 的
+            // importSource + sourceId 复合唯一键去重；原文依旧只留内存，绝不入库。
+            OutlinedTextField(
+                value = importSource,
+                onValueChange = { importSource = it },
+                label = { Text("来源名（可改，如 京东）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 value = sourceId,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("来源号 / 订单号（只读）") },
+                onValueChange = { sourceId = it },
+                label = { Text("交易编号 / 订单号（可改）") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(value = counterparty, onValueChange = { counterparty = it }, label = { Text("收款方") }, modifier = Modifier.fillMaxWidth())
@@ -1089,11 +1141,14 @@ private fun DraftForm(
                 val cents = TextIntakeInspector.yuanToCentsAbs(amount.trim())
                 if (cents == null || cents <= 0L) {
                     error = "金额格式不对（支持 12 / 12.5 / 12.50）"
+                } else if (importSource.isBlank()) {
+                    error = "来源名不能为空"
                 } else if (sourceId.isBlank()) {
                     error = "来源号不能为空"
                 } else {
                     val amountEdited = amount.trim().removePrefix("-") != initial.amountYuan
                     val edited = initial.copy(
+                        importSource = importSource.trim(),
                         sourceId = sourceId.trim(),
                         amountCents = cents,
                         amountYuan = amount.trim().removePrefix("-"),

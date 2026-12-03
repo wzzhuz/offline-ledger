@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.106"' not in gd_raw:
-        e.append("版本号未升 0.2.106")
+    if 'defaultVersionName = "0.2.107"' not in gd_raw:
+        e.append("版本号未升 0.2.107")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -274,7 +274,7 @@ def main():
               "clipboardPending", "clipboardConsumed", "lockCleared", '"clipboard_pending"',
               '"读取中"', "isClipboardLaunch(", "ALIAS_CLASS",
               "从剪贴板识别", "CategorySelectDialog(", "AccountSelectDialog(",
-              "categoryTouched", "readOnly = true", "categoriesForPicker(", "accountsForPicker(",
+              "categoryTouched", "importSource = importSource.trim()", "categoriesForPicker(", "accountsForPicker(",
               "matchAccountId(", "inferCategoryId(d.counterparty"]:
         if k not in act4:
             e.append("Activity 缺第 101 批能力：" + k)
@@ -334,6 +334,29 @@ def main():
     set107 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsScreen.kt")
     if 'title = "自动记账"' not in set107:
         e.append("第 107 批设置一级菜单 MUST 去掉「/ 文本诊断」")
+# ---- 第 128 批：草稿来源可编辑 / 前台会话重读（MUST NOT 唯一依赖 onNewIntent） ----
+    act128 = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
+    for k in ["override fun onPause()", "foregroundSession",
+              "clipboardRelaunchArmed", "lastClipboardSession",
+              "clipboardPending = false", "importSource = importSource.trim()",
+              '来源名（可改，如 京东）', '交易编号 / 订单号（可改）',
+              '来源名不能为空']:
+        if k not in act128:
+            e.append("Activity 缺第 128 批能力：" + k)
+    draft = act128.split("private fun DraftForm(", 1)[-1]
+    if "readOnly = true" in draft:
+        e.append("第 128 批草稿页来源号 MUST NOT 仍是只读")
+    if "importSource = importSource.trim()" not in draft:
+        e.append("草稿保存 MUST 写回改过的来源名")
+    ni = act128.split("override fun onNewIntent(", 1)[-1].split(
+        "private fun maybeReadClipboard(", 1)[0]
+    if "clipboardRelaunchArmed = true" not in ni:
+        e.append("onNewIntent 剪贴板分支未置 armed")
+    if "window.decorView.post { maybeReadClipboard() }" not in ni:
+        e.append("onNewIntent MUST 用 decorView.post 落到窗口持焦点之后")
+    if "            maybeReadClipboard()" in ni:
+        e.append("onNewIntent MUST NOT 同步读剪贴板")
+
 # ---- 第 102 批：整数金额 / 桌面图标可进 / 返回主账本 / 文本特征分类 ----
     man5 = C("app/src/main/AndroidManifest.xml")
     for k in ['android:launchMode="singleTask"',

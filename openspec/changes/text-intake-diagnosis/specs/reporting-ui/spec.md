@@ -309,15 +309,25 @@ SHALL 同时在 `TextIntakeActivity` 标题行与记一笔页顶栏提供「从�
 `extract()` MUST NOT 在 `onCreate` 阶段读 `primaryClip`（窗口无焦点时必为空）；
 SHALL 先显示「读取中」中间态，MUST NOT 闪一下「未收到文本」误导使用者；
 读空时 SHALL 给出「剪贴板为空或不是文本」的明确指引。
-Activity 已在前台再次被唤起时 SHALL 经 `onNewIntent` 重新读一次，
-且一次性标记 MUST 防止同一笔被处理两次。MUST NOT 注册后台剪贴板监听。
+**第 128 批翻转**：Activity 已在前台再次被唤起时 MUST NOT 唯一依赖
+`onNewIntent`（部分 ROM 只把已有 `singleTask` 窗口切前，不回调它）。
+`onNewIntent` 剪贴板分支 SHALL 只置 armed 状态并用 `decorView.post` 读一次，
+MUST NOT 同步读剪贴板（早于窗口持焦点会读到空，把状态锁死在「未收到文本」）；
+`onResume` SHALL 按「显式 armed / 首次 pending 未消费 / 新前台会话且已消费过」
+三种情况统一重读，`onPause` SHALL 递增前台会话号。
+一次性标记 MUST 防止同一笔被处理两次；读完 SHALL 清 `clipboardPending`。
+MUST NOT 注册后台剪贴板监听、MUST NOT 每次 `onResume` 无条件重读。
 
 预填草稿 SHALL 保留轻量表单，MUST NOT 换成完整记一笔页（会丢 `importSource + sourceId`
 去重键且拖长路径）。分类 SHALL 用 `CategorySelectDialog`（含二级），
 默认值 SHALL 为按交易对方从历史推断的分类，使用者可改可清空；
 账户 SHALL 用 `AccountSelectDialog`，带尾号且唯一命中时预选，
 不带尾号的支付方式 SHALL 留空由使用者选择，MUST NOT 猜账户。
-来源号 SHALL 只读，MUST NOT 允许编辑。
+**第 128 批翻转**：来源名与来源号 SHALL **可编辑**（原「只读」已作废）。
+默认值为识别出的 `alipay` / `wechat`，允许改为自定义来源名与交易编号；
+保存 SHALL 仍走 `commitTextIntake` 的 `importSource + sourceId` 去重，
+MUST NOT 把整段原文写入账本。翻转理由：使用者需要补齐复制内容里缺失的字段，
+以及为支付宝 / 微信之外的来源手工登记编号，而不是被只读框挡住。
 `commitTextIntake` 在草稿给出明确 `accountId` 时 SHALL 直接使用该账户，
 MUST NOT 再以「账户信息缺失」拦下无尾号账户；
 使用者操作过分类时 SHALL 以选择器结果为准（清空即留空），
@@ -434,3 +444,18 @@ SHALL 回到主账本；从分享 / 文本选择菜单进入时 SHALL 保持 `fi
 - **WHEN** 首次启动自动记账页
 - **THEN** 该行收进结构化列表，patch 里只剩状态词增补与注释，MUST NOT 重复迁移
 - **AND** 规则增补框不再出现「文本分类」字样
+
+
+#### Scenario: 不关窗口再次点桌面图标（第 128 批）
+
+- **GIVEN** 自动记账窗口仍在前台，第一笔已识别完，使用者复制了**新**文本
+- **WHEN** 回到桌面再点一次「剪贴板记账」
+- **THEN** 无论系统是否回调 `onNewIntent`，都 SHALL 重新读到新文本并重新识别
+- **AND** 不会因 `clipboardConsumed` 残留而停在上一笔结果或「未收到文本」
+- **AND** 同一份原文再点一次仍被复合唯一键去重，不重复落库
+
+#### Scenario: 草稿页补齐自定义来源
+
+- **GIVEN** 一段未自动落库的原文形成预填草稿
+- **WHEN** 把来源名改成「京东」、补上交易编号后手工保存
+- **THEN** 落库成功且带上新来源名与编号，原文仍不入库

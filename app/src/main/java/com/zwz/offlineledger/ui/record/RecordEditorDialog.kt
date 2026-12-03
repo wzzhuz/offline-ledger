@@ -304,7 +304,8 @@ fun RecordEditorDialog(
                     onNote = { activeSheet = EntrySheet.NOTE },
                     onTag = { showTagPicker = true },
                     onExtra = { activeSheet = EntrySheet.EXTRA },
-                    onInstallment = { activeSheet = EntrySheet.INSTALLMENT }
+                    onInstallment = { activeSheet = EntrySheet.INSTALLMENT },
+                    onSource = { activeSheet = EntrySheet.SOURCE }
                 )
                 CalculatorKeypad { key -> vm.onKey(key) }
 
@@ -379,6 +380,12 @@ fun RecordEditorDialog(
                 onDismiss = { activeSheet = null }
             )
         }
+        EntrySheet.SOURCE -> SourceSheet(
+            state = state,
+            onSource = vm::setImportSource,
+            onId = vm::setSourceId,
+            onDismiss = { activeSheet = null }
+        )
         null -> Unit
     }
 
@@ -751,13 +758,58 @@ private fun borderlessFieldColors() = OutlinedTextFieldDefaults.colors(
  * 第 80 批：键盘上方 chip 的目标；标签直接复用既有 TagPickerDialog，不进枚举。
  * 第 104 批 2A：补 INSTALLMENT，与优惠 / 备注 / 模板共用 BottomPickerSheet 壳。
  */
-private enum class EntrySheet { ACCOUNT, TEMPLATE, NOTE, EXTRA, INSTALLMENT }
+private enum class EntrySheet { ACCOUNT, TEMPLATE, NOTE, EXTRA, INSTALLMENT, SOURCE }
 
 /**
  * 一羽式底部 sheet：沿用项目既有 `Dialog` + `Alignment.BottomCenter` + `Surface`，
  * MUST NOT 引入 ExperimentalMaterial3Api 的 ModalBottomSheet（T12 惯例）。
  * 同包 TemplateQuickPick.kt 复用此壳，故不加 private。
  */
+/**
+ * 第 128 批：来源名 + 交易编号的手动编辑弹层。
+ *
+ * 复用既有 `importSource` / `sourceId` 两列，**不新增表字段、不存原文**。
+ * 快捷填入刻意用自动记账落库的 `alipay` / `wechat` 原值（不是中文），
+ * 否则同一订单号会因来源名不同而绕过复合唯一索引，造成重复记账。
+ * 自定义来源（京东 / 云闪付 / 现金票号…）直接手输来源名即可。
+ */
+@Composable
+private fun SourceSheet(
+    state: EditorState,
+    onSource: (String) -> Unit,
+    onId: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BottomPickerSheet(title = "来源与交易编号", onDismiss = onDismiss) {
+        Text(
+            "自动记账 / 导入的记录自带来源名与编号；手工记账也可自己填。两项须同时填写或同时留空。",
+            style = MaterialTheme.typography.bodySmall,
+            color = LedgerColors.Neutral
+        )
+        OutlinedTextField(
+            value = state.importSource,
+            onValueChange = onSource,
+            label = { Text("来源名（如 alipay / wechat / 京东）") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { onSource("alipay") }) { Text("支付宝") }
+            TextButton(onClick = { onSource("wechat") }) { Text("微信") }
+        }
+        OutlinedTextField(
+            value = state.sourceId,
+            onValueChange = onId,
+            label = { Text("交易编号 / 订单号") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        )
+        TextButton(onClick = { onSource(""); onId(""); onDismiss() }) {
+            Text("清空来源")
+        }
+    }
+}
+
 @Composable
 fun BottomPickerSheet(
     title: String,
@@ -871,7 +923,8 @@ private fun EntryChipBar(
     onNote: () -> Unit,
     onTag: () -> Unit,
     onExtra: () -> Unit,
-    onInstallment: () -> Unit
+    onInstallment: () -> Unit,
+    onSource: () -> Unit
 ) {
     val isTransfer = state.type == RecordType.TRANSFER
     val chosenId = if (state.type == RecordType.EXPENSE)
@@ -904,25 +957,34 @@ private fun EntryChipBar(
         if (isTransfer) 1.6f else if (state.type == RecordType.EXPENSE) 1.1f else 1.3f,
         state.extraExpr.isNotBlank(), onExtra)
     val tagChip = EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
+    // 第 128 批：来源放第二排，与优惠 / 分期 / 标签 / 模板同族；
+    // 有值时右上角小圆点。支出新建态第二排 5 枚，权重合计 4.7，
+    // 360dp 可用约 304dp → 每权重 64dp，最窄 0.9 仍有约 58dp，远超 40dp 点击区。
+    val sourceChip = EntryChip(
+        "来源", 0.9f,
+        state.importSource.isNotBlank() || state.sourceId.isNotBlank(),
+        onSource
+    )
 
     val row1: List<EntryChip>
     val row2: List<EntryChip>
     when {
         isTransfer -> {
             row1 = listOf(noteChip, extraChip)
-            row2 = listOf(tagChip) + templateChips
+            row2 = listOf(tagChip, sourceChip) + templateChips
         }
         state.type == RecordType.EXPENSE -> {
             row1 = listOf(accountChip, categoryChip, noteChip)
             row2 = listOf(
                 extraChip,
                 EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
-                tagChip
+                tagChip,
+                sourceChip
             ) + templateChips
         }
         else -> {
             row1 = listOf(accountChip, categoryChip, noteChip)
-            row2 = listOf(extraChip, tagChip) + templateChips
+            row2 = listOf(extraChip, tagChip, sourceChip) + templateChips
         }
     }
 

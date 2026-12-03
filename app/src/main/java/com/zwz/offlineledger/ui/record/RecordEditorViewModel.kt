@@ -59,7 +59,11 @@ data class EditorState(
     /** 每月账单日 1~28 文本；留空 = 按 1 日。 */
     val installmentBillingDay: String = "",
     /** 编辑态回填的结清标记；关闭分期 / 改类型时计划整体删除。 */
-    val installmentSettled: Boolean = false
+    val installmentSettled: Boolean = false,
+    /** 第 128 批：导入来源名；编辑态 MUST 回填，MUST NOT 被 save() 抹成 null。 */
+    val importSource: String = "",
+    /** 第 128 批：来源系统内的交易编号，与 importSource 成对。 */
+    val sourceId: String = ""
 )
 
 class RecordEditorViewModel(
@@ -233,7 +237,11 @@ class RecordEditorViewModel(
                         installmentPeriods = existingPlan?.totalPeriods?.toString() ?: "",
                         installmentFirstYm = existingPlan?.firstYearMonth?.toString() ?: "",
                         installmentBillingDay = existingPlan?.billingDayOfMonth?.toString() ?: "",
-                        installmentSettled = existingPlan?.settled ?: false
+                        installmentSettled = existingPlan?.settled ?: false,
+                        // 第 128 批：分享 / 剪贴板 / CSV / FF3 来的两列回填进编辑态，
+                        // 否则「只改分类、直接保存」会把它们整行写成 null。
+                        importSource = r.importSource.orEmpty(),
+                        sourceId = r.sourceId.orEmpty()
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -370,6 +378,15 @@ class RecordEditorViewModel(
     /** 仅转账：切换「手续费 / 转账优惠」。 */
     fun setExtraAsDiscount(v: Boolean) {
         _state.value = _state.value.copy(extraAsDiscount = v)
+    }
+
+    /** 第 128 批：来源名 / 交易编号的手动编辑入口（含自定义来源）。 */
+    fun setImportSource(v: String) {
+        _state.value = _state.value.copy(importSource = v)
+    }
+
+    fun setSourceId(v: String) {
+        _state.value = _state.value.copy(sourceId = v)
     }
 
     /** 阶段 8：键入一两个字即从全部历史交易对方模糊联想。 */
@@ -588,6 +605,20 @@ class RecordEditorViewModel(
             }
         }
 
+        // 第 128 批：来源字段成对校验 + 唯一键预检（编辑态 MUST 排除自身）。
+        // 不依赖 SQLite 唯一索引抛原始异常，先给使用者一句看得懂的话。
+        val normalizedSource = com.zwz.offlineledger.core.RecordSourceRules
+            .normalize(s.importSource, s.sourceId)
+            .getOrElse { return it.message ?: "来源信息不完整" }
+        if (normalizedSource.importSource != null) {
+            val src = normalizedSource.importSource!!
+            val sid = normalizedSource.sourceId!!
+            val duplicates = if (editingId != null)
+                recordDao.countByImportSourceExcept(src, sid, editingId!!)
+            else recordDao.countByImportSource(src, sid)
+            if (duplicates > 0) return "该来源与交易编号已存在，请检查是否重复记账"
+        }
+
         val entity = RecordEntity(
             id = editingId ?: 0L,
             type = s.type,
@@ -604,7 +635,10 @@ class RecordEditorViewModel(
             counterparty = s.counterparty.trim(),
             description = s.description.trim(),
             discountCents = discountCents,
-            feeCents = feeCents
+            feeCents = feeCents,
+            // 第 128 批：编辑态原样写回，详情页「来源 · 编号」与 CSV 导出不再丢失。
+            importSource = normalizedSource.importSource,
+            sourceId = normalizedSource.sourceId
         )
         return try {
             val perCents = installmentPerCents

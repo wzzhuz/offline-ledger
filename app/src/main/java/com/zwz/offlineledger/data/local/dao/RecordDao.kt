@@ -615,6 +615,13 @@ interface RecordDao {
     suspend fun countByImportSource(source: String, id: String): Int
 
     /**
+     * 第 128 批：编辑态来源字段预检 MUST 排除自身，
+     * 否则「什么都不改直接保存」会把当前记录自己误判成重复。
+     */
+    @Query("SELECT COUNT(*) FROM records WHERE importSource = :source AND sourceId = :id AND id <> :excludeId")
+    suspend fun countByImportSourceExcept(source: String, id: String, excludeId: Long): Int
+
+    /**
      * 第 23 批：手工流水 vs 第三方账单的「疑似匹配」只读查询。
      * 只按金额分 + 账户 + localDate 窗口找候选，刻意不比较备注文本：
      * 「盒马」与「南京盒马网络科技有限公司」永远不相等。
