@@ -370,9 +370,27 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(description = v)
     }
 
-    /** 第 67 批：附加金额（正数输入，单位元）；负数语义由 extraAsDiscount 表达。 */
+    /**
+     * 第 67 批：附加金额（正数输入，单位元）；负数语义由 extraAsDiscount 表达。
+     * 第 129 批：配合数字键盘做输入过滤，只留数字与一个小数点。
+     * 负号 MUST NOT 进文本 —— `Cents.fromYuan` 会接受负号，但校验要求 d > 0，
+     * 留着只会换来一句报错；多小数点与字母一律丢弃。
+     * 过滤在 ViewModel 单一出口，MUST NOT 散到 UI 的 onValueChange。
+     */
     fun setExtra(v: String) {
-        _state.value = _state.value.copy(extraExpr = v)
+        val cleaned = buildString {
+            var dotSeen = false
+            for (ch in v) {
+                when {
+                    ch.isDigit() -> append(ch)
+                    ch == '.' && !dotSeen -> {
+                        dotSeen = true
+                        append(ch)
+                    }
+                }
+            }
+        }
+        _state.value = _state.value.copy(extraExpr = cleaned)
     }
 
     /** 仅转账：切换「手续费 / 转账优惠」。 */

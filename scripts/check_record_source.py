@@ -101,8 +101,8 @@ def main():
                  ('docs/页面优化经验与避坑指南.md', '§7.109')]:
         if k not in read(p):
             e.append('文档未登记: ' + p + ' / ' + k)
-    if 'defaultVersionName = "0.2.107"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.107')
+    if 'defaultVersionName = "0.2.108"' not in read('app/build.gradle.kts'):
+        e.append('版本号未升 0.2.108')
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_record_source.py' not in read(wf):
             e.append(wf + ' 未接入第 128 批静态检查')

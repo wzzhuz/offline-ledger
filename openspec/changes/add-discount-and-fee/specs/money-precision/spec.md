@@ -21,3 +21,12 @@ CSV 导出 SHALL 由 `Long` 分经 `BigDecimal` 换算成元两位小数，
 - **WHEN** 编辑一条带优惠的流水
 - **THEN** 原价输入框由 `amount + discount` 推导回填
 - **AND** 保存时只写 `amountCents` 与 `discountCents`，MUST NOT 写原价列
+
+
+#### Scenario: 优惠大于实付不产生第二真相源（第 129 批）
+
+- **GIVEN** 实付 5.00、优惠 10.00
+- **WHEN** 保存并回读
+- **THEN** `amountCents=500`、`discountCents=1000` 两列各自独立，
+  账单金额 1500 由整数加法推导，MUST NOT 落第三列
+- **AND** 所有求和仍只取 `amountCents`，优惠不参与统计

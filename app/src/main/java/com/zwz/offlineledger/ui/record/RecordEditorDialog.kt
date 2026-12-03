@@ -684,6 +684,9 @@ private fun ExtraAmountSection(
                 label = { Text("$label（元）") },
                 placeholder = { Text("0.00") },
                 singleLine = true,
+                // 第 129 批：优惠 / 手续费是金额，MUST 调起数字键盘。
+                // 与同文件「每期金额」、详情页「金额（元）」同一写法，零新增依赖。
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
             ExtraAmountSummary(state = state, label = label)
@@ -715,10 +718,12 @@ private fun ExtraAmountSummary(state: EditorState, label: String) {
             "实际扣款" to Cents(amount + signedFee).toYuanString()
         )
     } else {
+        // 第 129 批：术语与使用者口径对齐 —— 上方大字是「实付」，
+        // 真正 15 元的是「账单金额（原价）」。不新增任何说明长句。
         listOf(
-            "原始金额" to Cents(amount + extra).toYuanString(),
+            "账单金额（原价）" to Cents(amount + extra).toYuanString(),
             "优惠" to Cents(extra).toYuanString(),
-            "实际金额" to Cents(amount).toYuanString()
+            "实付（上方金额）" to Cents(amount).toYuanString()
         )
     }
     Column(modifier = Modifier.padding(vertical = 4.dp)) {

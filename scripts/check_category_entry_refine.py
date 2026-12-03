@@ -108,8 +108,8 @@ def main():
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_category_entry_refine.py' not in read(wf):
             e.append(wf + ' 未接入新静态检查')
-    if 'defaultVersionName = "0.2.107"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.107')
+    if 'defaultVersionName = "0.2.108"' not in read('app/build.gradle.kts'):
+        e.append('版本号未升 0.2.108')
     # 防复发：纯 JVM 单测的 row() helper 只接受 3 个参数（第 122 批首推 CI 编译错）
     tst = read('app/src/test/java/com/zwz/offlineledger/core/PresetCategorySyncTest.kt')
     for m in re.finditer(r'(?<![A-Za-z])row\(([^)]*)\)', tst):

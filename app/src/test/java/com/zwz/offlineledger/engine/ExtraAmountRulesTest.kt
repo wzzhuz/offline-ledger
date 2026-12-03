@@ -17,14 +17,27 @@ class ExtraAmountRulesTest {
         )
     }
 
+    /** 第 129 批翻转：只拦 0 / 负数，MUST NOT 再拿实付列当优惠上界。 */
     @Test
-    fun `02 优惠必须为正且不超过账单金额`() {
+    fun `02 优惠必须为正 上界已翻转`() {
         assertNotNull(ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, 0L, null))
         assertNotNull(ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, -1L, null))
-        assertNotNull(ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, 47_002L, null))
-        assertNull(
-            ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, 47_001L, null)
-        )
+        assertNull(ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, 47_002L, null))
+        assertNull(ExtraAmountRules.validate(RecordType.EXPENSE, 47_001L, 47_001L, null))
+        // 账单金额（原价）= 实付 + 优惠，大于实付是常态。
+        assertNull(ExtraAmountRules.validate(RecordType.EXPENSE, 500L, 1_000L, null))
+        assertNull(ExtraAmountRules.validate(RecordType.INCOME, 500L, 1_000L, null))
+    }
+
+    /** 第 129 批：实付 5.00 / 优惠 10.00 / 账单金额 15.00。 */
+    @Test
+    fun `08 优惠大于实付仍合法 原价 15`() {
+        val paid = 500L      // 5.00 元，主金额与统计口径
+        val discount = 1_000L // 10.00 元，无门槛券 / 满减
+        assertNull(ExtraAmountRules.validate(RecordType.EXPENSE, paid, discount, null))
+        assertEquals(1_500L, ExtraAmountRules.originalCents(paid, discount))
+        // 真相源不动：统计、预算、余额联动仍只按实付 5.00 计。
+        assertEquals(500L, paid)
     }
 
     @Test

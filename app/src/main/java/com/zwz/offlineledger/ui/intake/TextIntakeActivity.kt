@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1105,7 +1107,15 @@ private fun DraftForm(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("预填草稿（未自动写库）", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("实付金额") }, modifier = Modifier.fillMaxWidth())
+            // 第 129 批：草稿页实付金额也调数字键盘，与记一笔优惠输入框同款。
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = { Text("实付金额") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
             // 第 128 批翻转：来源名 / 来源号改为可编辑，仍走 commitTextIntake 的
             // importSource + sourceId 复合唯一键去重；原文依旧只留内存，绝不入库。
             OutlinedTextField(

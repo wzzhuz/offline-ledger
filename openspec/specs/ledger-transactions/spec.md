@@ -1271,3 +1271,16 @@ MUST NOT 依赖 SQLite 唯一索引抛原始异常给使用者。
 - **GIVEN** 一笔带来源的流水
 - **WHEN** 打开编辑、什么都不改直接点保存
 - **THEN** 不误判「该来源与交易编号已存在」，保存成功
+
+
+### Requirement: 优惠上界翻转（第 129 批）
+
+系统 SHALL 允许优惠金额大于实付金额：`ExtraAmountRules.validate`
+对 `discountCents` 只校验 `d > 0`，MUST NOT 以 `amountCents` 作上界，
+MUST NOT 返回「优惠金额不能超过账单金额」。账单金额（原价）SHALL 由
+`amountCents + discountCents` 推导。第 67 批把竞品手册的「账单金额」
+错安到实付列，制造了「实付 5 / 优惠 10」被误拦的假阳性，本批显式翻转。
+所有 `SUM(amountCents)` 统计 / 预算 / 图表 / 余额联动、CSV 列与
+`duplicateKey()` SHALL 零改动；自动记账算术护栏与转账 `abs(fee) < amount`
+SHALL 保持原样。额度、符号与校验细节以活跃 change
+`add-discount-and-fee` 的 delta 为准。

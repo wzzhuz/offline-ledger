@@ -19,10 +19,23 @@ MUST NOT 改变 CSV `duplicateKey()` 与账户复合匹配键。
 - **THEN** 落库 `amountCents=47001`、`discountCents=2999`
 - **AND** 统计与预算按 47001 计，详情页显示原价 500.00
 
-#### Scenario: 优惠非法输入被拦截
+#### Scenario: 优惠非法输入被拦截（第 129 批翻转）
 
-- **WHEN** 优惠为 0、负数或大于账单金额
+**第 129 批修订**：原文「大于账单金额」是第 67 批把竞品手册的「账单金额」
+错安到实付列上的假阳性，已删除。账单金额（原价）= `amountCents + discountCents`，
+优惠大于实付合法。
+
+- **WHEN** 优惠为 0 或负数
 - **THEN** 保存前拦截并提示，MUST NOT 静默落库
+- **AND** 优惠大于 `amountCents` 时 SHALL 放行，MUST NOT 拦截
+
+#### Scenario: 优惠大于实付（第 129 批）
+
+- **GIVEN** 一笔账单金额 15.00 的支出，用 10.00 元券后实付 5.00
+- **WHEN** 记一笔填「实付 5.00 / 优惠 10.00」并保存
+- **THEN** 落库 `amountCents=500`、`discountCents=1000`，保存成功
+- **AND** 原价推导为 1500，明细划线显示 15.00，统计与余额按 500 计
+- **AND** 转账手续费 `abs(fee) < amount` 约束 SHALL 保持原样
 
 ### Requirement: 转账手续费参与余额且不进收支
 
@@ -67,3 +80,15 @@ MUST NOT 给 `SETTLEMENT` 附加金额、MUST NOT 自动补一笔独立冲减流
 - **WHEN** 一笔退款 / 报销收回款带附加金额
 - **THEN** `ExtraAmountRules.validate` 拒绝保存
 - **AND** `linkedRecordId` 仍只指向原支出流水
+
+
+### Requirement: 优惠校验不把实付列当上界（第 129 批）
+
+`ExtraAmountRules.validate` SHALL 对 EXPENSE / INCOME 的 `discountCents`
+只校验 `d > 0`，MUST NOT 校验 `d <= amountCents`，MUST NOT 返回
+「优惠金额不能超过账单金额」。系统 SHALL 以
+`originalCents(amountCents, discountCents) = amountCents + discountCents`
+推导账单金额（原价），该值 SHALL 大于或等于实付。
+MUST NOT 因此改写 `SUM(amountCents)` 统计口径、预算、图表、余额联动、
+CSV 列定义或 `duplicateKey()`；自动记账的「原价 = 实付 + 优惠」算术护栏
+SHALL 保持原样。转账 `abs(fee) < amount` SHALL 不受本条影响。

@@ -111,6 +111,7 @@ jobs:
           python3 scripts/check_preset_category_sync.py
           python3 scripts/check_category_entry_refine.py
           python3 scripts/check_record_source.py
+          python3 scripts/check_extra_amount.py
           python3 scripts/check_firefly_mapping.py
 
       - name: 校验固定签名密钥存在

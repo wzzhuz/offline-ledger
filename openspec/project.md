@@ -3083,3 +3083,56 @@ delta / design / `check_text_intake.py` 逐处写明翻转理由，
 - **真机验收仍留 `[ ]`**：`refine-category-entry-in-record` §21 五项、
   `text-intake-diagnosis` §23 五项，共十项待验。
 - 第 126 / 127 批的真机项仍全部 `[ ]`（本轮使用者未回填具体项，按约定不动）。
+
+
+## 第 129 批（v0.2.108）：优惠上界翻转 + 数字键盘 + 术语对齐
+
+**使用者真机反馈两点**：① 记一笔「实付 5 元、优惠 10 元」保存失败，
+提示「优惠金额不能超过账单金额」——实际账单不就是 15 元吗？
+② 优惠金额默认调起的不是数字键盘。
+
+**① 是第 67 批的口径误植，不是新需求**。
+`ExtraAmountRules.validate` 里 `if (d > amountCents) return "优惠金额不能超过账单金额"`
+把一羽 CSV 手册「优惠不能超过账单金额」照搬成了「优惠 ≤ 实付列」。
+但同一份 proposal 第 11 行自己写着官方把「金额」定义为**实际的金额**（实付），
+而本 App 的账单金额（原价）= `amountCents + discountCents`。
+于是这句约束按原价读恒真、按实付读与官方定义自相矛盾 —— 是个假阳性。
+正确做法是**先确认外部口径里每个名词映射到本 App 的哪一列**，
+而不是看到「金额」二字就往 `amountCents` 上套。
+
+**修法（零改表、零改统计口径）**：`validate()` 删上界、只留 `d > 0`；
+`RecordEntity` 注释、单测 02 / 新增 08（实付 5 / 优惠 10 / 原价 15）、
+proposal / design / tasks / 四份 delta / 活文档逐处写明「第 129 批翻转及理由」。
+`amountCents` 仍是实付真相源，`originalCents()` 恒等式、
+全部 `SUM(amountCents)`、CSV 列、`duplicateKey()`、备份 DTO、表结构零改动。
+自动记账那道「原价 = 实付 + 优惠」算术护栏原封不动 —— 放宽上界**不等于**
+放宽误记门槛；支付宝「订单金额 15 / 优惠 10 / 实付 5」原文反而能自动落库了
+（此前会被这句打成 missing 降级草稿）。转账 `abs(fee) < amount` 不动：
+那里 `amount + fee` 是实际扣款，为负是真该拦的。
+
+**术语对齐**：记一笔三行预览与详情页从「原始金额 / 优惠 / 实际金额」
+改为「**账单金额（原价） / 优惠 / 实付（上方金额）**」。
+不新增任何说明长句，只把三个词换成使用者口径，
+顺带让「上方大字是实付、15 元的是账单金额」一眼可分。
+
+**② 优惠输入框确实没设 `keyboardOptions`**。
+加 `KeyboardType.Decimal`（与同文件「每期金额」、详情页「金额（元）」同款，
+两个 import 早已存在，零新增依赖）；并在 `setExtra()` 单一出口过滤为
+「数字 + 至多一个小数点」，挡掉负号 / 字母 / 多小数点 ——
+`KeyboardType.Decimal` 只是 hint，部分输入法仍可粘贴负号，
+而 `Cents.fromYuan` 接受负号、校验又要求 `d > 0`，不过滤只会换来一句报错。
+自动记账草稿页「实付金额」顺手同款。优惠 sheet 不自动聚焦，避开 ROM 闪动。
+
+**CI 补债**：`scripts/check_extra_amount.py` 从 v0.2.47 起就没挂进过任何
+workflow，本批首次挂进 build / release 双 workflow，并加两组新断言
+（不得再出现上界拦截；优惠 / 草稿金额 MUST 带数字键盘 + 过滤）。
+第 67 批的契约终于真正进 CI。
+
+**change 拆分**：不新建 change，追加进仍活跃的 `add-discount-and-fee`
+（同主题、同文件，拆新 change 会两层 delta 同改 `ExtraAmountRules.kt`）。
+其余 12 个活跃 change 与第 126 / 127 / 128 批真机项一律不动。
+
+**明确不做**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+`amountCents` 语义 / 统计与余额口径 / CSV 与备份格式 / 自动记账算术护栏 /
+转账手续费范围 / 自定义键盘组件 / 零新增依赖与权限。
+**v0.2.107 可直接覆盖安装。**

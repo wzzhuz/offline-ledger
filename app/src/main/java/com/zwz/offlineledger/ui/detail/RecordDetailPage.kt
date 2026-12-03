@@ -95,9 +95,10 @@ fun RecordDetailPage(
                 val d = row.discountCents
                 val f = row.feeCents
                 if (type == RecordType.EXPENSE && d != null && d > 0L) {
-                    DetailLine("原始金额", Cents(row.amountCents + d).toYuanString() + " 元")
+                    // 第 129 批：与记一笔三行预览同词，账单金额 = 实付 + 优惠。
+                    DetailLine("账单金额（原价）", Cents(row.amountCents + d).toYuanString() + " 元")
                     DetailLine("优惠", "-" + Cents(d).toYuanString() + " 元")
-                    DetailLine("实际金额", Cents(row.amountCents).toYuanString() + " 元")
+                    DetailLine("实付（上方金额）", Cents(row.amountCents).toYuanString() + " 元")
                 } else if (type == RecordType.TRANSFER && f != null && f > 0L) {
                     DetailLine("手续费", Cents(f).toYuanString() + " 元")
                     DetailLine("转出实际扣款", Cents(row.amountCents + f).toYuanString() + " 元")

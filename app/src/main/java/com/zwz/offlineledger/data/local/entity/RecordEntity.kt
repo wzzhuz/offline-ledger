@@ -62,7 +62,9 @@ data class RecordEntity(
     /**
      * 第 67 批：附加金额（单位分，可空）。`amountCents` 恒为实际金额（实付），
      * 原价 = amountCents + discountCents，MUST NOT 再落一个原价列。
-     * discountCents 仅 EXPENSE / INCOME，MUST 0 < d <= amountCents。
+     * discountCents 仅 EXPENSE / INCOME，MUST d > 0（第 129 批翻转：
+     * 账单金额是 amountCents + discountCents，不是 amountCents，
+     * 拿实付列当优惠上界会在「实付 5 / 优惠 10」这类场景误拦）。
      */
     @ColumnInfo(name = "discountCents") val discountCents: Long? = null,
     /** 仅 TRANSFER；正数=手续费，**负数=转账优惠**（与一羽 CSV 手册一致）。 */
