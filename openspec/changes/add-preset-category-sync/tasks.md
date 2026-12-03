@@ -79,3 +79,30 @@ Actions 制品同名包 3,147,668 B（zip 二次压缩口径，非另一个变�
 **未验**：真机入口可见性、勾选手感、补种后统计即时刷新、R8 包冷启动——
 `restructure-preset-categories` 与 `add-preset-category-sync` 两份 tasks 的真机验收项保持 `[ ]`，
 CI 全绿不得替代真机。本批能力是**提前具备**，不是「已上线稳定版验证通过」。
+
+
+## 8. 第 122 批：Q2=B 字段同步
+
+- [x] 8.1 `PresetCategorySync` 新增 `ExistingRow` / `PresetSyncDiff` / `diff()` /
+      `changedFields()`；`PresetSyncOutcome` 增 `updated`
+- [x] 8.2 `LedgerRepository.presetSyncDiff()` / `importPresetCategories(missing, outdated)`
+      单事务 + 只更新三列 + 二次校验 id
+- [x] 8.3 `PresetCategorySyncScreen` 分两组预览、各自勾选、二次确认、结果提示
+- [x] 8.4 `PresetCategorySyncTest` 新增 diff / 字段边界 / 归档不复活用例
+- [x] 8.5 `check_preset_category_sync.py` 增字段同步断言；
+      `check_category_entry_refine.py` 交叉检查
+- [x] 8.6 `category-stats` 主 spec 第 122 批 ADDED + 本 change delta spec 追加
+- [x] 8.7 `project.md` 第 122 批、活文档 §7.102
+- [ ] 8.8 真机：v0.2.100 老库打开补种页可见两组，勾选确认后养车 10 个二级全启用，
+      且 `isArchived` / `sortOrder` / 历史 `categoryId` 全量不变
+- [ ] 8.9 真机：导入旧加密备份后再补一次，结果与提示一致
+
+## 9. 第 121 批真机验收回填（使用者 2026-12-03 确认）
+
+- [x] 7.1 已从坚果云取到 v0.2.100 包，「记账配置 → 补充预制分类」入口可见
+- [x] 7.2 预览缺失清单、逐条勾选、二次确认、单事务写入整条流程 OK
+- [x] 7.3 补种后记一笔 / 统计候选可见新增分类
+- [x] 9.1 回填说明：使用者确认的是**补种能力本身**；
+      字段同步（8.8 / 8.9）、R8 冷启动、深色模式仍列真机项，不因本条一并勾选
+
+**归档状态**：本 change 第 122 批继续承接 Q2=B，**保持活跃、不归档**。

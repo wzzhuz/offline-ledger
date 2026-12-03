@@ -93,3 +93,68 @@ partition(chosen, occupiedIds)            // 事务内二次校验，占用则�
    缓解：按 Requirement 标题分别 MODIFIED / ADDED，归档合并时 MUST NOT 整块覆盖。
 5. **CI 全绿不替代真机**：R8 包启动、入口可见性、勾选手感、补种后统计是否立即刷新，
    沙盒无法验证，列进 `tasks.md` 真机验收。
+
+
+---
+
+## 6. 第 122 批：Q2=B 字段同步（第 121 批「已存在不补」的边界收窄）
+
+**第 121 批原记录**：「按 id 比对：命中即算已存在、不补，
+无论 `isArchived` / `name` / `enabled` / `sortOrder` 被如何修改，
+MUST NOT 覆盖、改回、复活或重复插入」。
+
+**本批结论：保留骨架，收窄边界**。
+「不覆盖」的边界从**整行**收窄到「除三个清单定义字段外的所有字段」：
+
+```
+PresetCategorySync.diff(preset, existing): PresetSyncDiff
+  missing  = preset 中 id 不在 existingIds 的行（父先子后排序）
+  outdated = preset 中 id 命中，且 name / iconName / enabled 任一不同的行
+             只比较这三个字段；isArchived / sortOrder / type / parentId /
+             level / colorHex 一律不参与比较、更不参与写入
+```
+
+`importPresetCategories(missing, outdated)` 在单个 `db.withTransaction` 内：
+
+1. `missing` 用既有 `partition` 二次校验 id 占用，占用则跳过并列出 id；
+2. `outdated` 按 id 二次查行，行已不存在（被物理删）则跳过并列出 id；
+   存在则 `categoryDao.update(current.copy(name = ..., iconName = ..., enabled = ...))`；
+3. 返回 `PresetSyncOutcome(inserted, updated, skippedIds)`。
+
+**UI**：`PresetSyncUiState` 增加 `outdated: List<PresetCategoryRow>` 与
+`checkedOutdatedIds: Set<Long>`；页面分「缺失项（可补入）」「字段不一致（可同步）」
+两段，各自全选 / 逐条勾选；二次确认弹窗分两行写清将补入 N 条、同步 M 条；
+结果提示同步条数与跳过 id。说明文案明确「只同步名称 / 图标 / 启用态，
+不动归档 / 排序 / 收支类型 / 父子关系」。
+
+**仍然保留的约束**（不是全盘推翻）：
+- 不自动执行，`onCreate` 之外零写库；
+- 不复活归档、不覆盖排序、不改 `type` / `parentId`；
+- 缺失项 id 被占用仍跳过并提示，MUST NOT 改号；
+- `importBackup` 整表替换口径一字不动，恢复后需再来补一次；
+- 账户模板不参与。
+
+**考虑过的其他方案**
+
+| 方案 | 为什么没选 |
+|---|---|
+| A 只管全新库，老库手动改名 / 启用 | 违背「稳定版后继续加预制分类，能力必须提前具备」 |
+| C 定向 `UPDATE` 无条件覆盖 | 会抹掉使用者主动改名 / 停用 / 排序，违反「数据是你的」 |
+| 按名称比对 | 一改名就重复插入（第 121 批已否决） |
+| 同步全部字段（含 sortOrder / enabled / iconName / name） | 会把使用者排序改回清单默认，等于覆盖用户意图 |
+| 冷启动自动 diff 并写入 | 每次启动写库，且用户无法逐条确认 |
+| 为兼容旧 id 只追加 3010、不重排 | Q3 明确 id 可重排；且老库旧名仍留着没解决 |
+
+**留痕理由**：第 51 批以「改名过的算不算缺」否决方案 C，
+第 121 批用「按 id 比对」翻转；本批再把「已存在不补」的一半翻转。
+三次都写进 design，避免有人照着旧表再否决一次。
+
+## 7. 风险
+
+1. **历史流水引用**：字段同步只改 `categories` 三列，不碰 `records`，
+   `categoryId` / `rootCategoryId` 全量不变；单测与静态脚本锁住这一点。
+2. **并发占用 / 物理删除**：预览后被别处写入占了 id、或行被删。
+   缓解：事务内二次校验，跳过并列出 id。
+3. **备份恢复回退**：`importBackup` 整表替换会把旧名写回。
+   缓解：页面与装包说明明确「导入后请再来补一次」，本 change 不改备份闭环。
+4. **深色 / 窄屏下两组预览可读性**：真机验收项覆盖，CI 不替代。

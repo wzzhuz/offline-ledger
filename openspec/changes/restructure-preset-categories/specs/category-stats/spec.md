@@ -202,3 +202,71 @@ SHALL 与之逐行一致（`SeedCatalogTest` 断言）。
 
 **理由**：第 90 批 v3 已按「房子 / 人 / 实物」三段收口；本批只加一个二级表达
 「转出即家庭开支终点」，并把老库生效路径从卸载重装改为显式补种。
+
+
+---
+
+## 第 122 批追加：清单 v5 养车拆分（并入本 change 收口）
+
+## ADDED Requirements
+
+### Requirement: 养车下加油与充电为两个独立二级且整组默认启用
+
+「养车」(3) 下 SHALL 不再存在名为「加油充电」的二级，
+SHALL 为「加油」(3001, `iconKey=gas-station`) 与「充电」(3002, `iconKey=bolt`) 两项，
+按拆分后的顺序整体顺延到 `3001..3010` 共 10 个二级，全部 `enabled=true`。
+`bolt` SHALL 复用现有 key，MUST NOT 新增 drawable 或改动 NOTICE 的 92 个计数。
+每个二级 id SHALL 仍在 `父ID×1000+序号` 段；三处清单 + `SeedData` +
+`CategoryIconKeys` SHALL 逐行一致。
+
+#### Scenario: 全新库记一笔加油与充电
+
+- **GIVEN** 全新安装且未导入旧备份
+- **WHEN** 打开记一笔 → 分类 chip → 养车组
+- **THEN** 可见「加油」与「充电」两格、都无停用红点
+- **AND** 不存在「加油充电」
+
+#### Scenario: 养车整组启用
+
+- **GIVEN** 清单 v5
+- **WHEN** 统计养车下二级
+- **THEN** 10 个全部 `enabled=true`
+- **AND** 其它一级的启用态一字不变
+
+**理由**：油 / 电补能是两种场景；使用者明确全启用，稳定版前可整体重排。
+
+## MODIFIED Requirements
+
+### Requirement: 清单 v5 收口「居住 / 日常 / 购物」边界（完整替换文本）
+
+随包 `assets/default_categories.json` SHALL 为 version 7、116 行
+（一级 16 / 二级 100，启用 66 / 停用 50），支出一级 11 个、收入一级 5 个。
+`SeedData.categories` fallback 与 `app/src/test/resources/default_categories.json`
+SHALL 与之逐行一致（`SeedCatalogTest` 断言）。
+一级「日常」(11) SHALL 默认启用，其下 9 个二级 `11001..11009`（含 11009「家用」）；
+「养车」(3) 下 10 个二级 `3001..3010`（含拆分出的「加油」「充电」）SHALL 全部默认启用。
+「话费」从 `4007` 迁入 `11002`，「保洁搬家」从 `4011` 迁入 `11004` 并改名「家政保洁」；
+「家具家电」从 `4009` 迁入 `5009`；三条旧 id MUST NOT 再出现在清单中。
+「宠物」(8) 与其 7 个二级 SHALL 默认启用；默认停用一级只剩「学习娱乐」(7) 与「人情社交」(9)。
+每个预置 id SHALL 能在 `CategoryIconKeys` 回查到 key 且该 key 有配色；
+第 122 批 MUST NOT 新增 drawable，仍为 92 个。
+
+#### Scenario: 全新安装后的默认快捷栏
+
+- **GIVEN** 全新安装且未导入旧备份
+- **WHEN** 首次打开记一笔
+- **THEN** 默认可见支出一级含「日常」「养车」「宠物」，不含「学习娱乐」「人情社交」
+- **AND** 「日常」下可见理发美容 / 话费 / 快递邮寄 / 家政保洁 / 家用
+- **AND** 「养车」下可见加油 / 充电 / 停车 / 保险 / 保养维修 / 高速过路 / 洗车美容 /
+  年检上牌 / 违章罚款 / 车载用品
+- **AND** 「居住」不再出现话费 / 家具家电 / 保洁搬家
+
+#### Scenario: 覆盖安装与旧备份
+
+- **GIVEN** 从旧版直接覆盖安装
+- **THEN** 清单 v5 MUST NOT 自动生效（`SeedCallback.onCreate` 只对全新库执行）
+- **AND** 使用者 SHALL 到「补充预制分类」按 id 补缺失行，并可选同步字段（Q2=B）
+- **AND** 导入旧备份会整表覆盖分类表，装包说明 MUST 写明「导入后请再来补一次」
+- **AND** 本轮使用者按测试数据口径用卸载重装验收
+
+**理由**：第 90 批 v3、第 121 批 v4 的三段边界不变；本批只重排养车段。

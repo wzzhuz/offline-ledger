@@ -178,7 +178,7 @@ fun CategorySelectDialog(
                     }
                 }
                 Text(
-                    text = "当前：" + currentLabel,
+                    text = "当前：" + currentLabel + " · 浅底为一级",
                     style = MaterialTheme.typography.labelSmall,
                     color = LedgerColors.Neutral,
                     maxLines = 1,
@@ -269,7 +269,8 @@ private fun tileOf(c: CategoryEntity): CategoryTile = CategoryTile(
     name = c.name,
     iconName = c.iconName,
     colorHex = c.colorHex,
-    enabled = c.enabled
+    enabled = c.enabled,
+    isRoot = c.level == 0
 )
 
 @Composable

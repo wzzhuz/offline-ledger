@@ -66,8 +66,8 @@ def main():
         e.append('删除弹窗仍是过期文案')
 
     cat = json.loads(read('app/src/main/assets/default_categories.json'))
-    if cat.get('version') != 6 or len(cat['categories']) != 115:
-        e.append('清单应为 version 6 / 115 行')
+    if cat.get('version') != 7 or len(cat['categories']) != 116:
+        e.append('清单应为 version 7 / 116 行')
     if not any(r['id'] == 11009 and r['name'] == '家用' and r['enabled']
                and r['parentId'] == 11 for r in cat['categories']):
         e.append('清单缺「日常 / 家用」(11009)')
@@ -87,8 +87,8 @@ def main():
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_preset_category_sync.py' not in read(wf):
             e.append(wf + ' 未接入新静态检查')
-    if 'defaultVersionName = "0.2.100"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.100')
+    if 'defaultVersionName = "0.2.101"' not in read('app/build.gradle.kts'):
+        e.append('版本号未升 0.2.101')
 
     if e:
         print('check_preset_category_sync: FAIL')

@@ -89,3 +89,27 @@ push CI 首次 `47016251610` 失败（顶层 `@Test` 编译错），修复后 `4
 release `47017893844` success，tag `v0.2.100`，附件
 `offline-ledger-v0.2.100-release-e24e2e86.apk` 3,706,480 B，坚果云 `nsfalse`。
 §7.8 与 §6.12 真机验收仍 `[ ]`，本 change 保持活跃、不提前归档。
+
+
+## 9. 第 122 批：养车拆分 + 全启用（清单 v5）
+
+- [x] 9.1 清单升 v4→v5：version 7 / 116 行 / 二级 100 / 启用 66 / 停用 50
+- [x] 9.2 养车段 3001..3010 整体重排，拆「加油」/「充电」，10 个全启用
+- [x] 9.3 「充电」复用 `bolt`，92 drawable / NOTICE 零改动
+- [x] 9.4 三处清单 + `SeedData` + `CategoryIconKeys` 逐行一致
+- [x] 9.5 `CategoryIconKeysTest` 115→116 全量重建 ids 列表 + `bolt` 断言；
+      `SeedCatalogTest` 新增 v5 拆分断言
+- [x] 9.6 `check_docs_consistency.py` / `check_preset_category_sync.py` 计数与养车断言
+- [x] 9.7 `category-stats` 主 spec 计数 MODIFIED + 第 122 批 ADDED
+- [x] 9.8 `project.md` 第 122 批、活文档 §7.102、版本号 `0.2.101`
+- [ ] 9.9 真机（卸载重装）：养车下加油 / 充电两格可见且都无停用红点，
+      无「加油充电」；分类统计分别含两格金额
+
+## 10. 第 121 批真机验收回填（使用者 2026-12-03 确认）
+
+- [x] 7.8 已从坚果云取到 v0.2.100 包，验证「补充预制分类」入口可用、按 id 补缺失 OK
+- [x] 10.1 回填说明：使用者确认的是**补种能力**；「日常 / 家用」分类统计与
+      R8 包冷启动仍列 9.9 / 6.x 真机项，不因本条一并勾选
+
+**归档状态**：本 change 与 `add-preset-category-sync` 本轮继续承接第 122 批内容，
+**保持活跃、不归档**；两份 change 的 delta 已合并回主 spec，归档留到本批真机回填后处理。

@@ -9,7 +9,7 @@ import com.zwz.offlineledger.data.model.RecordType
  * 分类清单的**唯一可替换来源**是 assets/default_categories.json；
  * 本对象保留同构 fallback 与纯 JVM 结构校验，SeedCatalogTest 断言两者一致。
  * enabled=false 只在录入/筛选隐藏，统计、历史、CSV 导出仍读全量。
- * 第 51 批：ID 规则 = 一级 1..99 / 二级 父ID×1000+序号；第 121 批清单 v4（115 行）；AUTOINCREMENT 手工分类
+ * 第 51 批：ID 规则 = 一级 1..99 / 二级 父ID×1000+序号；第 122 批清单 v5（116 行）；AUTOINCREMENT 手工分类
  * 从 max+1 起且**永不回填空洞**。isPresetCategoryId 供删除策略判定（纯 JVM、零 Context）。
  */
 object SeedData {
@@ -51,15 +51,18 @@ object SeedData {
         c(2006, "代驾", RecordType.EXPENSE, 2L, 1, 6, false),
         c(2007, "轮渡船票", RecordType.EXPENSE, 2L, 1, 7, false),
         c(3, "养车", RecordType.EXPENSE, null, 0, 3, true),
-        c(3001, "加油充电", RecordType.EXPENSE, 3L, 1, 1, true),
-        c(3002, "停车", RecordType.EXPENSE, 3L, 1, 2, true),
-        c(3003, "保险", RecordType.EXPENSE, 3L, 1, 3, true),
-        c(3004, "保养维修", RecordType.EXPENSE, 3L, 1, 4, true),
-        c(3005, "高速过路", RecordType.EXPENSE, 3L, 1, 5, true),
-        c(3006, "洗车美容", RecordType.EXPENSE, 3L, 1, 6, true),
-        c(3007, "年检上牌", RecordType.EXPENSE, 3L, 1, 7, false),
-        c(3008, "违章罚款", RecordType.EXPENSE, 3L, 1, 8, false),
-        c(3009, "车载用品", RecordType.EXPENSE, 3L, 1, 9, false),
+        // 第 122 批：原「加油充电」拆为加油 / 充电两项，id 整体顺延重排，
+        // 养车下 10 个二级全部默认启用（Q1），「充电」图标复用 bolt。
+        c(3001, "加油", RecordType.EXPENSE, 3L, 1, 1, true),
+        c(3002, "充电", RecordType.EXPENSE, 3L, 1, 2, true),
+        c(3003, "停车", RecordType.EXPENSE, 3L, 1, 3, true),
+        c(3004, "保险", RecordType.EXPENSE, 3L, 1, 4, true),
+        c(3005, "保养维修", RecordType.EXPENSE, 3L, 1, 5, true),
+        c(3006, "高速过路", RecordType.EXPENSE, 3L, 1, 6, true),
+        c(3007, "洗车美容", RecordType.EXPENSE, 3L, 1, 7, true),
+        c(3008, "年检上牌", RecordType.EXPENSE, 3L, 1, 8, true),
+        c(3009, "违章罚款", RecordType.EXPENSE, 3L, 1, 9, true),
+        c(3010, "车载用品", RecordType.EXPENSE, 3L, 1, 10, true),
         c(4, "居住", RecordType.EXPENSE, null, 0, 4, true),
         c(4001, "房租", RecordType.EXPENSE, 4L, 1, 1, true),
         c(4002, "水费", RecordType.EXPENSE, 4L, 1, 2, true),

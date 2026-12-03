@@ -18,8 +18,23 @@ data class PresetCategoryRow(
     val enabled: Boolean
 )
 
+/** 库中已存在行的只读投影：只带参与比对的三列 + id。 */
+data class ExistingCategoryRow(
+    val id: Long,
+    val name: String,
+    val iconName: String,
+    val enabled: Boolean
+)
+
+/** 第 122 批 Q2=B：按 id 比对后的两组候选。 */
+data class PresetSyncDiff(
+    val missing: List<PresetCategoryRow>,
+    val outdated: List<PresetCategoryRow>
+)
+
 data class PresetSyncOutcome(
     val inserted: Int,
+    val updated: Int,
     val skippedIds: List<Long>
 )
 
@@ -56,4 +71,33 @@ object PresetCategorySync {
         occupiedIds: Set<Long>
     ): Pair<List<PresetCategoryRow>, List<PresetCategoryRow>> =
         chosen.partition { it.id !in occupiedIds }
+
+    /**
+     * 第 122 批 Q2=B：只比较三个「清单定义字段」。
+     * isArchived / sortOrder / type / parentId / level / colorHex 一律不参与比较，
+     * 更不参与写入 —— 保住使用者主动归档、停用、改排序的成果。
+     */
+    fun changed(preset: PresetCategoryRow, existing: ExistingCategoryRow): Boolean =
+        preset.name != existing.name ||
+            preset.iconName != existing.iconName ||
+            preset.enabled != existing.enabled
+
+    /** 按 id 分「缺失」与「字段不一致」两组；父先子后只在缺失组内排。 */
+    fun diff(
+        preset: List<PresetCategoryRow>,
+        existing: List<ExistingCategoryRow>
+    ): PresetSyncDiff {
+        val byId = existing.associateBy { it.id }
+        val missing = mutableListOf<PresetCategoryRow>()
+        val outdated = mutableListOf<PresetCategoryRow>()
+        preset.forEach { r ->
+            if (r.id > PRESET_ID_CEILING) return@forEach
+            val e = byId[r.id]
+            when {
+                e == null -> missing += r
+                changed(r, e) -> outdated += r
+            }
+        }
+        return PresetSyncDiff(missing(preset, byId.keys), outdated.sortedBy { it.id })
+    }
 }

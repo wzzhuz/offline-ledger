@@ -1,6 +1,6 @@
 {
-  "version": 6,
-  "note": "第121批 v4：在「日常」(11) 下新增二级「家用」(11009, 默认启用)，语义为「转给配偶、用于家庭开支、资金已离开本账本」，按 EXPENSE 计入统计；与 onCreate 预置标签「家用」同名但分属 categories / tags 两表，互不冲突。沿用第90批 v3 的「居住 / 日常 / 购物」三段边界与 ID 规则（一级 1..99 / 二级 父ID×1000+序号），一级 16、二级 99、共 115 行，启用 62 / 停用 53；图标复用现用 Tabler key，不新增 drawable。SeedData.fallback 与本文件逐行一致（SeedCatalogTest 断言）。全新库由 SeedCallback.onCreate 种入；老库由「设置 → 记账配置 → 补充预制分类」按 id 增量补种，MUST NOT 再要求卸载重装。预制 id 永久占用 1..99999，手工 / 外部导入新建分类一律 >= 100000。",
+  "version": 7,
+  "note": "第122批 v5：养车(3) 下「加油充电」(原3001) 拆为「加油」与「充电」两项，id 按 Q3 允许重新分配、整体顺延为 3001..3010，全部默认启用；「充电」复用现有 iconKey bolt（与「居住 / 电费」同图标，不新增 drawable）。沿用第90批 v3、第121批 v4 的「居住 / 日常 / 购物」三段边界与 ID 规则（一级 1..99 / 二级 父ID×1000+序号），一级 16、二级 100、共 116 行，启用 66 / 停用 50。SeedData.fallback 与本文件逐行一致（SeedCatalogTest 断言）。全新库由 SeedCallback.onCreate 种入；老库由「设置 → 记账配置 → 补充预制分类」按 id 补缺失行，并对已存在行的 name / iconKey / enabled 做可选字段同步（第122批 Q2=B；不动 isArchived / sortOrder / type / parentId）。预制 id 永久占用 1..99999，手工 / 外部导入新建分类一律 >= 100000。",
   "categories": [
     {
       "id": 1,
@@ -204,7 +204,7 @@
     },
     {
       "id": 3001,
-      "name": "加油充电",
+      "name": "加油",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
@@ -214,82 +214,92 @@
     },
     {
       "id": 3002,
-      "name": "停车",
+      "name": "充电",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
       "enabled": true,
       "sortOrder": 2,
-      "iconKey": "parking"
+      "iconKey": "bolt"
     },
     {
       "id": 3003,
-      "name": "保险",
+      "name": "停车",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
       "enabled": true,
       "sortOrder": 3,
-      "iconKey": "shield"
+      "iconKey": "parking"
     },
     {
       "id": 3004,
-      "name": "保养维修",
+      "name": "保险",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
       "enabled": true,
       "sortOrder": 4,
-      "iconKey": "tool"
+      "iconKey": "shield"
     },
     {
       "id": 3005,
-      "name": "高速过路",
+      "name": "保养维修",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
       "enabled": true,
       "sortOrder": 5,
-      "iconKey": "road"
+      "iconKey": "tool"
     },
     {
       "id": 3006,
-      "name": "洗车美容",
+      "name": "高速过路",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
       "enabled": true,
       "sortOrder": 6,
-      "iconKey": "spray"
+      "iconKey": "road"
     },
     {
       "id": 3007,
+      "name": "洗车美容",
+      "type": "EXPENSE",
+      "parentId": 3,
+      "level": 1,
+      "enabled": true,
+      "sortOrder": 7,
+      "iconKey": "spray"
+    },
+    {
+      "id": 3008,
       "name": "年检上牌",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
-      "enabled": false,
-      "sortOrder": 7,
+      "enabled": true,
+      "sortOrder": 8,
       "iconKey": "file-certificate"
     },
     {
-      "id": 3008,
+      "id": 3009,
       "name": "违章罚款",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
-      "enabled": false,
-      "sortOrder": 8,
+      "enabled": true,
+      "sortOrder": 9,
       "iconKey": "alert-triangle"
     },
     {
-      "id": 3009,
+      "id": 3010,
       "name": "车载用品",
       "type": "EXPENSE",
       "parentId": 3,
       "level": 1,
-      "enabled": false,
-      "sortOrder": 9,
+      "enabled": true,
+      "sortOrder": 10,
       "iconKey": "box"
     },
     {

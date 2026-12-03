@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,7 +64,51 @@ class PresetCategorySyncTest {
     fun `v4 home expense follows parent times 1000 rule`() {
         val home = row(11_009L, 11L, "家用")
         assertEquals(11L, home.id / 1000L)
-        assertEquals(11L, home.id / 1000L)
         assertEquals(11L, home.parentId!!)
+    }
+
+    private fun existing(id: Long, name: String, icon: String = "home", on: Boolean = true) =
+        com.zwz.offlineledger.core.ExistingCategoryRow(id, name, icon, on)
+
+    @Test
+    fun `diff splits missing and outdated by id`() {
+        val preset = listOf(row(11L), row(11_001L, 11L, "加油"), row(11_009L, 11L, "家用"))
+        val cur = listOf(
+            existing(11L, "日常"),
+            existing(11_001L, "加油充电"),
+            existing(11_009L, "家用", "heart-handshake", false)
+        )
+        val diff = PresetCategorySync.diff(preset, cur)
+        assertTrue(diff.missing.isEmpty())
+        assertEquals(listOf(11_001L, 11_009L), diff.outdated.map { it.id })
+    }
+
+    @Test
+    fun `changed only compares name iconKey and enabled`() {
+        assertTrue(PresetCategorySync.changed(
+            row(11_001L, 11L, "加油"), existing(11_001L, "加油充电")))
+        assertTrue(PresetCategorySync.changed(
+            row(11_009L, 11L, "家用"), existing(11_009L, "家用", "flower", false)))
+        // 归档 / 排序不在 ExistingCategoryRow 里，天然不参与比较
+        assertFalse(PresetCategorySync.changed(
+            row(11_001L, 11L, "理发美容", "home", true),
+            existing(11_001L, "理发美容", "home", true)))
+    }
+
+    @Test
+    fun `rows outside preset ceiling never enter diff`() {
+        val preset = listOf(row(100_001L), row(11_009L, 11L))
+        val diff = PresetCategorySync.diff(preset, emptyList())
+        assertEquals(listOf(11_009L), diff.missing.map { it.id })
+        assertTrue(diff.outdated.isEmpty())
+    }
+
+    @Test
+    fun `v5 car rows are all enabled in diff`() {
+        val preset = (3001L..3010L).map { row(it, 3L, "n$it") }
+        val cur = listOf(existing(3001L, "加油充电"), existing(3007L, "年检上牌", "file", false))
+        val diff = PresetCategorySync.diff(preset, cur)
+        assertEquals(listOf(3001L, 3007L), diff.outdated.map { it.id })
+        assertEquals(8, diff.missing.size)
     }
 }

@@ -121,3 +121,66 @@ MUST NOT 只恢复流水而丢弃分类表。备份文件是「分类表 + 表�
 
 **理由**：第 51 批写「没有恢复默认分类入口」，第 121 批已落地显式补种入口，
 理由是「MUST NOT 自动执行」而不是「不存在入口」，文案与理由必须同步。
+
+
+---
+
+## 第 122 批追加：可选字段同步（Q2=B）
+
+## ADDED Requirements
+
+### Requirement: 补充预制分类支持可选字段同步
+
+「补充预制分类」SHALL 在按 id 比对后分两组预览：
+**缺失项**（库中无该 id，可插入）与**字段不一致项**（库中已有该 id，
+但 `name` / `iconKey` / `enabled` 与随包清单不同，可更新）。
+两组 SHALL 各自逐条勾选，写入前 SHALL 二次确认，并在单个 `db.withTransaction` 内完成。
+字段更新 SHALL 只写 `name` / `iconName` / `enabled` 三列，
+MUST NOT 改 `id` / `type` / `parentId` / `level` / `isArchived` / `sortOrder` / `colorHex`，
+MUST NOT 复活归档项、MUST NOT 覆盖使用者主动调整过的排序。
+事务内 SHALL 二次校验 id：缺失项被占用则跳过并提示，已存在项被物理删除则跳过并提示。
+数据源 SHALL 仍为随包 `assets/default_categories.json`，读取失败 SHALL 明确报错。
+
+#### Scenario: 老库 3001 仍叫「加油充电」
+
+- **GIVEN** 覆盖安装的老库里 `3001` 名为「加油充电」、`3007..3009` 为停用
+- **WHEN** 打开「补充预制分类」
+- **THEN** 「缺失项」组列出 `3010 车载用品`；「字段不一致」组列出 `3001`（改名）与
+  `3002..3009`（图标 / 启用态顺延后不同）
+- **AND** 全部勾选并二次确认后，`3001` 名为「加油」、养车 10 个二级全启用
+- **AND** 任何分类的 `isArchived` / `sortOrder` / `type` / `parentId` 都不变
+- **AND** 既有流水的 `categoryId` / `rootCategoryId` 全量不变
+
+#### Scenario: 使用者主动归档的预制项
+
+- **GIVEN** 使用者把某预制分类归档并改了排序
+- **WHEN** 字段同步执行
+- **THEN** 该行 `isArchived` 仍为 1、`sortOrder` 保持使用者设的值
+- **AND** 只有清单定义字段被同步，且需使用者先勾选
+
+**理由**：第 121 批「已存在一律不补」能安全加行，但无法处理清单改名 / 拆分 /
+改启用态；Q2=B 把补种扩成「补种 + 可选字段同步」，仍坚持显式勾选与二次确认。
+
+## MODIFIED Requirements
+
+### Requirement: 补充预制分类按 id 增量补种（完整替换文本）
+
+系统 SHALL 在「设置 → 记账配置」提供独立入口「补充预制分类」，
+数据源 SHALL 为随包 `assets/default_categories.json`（读取失败 SHALL 明确报错）。
+比对 SHALL 只按 `id`；写入 SHALL 在单个 `db.withTransaction` 内完成。
+**第 122 批起**：库中已存在该 id 时 SHALL 进入「字段不一致」候选组，
+由使用者逐条勾选后只同步 `name` / `iconName` / `enabled`（见本批 ADDED Requirement）；
+MUST NOT 覆盖 `isArchived` / `sortOrder` / `type` / `parentId` / `level` / `colorHex`。
+预览 SHALL 分两组并各自勾选，确认前 SHALL 二次确认；
+缺失项写入 SHALL 按父先子后插入，事务内二次校验 id 占用，占用则跳过并提示，
+MUST NOT 改号、MUST NOT 整表替换、MUST NOT 自动在启动 / 升级时执行。
+
+#### Scenario: 老库缺 11009
+
+- **GIVEN** 一个已使用一段时间、缺「日常 / 家用」(11009) 的库
+- **WHEN** 打开「补充预制分类」
+- **THEN** 「缺失项」预览列出 11009 一条，其余不出现
+- **AND** 勾选并二次确认后，既有分类的 `id / isArchived / sortOrder` 全量不变
+- **AND** 再打开「补充预制分类」显示「无缺失」
+
+**理由**：Q2=B 之后「已存在不补」收窄为「已存在不重复插入、但可显式同步字段」。

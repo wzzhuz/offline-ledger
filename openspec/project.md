@@ -2686,3 +2686,57 @@ Actions 制品同名包 3,147,668 B（zip 二次压缩口径，非另一个变�
 **未验**：真机入口可见性、勾选手感、补种后统计即时刷新、R8 包冷启动——
 `restructure-preset-categories` 与 `add-preset-category-sync` 两份 tasks 的真机验收项保持 `[ ]`，
 CI 全绿不得替代真机。本批能力是**提前具备**，不是「已上线稳定版验证通过」。
+
+
+## 第 122 批：养车拆分 + 分类入口降级 + 字段同步能力（v0.2.101）
+
+**使用者原话**：「养车下面的加油充电拆成两个，加油，充电。分类都改为默认启用」、
+「当前是测试数据，卸载重装，加油和充电拆开后按顺序放，id 可以重新分配」、
+「记一笔页面中分类已经变成一个低频操作了……不如分类选择器好用」、
+「考虑移除分类哪一行，将分类放到数字键盘上面的 chip 里面……当前 chip 已经太多个了，
+是不是改成两行」、「分类选择器里面右侧如果是一级分类的是不是用一个边框之类的框出来」。
+
+**Q1/Q3 口径**：养车 (3) 下原 `3001 加油充电` 拆为「加油」(3001) 与「充电」(3002)，
+其余顺序整体顺延到 `3001..3010` 共 **10 个二级全部默认启用**；
+「充电」复用现有 `bolt`（与「居住 / 电费」同图标，92 个 drawable 零改动）。
+因当前是测试数据、验收用卸载重装，id 允许重新分配——这正是稳定版前才有的自由度，
+但**不能因此把「老库怎么跟上」留成空白**：Q2 选 B，把上批补种能力扩成
+「缺失可补 + 字段不一致可同步」。
+
+**Q2=B**：`PresetCategorySync` 新增纯 JVM `diff()`，按 id 分「缺失」与
+「name / iconKey / enabled 不一致」两组；`LedgerRepository` 在单事务内
+插入缺失（二次校验 id）、只更新三列（`name` / `iconName` / `enabled`），
+MUST NOT 碰 `isArchived` / `sortOrder` / `type` / `parentId` / `colorHex`；
+补种页两组各自逐条勾选 + 二次确认 + 结果提示。显式翻转第 121 批
+「已存在一律不补」的一半：仍不复活归档、不覆盖排序，但清单改名 / 拆分 / 改启用态
+可以被使用者主动同步。导入旧备份会整表覆盖分类表，页面仍提示「导入后请再来补一次」。
+
+**任务 2**：删 `FormRow("分类")` 与 `CategoryStrip`（横向快捷栏无彩色图标、
+一屏只露几个），分类降级为键盘上方第 1 行 chip，点开既有 `AllCategoriesDialog`。
+`CategoryQuickCandidates` 纯 JVM 出口与 `selectRoot` / `selectCategory` 保留，
+ViewModel 仍吃自动记账 + `CategoryInference.pick()` 的预填结果。
+chips 由单行 7 枚挤 316dp 改**两行**：第 1 行 账户 / 分类 / 备注，
+第 2 行 优惠 / 分期 / 标签 / 模板；转账态仍无账户 / 分类 chip。
+删首屏分类行省下的高度大于两行增加的高度，键盘与保存按钮不被挤出。
+分类 chip 标识沿用中性圆 + 首字，不引入彩色 Tabler。
+
+**任务 3**：一级区分选**浅底 + 加粗**，否决边框（「全部一级」视图 16 格全是框等于没区分）、
+角标（TopEnd 已被停用红点占用）、拼父级前缀（第 57 批 Q3A）。
+`CategoryTile.isRoot` 默认 `false`，仅 `CategorySelectSheet.tileOf()` 传 `c.level == 0`，
+`CategoryIconGrid` 其余 3 个调用点零回归。
+
+**文档负债清偿**：`reporting-ui` 四处活约束（记一笔保持低摩擦 / 两级快选 /
+统一表单网格 / 低频项 chips）就地 MODIFIED；`category-stats` 第 121 批的
+清单计数 SHALL 同步为 v5；`check_record_layout.py:69` 的
+「CategoryStrip 被误删即报错」硬断言翻转；`record-category-picker-and-root-select`
+design 显式记翻转并重写 7.1–7.10；第 121 批两份 change 回填真机验收（使用者已确认 OK）。
+
+**明确不做**：不改统计口径 / `TRANSFER` 逻辑 / 备份 DTO 与信封 / 表结构 /
+`AppDatabase.version` / `Migrations.ALL` / 4 Tab / 三条铁律；
+零新增 Gradle 依赖 / 权限 / `INTERNET`；账户模板仍不参与同步；
+不新增 drawable、不新增一级分类、不新增 change 目录之外的入口。
+
+**零改表**：清单升 v5（version 7 / 116 行 / 一级 16 / 二级 100 / 启用 66 / 停用 50），
+三处清单 + `SeedData` + `CategoryIconKeys` + 两处单测 + 计数断言同步；
+新增第 33 个静态脚本 `check_category_entry_refine.py`。可直接覆盖 v0.2.100，
+本轮验收按使用者口径用**卸载重装**（测试数据），稳定版后靠 Q2=B 不再清库。

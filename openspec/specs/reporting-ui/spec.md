@@ -37,7 +37,7 @@
 
 ### Requirement: 记一笔保持低摩擦
 
-记一笔 SHALL 记忆默认账户、上次分类与上次使用时间。系统 SHALL 提供三栏 Tab（支出 / 收入 / 转账）、分类网格、内置计算器键盘、账户胶囊、日期时间、备注与「不计入收支」开关。
+记一笔 SHALL 记忆默认账户、上次分类与上次使用时间。系统 SHALL 提供三栏 Tab（支出 / 收入 / 转账）、**键盘上方分类 chip 入口**（第 122 批起，首屏 MUST NOT 再有分类表单行或横向快捷栏）、内置计算器键盘、账户胶囊、日期时间、备注与「不计入收支」开关。
 
 底部选择器 SHALL 支持点击上部空白关闭，MUST NOT 要求用户按系统返回手势。
 scrim 与内容区 SHALL 为不重叠的兄弟节点，MUST NOT 因点击穿透导致「点内容也关掉」。
@@ -185,11 +185,13 @@ MUST NOT 让 `Float` / `Double` 参与任何金额计算或存储。
 
 ### Requirement: 两级分类快选不得增加记账摩擦
 
-分类选择 SHALL 先展示**启用一级**的横向快捷栏。点击一级 SHALL **立即按一级记**
-（`categoryId` 指向该一级自身），并可展开该大类的二级 chips 供可选细分；
-**再点同一级 SHALL 收起二级栏**。系统 MUST NOT 显示「就按xx记」之类的二次确认按钮，
+分类选择 SHALL 由「键盘上方分类 chip」打开 `CategorySelectDialog`（第 122 批起，
+首屏 MUST NOT 再有横向快捷栏）。`CategoryInference.pick()` 与自动记账文本规则
+SHALL 预填分类；未预填时使用者 SHALL 在弹层内点一级即**立即按一级记**
+（`categoryId` 指向该一级自身），或点二级细分。系统 MUST NOT 显示「就按xx记」之类的二次确认按钮，
 MUST NOT 要求额外点击才能按一级保存，MUST NOT 强制用户选到二级，
-MUST NOT 提供三级及以上层级。选了二级后再点对应一级 SHALL 把 `categoryId` 重置回该一级。
+MUST NOT 提供三级及以上层级。第 52 批「点一级展开二级 chips / 再点收起」的
+首屏快捷栏交互随本批 UI 承载删除而作废，ViewModel 的 `selectRoot` / `selectCategory` 保留。
 
 #### Scenario: 只选一级
 
@@ -964,7 +966,8 @@ AlertDialog 遮挡图表；横屏放大页的完整数值表 MUST 保留；跨�
 带框输入框、无边界文本按钮与芯片作为顶层块。**支出 / 收入态**账户与模板
 SHALL 不再作为首屏表单按钮或平铺快捷 chips 存在，统一由键盘上方 chip
 直达底部 sheet；**转账态**账户 SHALL 以两张首屏卡片常驻，MUST NOT 再进 chips。
-分类快捷栏 SHALL 保留（低摩擦优点）。金额 SHALL 单独大字号展示。
+分类 SHALL 不再占首屏表单行（第 122 批，理由见 `category-stats` 第 122 批 Requirement）；
+低摩擦由「历史推断预填 + 分类 chip 一步打开全量选择器」承担。金额 SHALL 单独大字号展示。
 账户选择面板 SHALL 按「账户选择面板展示品牌图标与卡种」呈现，
 MUST NOT 再是纯文字列表。
 「最近收款方 / 常用账户各最多 4 个」「模板每行 3 个两行铺开」的
@@ -1469,7 +1472,7 @@ MUST NOT 清空已设筛选条件、MUST NOT 重建 Pager 把列表弹回顶部�
 
 ### Requirement: 分类全量选择器采用分组 chips 且不用下拉框
 
-记一笔「分类 ›」、明细筛选「分类」、Firefly 导入分类映射、
+记一笔「分类」chip、明细筛选「分类」、Firefly 导入分类映射、
 **以及模板与周期规则表单的「分类」行** SHALL 复用同一份只读
 `CategorySelectDialog`，采用**顶部搜索 + 左侧一级分组导航 + 右侧 4 列
 等宽彩色图标网格**版式，4 字分类名 SHALL 完整可见。
@@ -1484,7 +1487,9 @@ MUST NOT 把 `allowAll` 的 tile 文案改成本体之外的第二套实现。
 四处入口 SHALL 保持「整行 › 入口 + 立即选中 + 无输入框 / 无保存按钮 / 无写库路径」。
 彩色图标配色 MUST 走 `CategoryIconTints`，`colorHex` MUST NOT 被改写，
 统计扇区色板 MUST NOT 改为图标配色。
-`CategorySelectDialog` 本体（`columns = 4` / `allowAll`）SHALL 零改动。
+`CategorySelectDialog` 本体（`columns = 4` / `allowAll`）SHALL 零改动，
+仅 `CategoryTile` 允许新增默认关闭的 `isRoot` 标志用于一级浅底加粗（第 122 批）。
+选择器 SHALL 在「当前：」行给出「浅底为一级」的一次性说明。
 
 #### Scenario: 模板选分类不再下拉
 
@@ -1982,23 +1987,25 @@ MUST NOT 为降噪把间距收到 12dp 以下导致边界糊。
 
 ### Requirement: 记一笔低频项由键盘上方芯片直达
 
-「记一笔」SHALL 在数字键盘上方提供**固定单行非等宽 chips**，
-枚数 SHALL 随类型变化（第 104 批 2A）：
+「记一笔」SHALL 在数字键盘上方提供**固定两行非等宽 chips**（第 122 批，
+由单行 7 枚挤在 316dp 改为两行；第 104 批 2A 的单行枚数口径作废）。
+枚数 SHALL 随类型变化，行内各自按权重分配：
 
-- **支出态 6 枚**：账户 → 备注 → 优惠 → **分期** → 标签 → 模板，
-  权重 **1.8 / 1.4 / 1.1 / 0.9 / 0.9 / 0.9**。
-- **收入态 5 枚**：账户 → 备注 → 优惠 → 标签 → 模板，
-  权重 **2.2 / 1.7 / 1.3 / 0.9 / 0.9**（零改动）。
-- **转账态 4 枚**：备注 → 手续费 → 标签 → 模板，
-  权重 **2.0 / 1.6 / 0.9 / 0.9**，MUST NOT 出现「转出/转入」账户 chip
-  （账户已常驻首屏两张卡）。
+- **支出态 新建 7 枚 / 编辑 6 枚**：第 1 行 账户(1.8) → **分类(1.4)** → 备注(1.4)；
+  第 2 行 优惠(1.1) → 分期(0.9) → 标签(0.9) → 模板(0.9)。
+- **收入态 新建 6 枚 / 编辑 5 枚**：第 1 行 账户(2.2) → **分类(1.6)** → 备注(1.7)；
+  第 2 行 优惠(1.3) → 标签(0.9) → 模板(0.9)。
+- **转账态 新建 4 枚 / 编辑 3 枚**：第 1 行 备注(2.0) → 手续费(1.6)；
+  第 2 行 标签(0.9) → 模板(0.9)。MUST NOT 出现账户或分类 chip
+  （账户已常驻首屏两张卡，转账无分类）。
 
 MUST NOT 再用 `weight(1f)` 等分。**编辑态**（`state.isEditing`）SHALL 从三种
-分支里统一剔除「模板」chip，枚数变为支出 5 / 收入 4 / 转账 3；新建态枚数不变。
-**360dp 窄屏空间账**：支出态左右 padding 24dp
-+ 6 枚间隔 5×4=20dp，可用约 316dp，总权重 SHALL 压在 **7.0**，
-每权重约 45dp，最窄 0.9 ≈ 40.1dp，MUST NOT 让任何一枚跌破 40dp 点击区；
-账户权重由 2.2 降到 1.8 让出宽度，其余按比例缩。
+分支里统一剔除「模板」chip，枚数变为支出 6 / 收入 5 / 转账 3；新建态枚数不变。
+**360dp 窄屏空间账（两行后）**：每行左右 padding 24dp，
+第 1 行 3 枚间隔 8dp → 可用约 328dp；第 2 行 4 枚间隔 12dp → 可用约 324dp。
+两行各自算权重，最窄 0.9 仍远超 40dp 点击区，MUST NOT 再出现「截成只剩备注」。
+删掉首屏分类行省下的高度 SHALL 大于两行 chips 增加的高度，
+数字键盘与保存按钮 MUST NOT 被挤出屏外。
 
 每枚 SHALL 用 `heightIn(min = 40.dp)` 容器、`RoundedCornerShape(12.dp)`
 与 `labelMedium` 字号。**模板 chip SHALL 固定显示「模板」，
@@ -2013,8 +2020,10 @@ MUST NOT 让旧值不可修改。
 「不计入收支」开关 SHALL 并入备注 sheet，MUST NOT 为它单独新增 chip。
 「分期」chip SHALL 只在支出态出现；切到收入 / 转账时若分期 sheet 开着
 SHALL 一并关闭，MUST NOT 在切回支出时自动弹出。
-每枚点一下 SHALL 直接打开对应底部 sheet，MUST NOT 经过「更多」这一层。
-chips 条 SHALL 位于滚动表单区之外、与键盘同属固定底部区，MUST NOT 挤压首屏。
+每枚点一下 SHALL 直接打开对应底部 sheet 或分类弹层，MUST NOT 经过「更多」这一层。
+**分类 chip 点一下 SHALL 直接打开 `AllCategoriesDialog`**，选中即回填关闭；
+MUST NOT 新增第三层入口。chips 两行 SHALL 位于滚动表单区之外、与键盘同属固定底部区，
+MUST NOT 挤压首屏。
 各 sheet 关闭后 SHALL 保留金额、分类、账户、收款方、描述与保存按钮的全部状态。
 
 #### Scenario: 窄屏不再截字
@@ -3124,3 +3133,27 @@ MUST NOT 自动抠白底。
 - **WHEN** 查看页面
 - **THEN** 只提供「按 id 补缺失预制分类」一种动作
 - **AND** 不提供清库、覆盖导入、备份恢复或账户模板导入
+
+
+## 第 122 批：分类入口降级与选择器一级分层
+
+### Requirement: 分类入口层级与两行 chips 的单一真相
+
+本节 Requirements 与 `category-stats` 第 122 批同名条款为同一份口径：
+「记一笔」MUST NOT 再渲染 `FormRow("分类")` / `CategoryStrip`；
+分类 SHALL 是键盘上方第 1 行 chip，chips SHALL 固定两行；
+`AllCategoriesDialog` / `CategorySelectDialog` 的只读契约、点选即回填、
+无输入框 / 无保存按钮 / 无写库路径 SHALL 一字不变。
+设置一级 7 张卡、4 Tab、三条铁律、统计口径零回归。
+
+#### Scenario: 第 52 批翻转留痕
+
+- **GIVEN** `record-category-picker-and-root-select` change 仍活跃
+- **WHEN** 查阅其 design / tasks
+- **THEN** 可见第 122 批显式翻转记录：「分类快捷栏 MUST NOT 收进面板」、
+  「SHALL 保留横向快捷栏」两条作废，理由为自动记账 + 历史推断把分类变低频
+- **AND** 7.1–7.10 真机验收项按新 UI 重写，MUST NOT 当作历史结论照抄
+
+**理由**：第 51 批曾以「要定义『改名过的算不算缺』本轮范围外」否决方案 C，
+第 121 批用「按 id 比对」翻转；本批同理——决策依赖的前提（分类是高频操作）变了，
+必须写清翻转，否则半年后有人照旧表再否决一次。

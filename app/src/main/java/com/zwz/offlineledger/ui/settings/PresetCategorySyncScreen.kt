@@ -1,14 +1,17 @@
 package com.zwz.offlineledger.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -54,7 +57,9 @@ data class PresetSyncUiState(
     val loading: Boolean = true,
     val catalog: List<PresetCategoryRow> = emptyList(),
     val missing: List<PresetCategoryRow> = emptyList(),
+    val outdated: List<PresetCategoryRow> = emptyList(),
     val checkedIds: Set<Long> = emptySet(),
+    val checkedOutdatedIds: Set<Long> = emptySet(),
     val message: String = "",
     val error: String = ""
 )
@@ -95,48 +100,70 @@ class PresetCategorySyncViewModel(
             if (rows.isEmpty()) {
                 _state.update {
                     it.copy(loading = false, catalog = emptyList(), missing = emptyList(),
-                        checkedIds = emptySet(), error = "预制分类清单读取失败，请重装 App 后再试")
+                        outdated = emptyList(), checkedIds = emptySet(),
+                        checkedOutdatedIds = emptySet(),
+                        error = "预制分类清单读取失败，请重装 App 后再试")
                 }
                 return@launch
             }
-            val missing = withContext(Dispatchers.IO) {
-                repository.missingPresetCategories(rows)
+            val diff = withContext(Dispatchers.IO) {
+                repository.presetSyncDiff(rows)
             }
             _state.update {
-                it.copy(loading = false, catalog = rows, missing = missing,
-                    checkedIds = missing.map { r -> r.id }.toSet())
+                it.copy(loading = false, catalog = rows,
+                    missing = diff.missing, outdated = diff.outdated,
+                    checkedIds = diff.missing.map { r -> r.id }.toSet(),
+                    checkedOutdatedIds = diff.outdated.map { r -> r.id }.toSet())
             }
         }
     }
 
-    fun toggle(id: Long) {
+    fun toggle(id: Long, outdatedGroup: Boolean = false) {
         _state.update { st ->
-            val next = if (id in st.checkedIds) st.checkedIds - id else st.checkedIds + id
-            st.copy(checkedIds = next)
+            val src = if (outdatedGroup) st.checkedOutdatedIds else st.checkedIds
+            val next = if (id in src) src - id else src + id
+            if (outdatedGroup) st.copy(checkedOutdatedIds = next)
+            else st.copy(checkedIds = next)
         }
     }
 
-    fun setAll(checked: Boolean) {
+    fun setAll(checked: Boolean, outdatedGroup: Boolean = false) {
         _state.update { st ->
-            st.copy(checkedIds = if (checked) st.missing.map { it.id }.toSet() else emptySet())
+            val rows = if (outdatedGroup) st.outdated else st.missing
+            val next = if (checked) rows.map { it.id }.toSet() else emptySet()
+            if (outdatedGroup) st.copy(checkedOutdatedIds = next)
+            else st.copy(checkedIds = next)
         }
+    }
+
+    fun allSelected(outdatedGroup: Boolean): Boolean {
+        val st = _state.value
+        val rows = if (outdatedGroup) st.outdated else st.missing
+        val checked = if (outdatedGroup) st.checkedOutdatedIds else st.checkedIds
+        return rows.isNotEmpty() && rows.all { it.id in checked }
     }
 
     fun confirm() {
         val snapshot = _state.value
-        val chosen = snapshot.missing.filter { it.id in snapshot.checkedIds }
-        if (chosen.isEmpty()) return
+        val chosenMissing = snapshot.missing.filter { it.id in snapshot.checkedIds }
+        val chosenOutdated = snapshot.outdated.filter { it.id in snapshot.checkedOutdatedIds }
+        if (chosenMissing.isEmpty() && chosenOutdated.isEmpty()) return
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                repository.importPresetCategories(chosen)
+                repository.importPresetCategories(chosenMissing, chosenOutdated)
             }
             DataRefreshBus.notifyChanged()
-            val text = "已补入 " + outcome.inserted + " 条" +
+            val text = "已补入 " + outcome.inserted + " 条 / 已同步 " + outcome.updated + " 条" +
                 (if (outcome.skippedIds.isEmpty()) "" else
-                    "；跳过 " + outcome.skippedIds.size + " 条（id 已被占用）")
+                    "；跳过 " + outcome.skippedIds.size + " 条（id 占用或行已删除）")
             _state.update { it.copy(message = text, error = "") }
             load()
         }
+    }
+
+    fun selectedCount(): Pair<Int, Int> {
+        val st = _state.value
+        return Pair(st.checkedIds.size, st.checkedOutdatedIds.size)
     }
 
     fun displayName(row: PresetCategoryRow): String {
@@ -179,55 +206,52 @@ fun PresetCategorySyncScreen(onBack: () -> Unit) {
 
         if (state.loading) {
             Text(
-                text = "正在检查缺失项…",
+                text = "正在检查缺失项与字段差异…",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(vertical = 16.dp)
             )
-        } else if (state.missing.isEmpty()) {
+        } else if (state.missing.isEmpty() && state.outdated.isEmpty()) {
             Text(
-                text = if (state.error.isBlank()) "无缺失：当前预制分类已齐全。" else state.error,
+                text = if (state.error.isBlank()) "无缺失、无字段差异：当前预制分类已齐全。"
+                       else state.error,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (state.error.isBlank()) LedgerColors.Neutral else LedgerColors.ExpenseRed,
+                color = if (state.error.isBlank()) LedgerColors.Neutral
+                        else LedgerColors.ExpenseRed,
                 modifier = Modifier.padding(vertical = 16.dp)
             )
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
             ) {
-                Text(
-                    text = "缺失 " + state.missing.size + " 条，已选 " + state.checkedIds.size + " 条",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f)
+                SyncGroup(
+                    title = "缺失项（可补入）",
+                    rows = state.missing,
+                    checked = state.checkedIds,
+                    allSelected = vm.allSelected(false),
+                    onToggleAll = { vm.setAll(it, false) },
+                    onToggle = { vm.toggle(it, false) },
+                    label = { vm.displayName(it) },
+                    suffix = { if (it.enabled) "" else "（默认停用）" }
                 )
-                TextButton(onClick = { vm.setAll(state.checkedIds.size != state.missing.size) }) {
-                    Text(if (state.checkedIds.size == state.missing.size) "全不选" else "全选")
-                }
+                SyncGroup(
+                    title = "字段不一致（可同步名称 / 图标 / 启用态）",
+                    rows = state.outdated,
+                    checked = state.checkedOutdatedIds,
+                    allSelected = vm.allSelected(true),
+                    onToggleAll = { vm.setAll(it, true) },
+                    onToggle = { vm.toggle(it, true) },
+                    label = { vm.displayName(it) },
+                    suffix = { " · #" + it.id }
+                )
             }
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                items(state.missing, key = { it.id }) { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = row.id in state.checkedIds,
-                            onCheckedChange = { vm.toggle(row.id) }
-                        )
-                        Text(
-                            text = vm.displayName(row) + " · #" + row.id +
-                                (if (row.enabled) "" else "（默认停用）"),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
+            val counts = vm.selectedCount()
             Button(
                 onClick = { askConfirm = true },
-                enabled = state.checkedIds.isNotEmpty(),
+                enabled = counts.first + counts.second > 0,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            ) { Text("补充所选（" + state.checkedIds.size + "）") }
+            ) { Text("补入 " + counts.first + " / 同步 " + counts.second) }
         }
 
         if (state.message.isNotBlank()) {
@@ -244,8 +268,16 @@ fun PresetCategorySyncScreen(onBack: () -> Unit) {
             onDismissRequest = { askConfirm = false },
             title = { Text("确认补充预制分类") },
             text = {
-                Text("将补入 " + state.checkedIds.size + " 条缺失分类；" +
-                    "已存在的不动，不覆盖任何已有分类，也不会清空分类表。")
+                Column {
+                    Text("将补入 " + state.checkedIds.size + " 条缺失分类、" +
+                        "同步 " + state.checkedOutdatedIds.size + " 条字段差异。")
+                    Text(
+                        "同步只写名称 / 图标 / 启用态；归档、排序、收支类型、父子关系与" +
+                            "历史流水归属都不动，也不会清空分类表。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { askConfirm = false; vm.confirm() }) { Text("确认补入") }
@@ -255,4 +287,55 @@ fun PresetCategorySyncScreen(onBack: () -> Unit) {
             }
         )
     }
+}
+
+
+/** 第 122 批：两组预览共用同一份紧凑行，避免嵌套两个 LazyColumn。 */
+@Composable
+private fun SyncGroup(
+    title: String,
+    rows: List<PresetCategoryRow>,
+    checked: Set<Long>,
+    allSelected: Boolean,
+    onToggleAll: (Boolean) -> Unit,
+    onToggle: (Long) -> Unit,
+    label: (PresetCategoryRow) -> String,
+    suffix: (PresetCategoryRow) -> String
+) {
+    if (rows.isEmpty()) return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title + " · " + rows.size + " 条",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = { onToggleAll(!allSelected) }) {
+            Text(if (allSelected) "全不选" else "全选")
+        }
+    }
+    rows.forEach { row ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = row.id in checked,
+                onCheckedChange = { onToggle(row.id) }
+            )
+            Text(
+                text = label(row) + suffix(row),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .heightIn(min = 1.dp)
+            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+    )
 }

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** 第 55 批建、第 90 批随清单 v3 同步：预置 115 个 id 必须全部能回查到 iconKey。 */
+/** 第 55 批建、第 90 批随清单 v3 同步：预置 116 个 id 必须全部能回查到 iconKey。 */
 class CategoryIconKeysTest {
 
     @Test
@@ -39,6 +39,7 @@ class CategoryIconKeysTest {
             3007L,
             3008L,
             3009L,
+            3010L,
             4L,
             4001L,
             4002L,
@@ -126,7 +127,7 @@ class CategoryIconKeysTest {
             34003L,
             34004L
         )
-        assertEquals(115, ids.size)
+        assertEquals(116, ids.size)
         ids.forEach { id ->
             val key = CategoryIconKeys.keyOfPreset(id) ?: error("预置 id=$id 缺 iconKey")
             check(CategoryIconTints.tintOf(key) != null) { "id=$id 的 key=$key 缺配色" }
@@ -150,6 +151,8 @@ class CategoryIconKeysTest {
         assertEquals("home-move", CategoryIconKeys.keyOfPreset(11004L))
         assertEquals("flower", CategoryIconKeys.keyOfPreset(11008L))
         assertEquals("heart-handshake", CategoryIconKeys.keyOfPreset(11009L))
+        assertEquals("bolt", CategoryIconKeys.keyOfPreset(3002L))
+        assertEquals("gas-station", CategoryIconKeys.keyOfPreset(3001L))
         assertEquals("bed", CategoryIconKeys.keyOfPreset(5004L))
         assertEquals("sofa", CategoryIconKeys.keyOfPreset(5009L))
         assertEquals("wallet", CategoryIconKeys.keyOfPreset(30L))

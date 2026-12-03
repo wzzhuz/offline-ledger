@@ -2,7 +2,7 @@ package com.zwz.offlineledger.engine
 
 /**
  * 第 55 批：预置分类 id → Tabler iconKey 的编译期显式表（纯 JVM）。
- * 第 121 批：随清单 v4 同步（115 行）；新增「日常」一级与 11xxx 段，
+ * 第 122 批：随清单 v5 同步（116 行）；新增「日常」一级与 11xxx 段，
  * 4007/4009/4011 三条迁出后不再回查，新增 scissors / flower 两个 iconKey。
  *
  * **存在理由（覆盖安装）**：`SeedCatalog` 只在 `SeedCallback.onCreate`
@@ -35,14 +35,15 @@ object CategoryIconKeys {
         2007L -> "ferry"
         3L -> "car"
         3001L -> "gas-station"
-        3002L -> "parking"
-        3003L -> "shield"
-        3004L -> "tool"
-        3005L -> "road"
-        3006L -> "spray"
-        3007L -> "file-certificate"
-        3008L -> "alert-triangle"
-        3009L -> "box"
+        3002L -> "bolt"
+        3003L -> "parking"
+        3004L -> "shield"
+        3005L -> "tool"
+        3006L -> "road"
+        3007L -> "spray"
+        3008L -> "file-certificate"
+        3009L -> "alert-triangle"
+        3010L -> "box"
         4L -> "home"
         4001L -> "currency-yuan"
         4002L -> "droplet"

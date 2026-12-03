@@ -53,6 +53,8 @@ import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.PresetCategoryRow
+import com.zwz.offlineledger.core.ExistingCategoryRow
+import com.zwz.offlineledger.core.PresetSyncDiff
 import com.zwz.offlineledger.core.PresetCategorySync
 import com.zwz.offlineledger.core.PresetSyncOutcome
 import com.zwz.offlineledger.core.currency.LedgerCurrency
@@ -766,23 +768,37 @@ class LedgerRepository @Inject constructor(
         insertManualCategory(c)
     }
 
-    /** 只读：按 id 取缺失预制项，供「补充预制分类」预览。 */
-    suspend fun missingPresetCategories(
-        rows: List<PresetCategoryRow>
-    ): List<PresetCategoryRow> {
-        val existingIds = categoryDao.all().map { it.id }.toSet()
-        return PresetCategorySync.missing(rows, existingIds)
+    /** 第 122 批 Q2=B：按 id 分「缺失」与「字段不一致」两组，只读。 */
+    suspend fun presetSyncDiff(rows: List<PresetCategoryRow>): PresetSyncDiff {
+        val existing = categoryDao.all().map {
+            ExistingCategoryRow(it.id, it.name, it.iconName, it.enabled)
+        }
+        return PresetCategorySync.diff(rows, existing)
     }
 
+    /** 兼容第 121 批调用点：只取缺失组。 */
+    suspend fun missingPresetCategories(
+        rows: List<PresetCategoryRow>
+    ): List<PresetCategoryRow> = presetSyncDiff(rows).missing
+
     /**
-     * 显式补种：单事务 + 二次校验 id 占用；占用则跳过并提示，
-     * MUST NOT 改号、MUST NOT 覆盖已存在行、MUST NOT 清空 categories。
+     * 显式补种 + 可选字段同步（第 122 批 Q2=B）。
+     *
+     * 单事务内：
+     *  - missing 二次校验 id 占用，占用则跳过并提示，父先子后插入；
+     *  - outdated 二次查行，只写 name / iconName / enabled 三列，
+     *    MUST NOT 改 id / type / parentId / level / isArchived / sortOrder / colorHex；
+     *  - 行已被物理删除则跳过并提示，MUST NOT 改号、MUST NOT 覆盖、MUST NOT 清空表。
      */
     suspend fun importPresetCategories(
-        rows: List<PresetCategoryRow>
+        missing: List<PresetCategoryRow>,
+        outdated: List<PresetCategoryRow>
     ): PresetSyncOutcome = db.withTransaction {
-        val occupied = categoryDao.all().map { it.id }.toSet()
-        val (insertable, skipped) = PresetCategorySync.partition(rows, occupied)
+        val all = categoryDao.all()
+        val byId = all.associateBy { it.id }
+        val occupied = all.map { it.id }.toSet()
+        val (insertable, skippedInsert) =
+            PresetCategorySync.partition(missing, occupied)
         insertable.sortedWith(
             compareBy<PresetCategoryRow> { if (it.parentId == null) 0 else 1 }
                 .thenBy { it.id }
@@ -800,7 +816,25 @@ class LedgerRepository @Inject constructor(
                 )
             )
         }
-        PresetSyncOutcome(insertable.size, skipped.map { it.id })
+        val skipped = skippedInsert.map { it.id }.toMutableList()
+        var updated = 0
+        outdated.sortedBy { it.id }.forEach { r ->
+            val current = byId[r.id]
+            if (current == null) {
+                skipped += r.id
+            } else {
+                // 只写三列：其余字段由 current.copy 原样带走
+                categoryDao.update(
+                    current.copy(
+                        name = r.name,
+                        iconName = r.iconName,
+                        enabled = r.enabled
+                    )
+                )
+                updated++
+            }
+        }
+        PresetSyncOutcome(insertable.size, updated, skipped)
     }
 
     suspend fun renameCategory(id: Long, name: String) = db.withTransaction {

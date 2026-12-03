@@ -95,8 +95,8 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * 阶段 7 紧凑版记一笔：备注与收款方首屏可见、分类横向单行、
- * 纯数字键盘、日历可选任意日期。「更多」折叠低频开关。
+ * 第 122 批紧凑版记一笔：备注与收款方首屏可见、分类收进键盘上方 chip、
+ * chips 固定两行、纯数字键盘、日历可选任意日期。「更多」折叠低频开关。
  */
 @Composable
 fun RecordEditorDialog(
@@ -225,20 +225,6 @@ fun RecordEditorDialog(
                         )
                     }
 
-                    // 分类快捷栏是用户明确的「选择方便」优点，MUST NOT 收进面板。
-                    if (state.type != RecordType.TRANSFER) {
-                        FormRow("分类", onRowClick = { showAllCategories = true }) {
-                            CategoryStrip(
-                                categories = categories,
-                                type = state.type,
-                                selectedId = state.categoryId,
-                                expandedRootId = state.expandedRootId,
-                                onSelectRoot = { vm.selectRoot(it) },
-                                onSelectChild = { id, root -> vm.selectCategory(id, root) }
-                            )
-                        }
-                    }
-
                     // 第 77 批（Q3A）：无边框内联，保留 placeholder / 清空图标 /
                     // heightIn(min=40) / bodyMedium；联想 chips 移进「更多」面板。
                     if (state.type != RecordType.TRANSFER) {
@@ -311,6 +297,8 @@ fun RecordEditorDialog(
                 EntryChipBar(
                     state = state,
                     accounts = accounts,
+                    categories = categories,
+                    onCategory = { showAllCategories = true },
                     onAccount = { accountTarget = 0; activeSheet = EntrySheet.ACCOUNT },
                     onTemplate = { activeSheet = EntrySheet.TEMPLATE },
                     onNote = { activeSheet = EntrySheet.NOTE },
@@ -429,85 +417,6 @@ private fun TypeTabs(current: RecordType, onSelect: (RecordType) -> Unit) {
                 onClick = { onSelect(type) },
                 text = { Text(label) }
             )
-        }
-    }
-}
-
-/**
- * 第 52 批：默认快捷栏只列启用一级；点一级即按一级记并展开二级 chips，
- * 再点同一级收起。停用项不进快捷栏，由「分类 ›」全量选择器提供。
- * 当前选中项所属一级 / 二级 MUST 追加，编辑历史流水时不出现「一排没一个亮」。
- */
-@Composable
-private fun CategoryStrip(
-    categories: List<CategoryEntity>,
-    type: RecordType,
-    selectedId: Long?,
-    expandedRootId: Long?,
-    onSelectRoot: (Long) -> Unit,
-    onSelectChild: (Long, Long) -> Unit
-) {
-    val items = remember(categories) {
-        categories.map {
-            CategoryQuickItem(
-                it.id, it.name, it.type.name, it.parentId, it.level,
-                it.enabled, it.isArchived, it.sortOrder, it.colorHex
-            )
-        }
-    }
-    val roots = CategoryQuickCandidates.visibleRoots(items, type.name, selectedId)
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-    ) {
-        roots.forEach { root ->
-            val chosen = selectedId == root.id
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .background(
-                        if (chosen) MaterialTheme.colorScheme.secondaryContainer
-                        else Color.Transparent,
-                        RoundedCornerShape(8.dp)
-                    )
-                    .clickable { onSelectRoot(root.id) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            ) {
-                // 第 61 批：记一笔分类快捷栏图标收紧，40/34 → 28/24；
-                // 分类管理页的 5 列网格仍用 40dp，两处密度各按各的场景。
-                CategoryIcon(root.name, root.colorHex, size = if (chosen) 28 else 24)
-                Text(
-                    text = root.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (chosen) LedgerColors.IncomeGreen else LedgerColors.Neutral
-                )
-            }
-        }
-    }
-
-    val expanded = categories.firstOrNull { it.id == expandedRootId }
-    if (expanded != null) {
-        val children = CategoryQuickCandidates.visibleChildren(items, expanded.id, selectedId)
-        WrapRow(
-            spacing = 6.dp,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-        ) {
-            children.forEach { child ->
-                FilterChip(
-                    selected = selectedId == child.id,
-                    onClick = { onSelectChild(child.id, expanded.id) },
-                    label = {
-                        Text(
-                            CategoryQuickCandidates.labelOf(child),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                    },
-                    leadingIcon = {},
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-            }
         }
     }
 }
@@ -937,13 +846,26 @@ private data class EntryChip(
     val label: String,
     val weight: Float,
     val hasValue: Boolean = false,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
+    /** 第 122 批：仅分类 chip 用中性圆 + 中文首字，MUST NOT 用彩色 Tabler。 */
+    val glyphName: String? = null,
+    val glyphColorHex: String = "#888888"
 )
 
+/**
+ * 第 122 批：chips 由单行 7 枚挤 316dp 改为**固定两行**。
+ * 第 1 行 主字段（账户 / 分类 / 备注），第 2 行 低频项（优惠 / 分期 / 标签 / 模板）。
+ * 分类由自动记账与 CategoryInference.pick() 预填，已是低频操作，
+ * 首屏分类表单行与横向分类快捷栏一并删除；
+ * 点分类 chip 直接开 AllCategoriesDialog，选中即回填关闭。
+ * 两行各自按权重分配，360dp 下每枚仍远超 40dp 点击区。
+ */
 @Composable
 private fun EntryChipBar(
     state: EditorState,
     accounts: List<AccountEntity>,
+    categories: List<CategoryEntity>,
+    onCategory: () -> Unit,
     onAccount: () -> Unit,
     onTemplate: () -> Unit,
     onNote: () -> Unit,
@@ -958,34 +880,65 @@ private fun EntryChipBar(
     val tagLabel = if (state.tagNames.isEmpty()) "标签" else "#" + state.tagNames.size
     val extraLabel = if (isTransfer) "手续费" else "优惠"
     val noteMarked = state.note.isNotBlank() || state.excludeFromStats
-    // 第 105 批：模板是预填草稿、不关联历史流水。编辑态那枚 chip 点了什么都不弹
-    // （when 分支被 recordId == null 挡掉），是死入口，MUST NOT 渲染。
+    // 第 105 批：编辑态模板是死入口，MUST NOT 渲染。
     val templateChips = if (state.isEditing) emptyList()
     else listOf(EntryChip("模板", 0.9f, false, onTemplate))
-    val chips: List<EntryChip> = when {
-        isTransfer -> listOf(
-            EntryChip("备注", 2.0f, noteMarked, onNote),
-            EntryChip(extraLabel, 1.6f, state.extraExpr.isNotBlank(), onExtra),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
-        ) + templateChips
-        state.type == RecordType.EXPENSE -> listOf(
-            EntryChip(accountLabel, 1.8f, false, onAccount),
-            EntryChip("备注", 1.4f, noteMarked, onNote),
-            EntryChip(extraLabel, 1.1f, state.extraExpr.isNotBlank(), onExtra),
-            // 第 82 批教训：chip 只固定显示「分期」，值一律走右上角小圆点，
-            // MUST NOT 把「3 期 × 200」拼进 label 造成 ellipsis。
-            EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
-        ) + templateChips
-        else -> listOf(
-            EntryChip(accountLabel, 2.2f, false, onAccount),
-            EntryChip("备注", 1.7f, noteMarked, onNote),
-            EntryChip(extraLabel, 1.3f, state.extraExpr.isNotBlank(), onExtra),
-            EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
-        ) + templateChips
+
+    val picked = categories.firstOrNull { it.id == state.categoryId }
+    val categoryChip = EntryChip(
+        picked?.name ?: "分类",
+        if (state.type == RecordType.EXPENSE) 1.4f else 1.6f,
+        state.categoryId != null,
+        onCategory,
+        glyphName = picked?.name,
+        glyphColorHex = picked?.colorHex ?: "#888888"
+    )
+    val accountChip = if (state.type == RecordType.EXPENSE)
+        EntryChip(accountLabel, 1.8f, false, onAccount)
+    else
+        EntryChip(accountLabel, 2.2f, false, onAccount)
+    val noteChip = EntryChip("备注",
+        if (isTransfer) 2.0f else if (state.type == RecordType.EXPENSE) 1.4f else 1.7f,
+        noteMarked, onNote)
+    val extraChip = EntryChip(extraLabel,
+        if (isTransfer) 1.6f else if (state.type == RecordType.EXPENSE) 1.1f else 1.3f,
+        state.extraExpr.isNotBlank(), onExtra)
+    val tagChip = EntryChip(tagLabel, 0.9f, state.tagNames.isNotEmpty(), onTag)
+
+    val row1: List<EntryChip>
+    val row2: List<EntryChip>
+    when {
+        isTransfer -> {
+            row1 = listOf(noteChip, extraChip)
+            row2 = listOf(tagChip) + templateChips
+        }
+        state.type == RecordType.EXPENSE -> {
+            row1 = listOf(accountChip, categoryChip, noteChip)
+            row2 = listOf(
+                extraChip,
+                EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
+                tagChip
+            ) + templateChips
+        }
+        else -> {
+            row1 = listOf(accountChip, categoryChip, noteChip)
+            row2 = listOf(extraChip, tagChip) + templateChips
+        }
     }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        EntryChipRow(row1)
+        Spacer(Modifier.height(4.dp))
+        EntryChipRow(row2)
+    }
+}
+
+@Composable
+private fun EntryChipRow(chips: List<EntryChip>) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         chips.forEach { chip ->
@@ -1005,13 +958,30 @@ private fun EntryChipBar(
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = chip.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LedgerColors.OnSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val glyph = chip.glyphName
+                    if (glyph != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CategoryIcon(
+                                glyph, chip.glyphColorHex, size = 18
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = chip.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LedgerColors.OnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = chip.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LedgerColors.OnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (chip.hasValue) {
                     Box(

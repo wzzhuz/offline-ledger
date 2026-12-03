@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zwz.offlineledger.engine.CategoryManagementRules
@@ -151,7 +153,9 @@ data class CategoryTile(
     val iconName: String = "",
     val colorHex: String = "#888888",
     val enabled: Boolean = true,
-    val isAdd: Boolean = false
+    val isAdd: Boolean = false,
+    /** 第 122 批：仅分类选择器的一级格传 true，默认 false 保证其余 3 处网格零回归。 */
+    val isRoot: Boolean = false
 )
 
 /** 分类管理三页共用的图标格。 */
@@ -246,6 +250,11 @@ private fun CategoryTileCell(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .background(
+                if (tile.isRoot) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                else Color.Transparent,
+                RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -287,6 +296,9 @@ private fun CategoryTileCell(
         Text(
             text = tile.name,
             style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (tile.isRoot) FontWeight.SemiBold else null,
+            color = if (tile.isRoot) MaterialTheme.colorScheme.primary
+                    else Color.Unspecified,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

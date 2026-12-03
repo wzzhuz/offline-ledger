@@ -93,4 +93,21 @@ class SeedCatalogTest {
         assertEquals(9, home.sortOrder)
         assertTrue(rows.any { it.id == 11L && it.name == "日常" && it.enabled })
     }
+
+    @Test
+    fun `v5 car children are split and all enabled`() {
+        val rows = SeedCatalog.parse(json())
+        val car = rows.filter { it.id == 3L || it.parentId == 3L }
+        assertEquals(11, car.size)
+        assertTrue(car.all { it.enabled })
+        val children = rows.filter { it.parentId == 3L }.sortedBy { it.id }
+        assertEquals(10, children.size)
+        assertEquals(listOf(3001L, 3002L, 3003L, 3004L, 3005L, 3006L, 3007L,
+            3008L, 3009L, 3010L), children.map { it.id })
+        assertEquals("加油", children[0].name)
+        assertEquals("充电", children[1].name)
+        assertTrue(rows.none { it.name == "加油充电" })
+        // 二级 id MUST 落在 父ID×1000+序号 段
+        assertTrue(children.all { it.id / 1000L == 3L })
+    }
 }

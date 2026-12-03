@@ -1373,8 +1373,8 @@ MUST NOT 冒充 1:1 复刻。
 
 ### Requirement: 清单 v3 收口「居住 / 日常 / 购物」边界
 
-随包 `assets/default_categories.json` SHALL 为 version 6、115 行（一级 16 / 二级 99，
-启用 62 / 停用 53），支出一级 11 个、收入一级 5 个。
+随包 `assets/default_categories.json` SHALL 为 version 7、116 行（一级 16 / 二级 100，
+启用 66 / 停用 50），支出一级 11 个、收入一级 5 个。（第 122 批起）
 第 121 批在「日常」(11) 下新增二级「家用」(11009, `enabled=true`, `sortOrder=9`)：
 语义 SHALL 为「转给配偶、用于家庭开支、资金已离开本账本」，记账时 SHALL 记 `EXPENSE`
 并计入「日常」一级与「家用」二级统计，`TRANSFER` 口径 MUST NOT 改动。
@@ -1499,3 +1499,125 @@ MUST NOT 自动创建账户（会凭空增加账户并污染净资产）。
 - **WHEN** 老用户覆盖安装后打开资产页快捷模板
 - **THEN** 新模板直接可选，由使用者自行点选创建账户
 - **AND** 库中账户数量不变
+
+
+## 第 122 批：养车「加油 / 充电」拆分与全启用
+
+### Requirement: 养车下加油与充电为两个独立二级且整组默认启用
+
+「养车」(3) 下 SHALL 不再存在名为「加油充电」的二级，
+SHALL 为「加油」(3001, `iconKey=gas-station`) 与「充电」(3002, `iconKey=bolt`) 两项，
+按拆分后的顺序整体顺延到 `3001..3010` 共 10 个二级，全部 `enabled=true`。
+`bolt` SHALL 复用现有 Tabler key（与「居住 / 电费」4003 同图标），
+MUST NOT 新增 drawable、MUST NOT 改动 `assets/NOTICE` 的 92 个计数。
+每个二级 id SHALL 仍在 `父ID×1000+序号` 段，三处清单 + `SeedData` fallback +
+`CategoryIconKeys` SHALL 逐行一致。
+
+#### Scenario: 全新库记一笔加油与充电
+
+- **GIVEN** 全新安装（未导入旧加密备份）
+- **WHEN** 打开记一笔 → 「分类」chip → 全量选择器 → 养车组
+- **THEN** 可见「加油」与「充电」两格，都无「停用」红点
+- **AND** 不存在「加油充电」
+
+#### Scenario: 养车整组启用
+
+- **GIVEN** 清单 v5
+- **WHEN** 统计养车一级下的二级
+- **THEN** 10 个全部 `enabled=true`（年检上牌 / 违章罚款 / 车载用品 由停用改启用）
+- **AND** 其它一级的启用态一字不变
+
+**理由**：油车与电车补能是两种不同场景，混在一格里无法分别统计；
+使用者明确「所有二级全启用」，稳定版前清单可整体重排，无需为旧 id 留兼容位。
+
+### Requirement: 补充预制分类支持可选字段同步（第 122 批 Q2=B）
+
+「补充预制分类」SHALL 在按 id 比对后分两组预览：
+**缺失项**（库中无该 id，可插入）与**字段不一致项**（库中已有该 id，
+但 `name` / `iconKey` / `enabled` 与随包清单不同，可更新）。
+两组 SHALL 各自逐条勾选，写入前 SHALL 二次确认，并在单个 `db.withTransaction` 内完成。
+字段更新 SHALL 只写 `name` / `iconName` / `enabled` 三列，
+MUST NOT 改 `id` / `type` / `parentId` / `level` / `isArchived` / `sortOrder` / `colorHex`，
+MUST NOT 复活归档项、MUST NOT 覆盖使用者主动调整过的排序。
+事务内 SHALL 二次校验 id：缺失项被占用则跳过并提示，已存在项被物理删除则跳过并提示。
+数据源 SHALL 仍为随包 `assets/default_categories.json`，读取失败 SHALL 明确报错。
+
+#### Scenario: 老库 3001 仍叫「加油充电」
+
+- **GIVEN** 覆盖安装的老库里 `3001` 名为「加油充电」、`3007..3009` 为停用
+- **WHEN** 打开「补充预制分类」
+- **THEN** 「缺失项」组列出 `3010 车载用品`；「字段不一致」组列出 `3001`（改名为加油）、
+  `3002..3009`（图标 / 启用态顺延后不同）
+- **AND** 全部勾选并二次确认后，`3001` 名为「加油」、养车 10 个二级全启用
+- **AND** 任何分类的 `isArchived` / `sortOrder` / `type` / `parentId` 都不变
+- **AND** 既有流水的 `categoryId` / `rootCategoryId` 全量不变
+
+#### Scenario: 使用者主动归档的预制项
+
+- **GIVEN** 使用者把某预制分类归档并改了排序
+- **WHEN** 字段同步执行
+- **THEN** 该行 `isArchived` 仍为 1、`sortOrder` 保持使用者设的值
+- **AND** 只有清单定义字段被同步，且需使用者先勾选
+
+**理由**：第 121 批「已存在一律不补」能安全加行，但无法处理清单改名 / 拆分 / 改启用态。
+Q2=B 把「补种」扩成「补种 + 可选字段同步」，仍坚持显式勾选、二次确认、
+不覆盖用户意图；Q3 允许本轮 id 重排，是因为当前仍是测试数据、卸载重装验收，
+但稳定版后不能靠清库，故能力必须提前具备。
+
+### Requirement: 分类入口降级为键盘上方 chip 且 chips 固定两行
+
+「记一笔」MUST NOT 再在滚动表单区渲染「分类」表单行与横向 `CategoryStrip` 快捷栏
+（第 52 批决策在本批显式翻转：自动记账与 `CategoryInference.pick()` 已把分类预填，
+分类成为低频操作，而横向快捷栏无彩色图标、一屏只露几个，不如全量选择器）。
+分类 SHALL 作为键盘上方 **第 1 行 chip** 的入口，点开既有 `AllCategoriesDialog`
+（`CategorySelectDialog`），选中立即回填并关闭；转账态 MUST NOT 出现分类 chip。
+chips SHALL 为**固定两行**、位于滚动表单区之外：
+第 1 行放主字段（账户 / 分类 / 备注），第 2 行放低频项（优惠 / 分期 / 标签 / 模板）。
+每枚 SHALL 仍 >=40dp 点击区、`heightIn(min = 40.dp)`、`RoundedCornerShape(12.dp)`。
+分类 chip 的标识 SHALL 沿用中性圆 + 中文首字，MUST NOT 用彩色 Tabler。
+`CategoryQuickCandidates` 纯 JVM 出口与 `selectRoot` / `selectCategory` SHALL 保留，
+ViewModel 仍用它取默认一级与历史推断结果；删掉的只是首屏 UI 承载。
+
+#### Scenario: 分类未预填时仍能两步内完成
+
+- **GIVEN** 记一笔默认支出态、分类未被历史推断预填
+- **WHEN** 点「分类」chip → 选一级 → 输入金额 → 保存
+- **THEN** 完成记账，且点选次数不超过改造前
+- **AND** 首屏不再出现「分类」表单行与横向快捷栏
+
+#### Scenario: 两行 chips 不截字
+
+- **GIVEN** 360dp 窄屏、账户名较长、已选分类
+- **WHEN** 查看键盘上方
+- **THEN** 两行 chips 各自铺满，账户 chip 与分类 chip 都不被截断
+- **AND** 数字键盘与保存按钮仍在屏内
+
+**理由**：删掉首屏分类行省下的高度大于两行 chips 增加的高度，
+顺带治了第 82 批「chip 被截成只剩备注」的老问题。
+
+### Requirement: 分类选择器里一级分类用浅底加粗区分
+
+`CategorySelectDialog` 右侧网格中，一级分类 SHALL 用**极浅底色 + 名称 SemiBold/主色**
+与二级区分；MUST NOT 用整圈边框（4 列每格约 57dp，「全部一级」视图下 16 格全是框等于没区分），
+MUST NOT 用角标（`TopEnd` 已被停用红点占用），MUST NOT 拼父级前缀（第 57 批 Q3A 裸名口径）。
+实现 SHALL 由 `CategoryTile.isRoot` 默认 `false` 的可选标志承载，
+只有 `CategorySelectSheet.tileOf()` 传 `c.level == 0`；
+`CategoryIconGrid` 的其余 3 个调用点（分类管理页 / 分类选择页 / 排序页）
+SHALL 因默认值保持零回归。搜索结果一级 / 二级混排时 SHALL 同样生效。
+
+#### Scenario: 全部一级视图
+
+- **GIVEN** 打开分类选择器且未点左侧任一分组
+- **WHEN** 查看右侧网格
+- **THEN** 16 个一级格全部浅底加粗，语义为「这一屏都是一级」
+
+#### Scenario: 选中某组
+
+- **GIVEN** 左侧选中「养车」
+- **WHEN** 查看右侧网格
+- **THEN** 第一格「养车」浅底加粗（表示可直接按一级记），其后 10 个二级为常规样式
+- **AND** 页面给出「浅底为一级」的一次性说明
+
+**理由**：右侧在「全部一级」与「选中某组」两种状态下都会出现一级，
+`CategoryTile` 原本没有 level 字段，一级与二级渲染完全一致；
+用最轻的视觉权重就能分层，不动共享网格的默认行为。

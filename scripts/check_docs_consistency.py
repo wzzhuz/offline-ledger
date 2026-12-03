@@ -59,19 +59,28 @@ def main() -> int:
         problems.append('default_categories.json 的 assets 与 test resources 不逐字一致')
     cat = _json.loads(read(assets))
     rows = cat['categories']
-    if cat.get('version') != 6 or len(rows) != 115:
-        problems.append('清单 v4 应为 version 6 / 115 行')
+    if cat.get('version') != 7 or len(rows) != 116:
+        problems.append('清单 v5 应为 version 7 / 116 行')
     roots = [r for r in rows if r['level'] == 0]
     leaves = [r for r in rows if r['level'] == 1]
-    if len(roots) != 16 or len(leaves) != 99:
-        problems.append('清单 v4 应为一级 16 / 二级 99')
-    if sum(1 for r in rows if r['enabled']) != 62:
-        problems.append('清单 v4 启用数应为 62')
+    if len(roots) != 16 or len(leaves) != 100:
+        problems.append('清单 v5 应为一级 16 / 二级 100')
+    if sum(1 for r in rows if r['enabled']) != 66:
+        problems.append('清单 v5 启用数应为 66')
     byid = {r['id']: r for r in rows}
     if not any(r['id'] == 11 and r['name'] == '日常' and r['enabled'] for r in roots):
         problems.append('缺新增一级「日常」(11) 或未默认启用')
     if not any(r['id'] == 11009 and r['name'] == '家用' and r['enabled'] and r['parentId'] == 11 for r in leaves):
         problems.append('缺「日常 / 家用」(11009) 或未默认启用')
+    car = [r for r in leaves if r['parentId'] == 3]
+    if len(car) != 10 or not all(r['enabled'] for r in car):
+        problems.append('养车下应为 10 个二级且全部默认启用')
+    if any(r['name'] == '加油充电' for r in rows):
+        problems.append('旧名「加油充电」MUST NOT 留在清单')
+    for cid, nm, ik in ((3001, '加油', 'gas-station'), (3002, '充电', 'bolt'),
+                        (3010, '车载用品', 'box')):
+        if not any(r['id'] == cid and r['name'] == nm and r['iconKey'] == ik for r in rows):
+            problems.append('养车清单缺/错 id=%d %s (%s)' % (cid, nm, ik))
     for old in (4007, 4009, 4011):
         if old in byid:
             problems.append('旧 id %d 迁入后 MUST NOT 留在清单' % old)
@@ -133,7 +142,7 @@ def main() -> int:
         for p in problems:
             print('  - ' + p)
         return 1
-    print('check_docs_consistency: PASS（版本表 / targetSdk / 不引入清单 / 预制分类 v4 一致性）')
+    print('check_docs_consistency: PASS（版本表 / targetSdk / 不引入清单 / 预制分类 v5 一致性）')
     return 0
 
 

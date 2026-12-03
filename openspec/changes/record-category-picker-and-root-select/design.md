@@ -108,3 +108,38 @@ Column(heightIn(max = 460dp), verticalScroll)
 
 `defaultVersionName` → `0.2.35`（未占用）。零改表 → **v0.2.34 直接覆盖安装生效**，
 不需要导出 / 卸载 / 导入。出 R8 包、打 tag、传坚果云。
+
+
+---
+
+## 8. 第 122 批：第 52 批「分类快捷栏 MUST NOT 收进面板」显式翻转
+
+**第 52 批原记录**（本文件 §3 与 `RecordEditorDialog.kt` 注释）：
+「分类快捷栏是用户明确的『选择方便』优点，MUST NOT 收进面板」；
+`reporting-ui` 主 spec 另有「分类快捷栏 SHALL 保留（低摩擦优点）」
+与「分类选择 SHALL 先展示启用一级的横向快捷栏」。
+
+**本批结论：两条作废，并留痕**。
+由独立 change `refine-category-entry-in-record` 落地：
+删 `FormRow("分类")` 与 `CategoryStrip`，分类降级为键盘上方第 1 行 chip，
+点开既有 `AllCategoriesDialog`；chips 由单行改固定两行。
+
+**翻转理由**：当年依据是「点一级即记，≤3 次交互，分类是高频操作」。
+第 97 批 `CategoryInference.pick()` 按交易对方从历史推断分类、
+以及自动记账文本规则上线后，分类基本由系统预填，前提消失；
+横向快捷栏无彩色图标、一屏只露几个，反而成了净负担。
+低摩擦改由「预填 + 一步 chip 打开彩色 4 列网格」承担，
+分类未预填时点选次数不超过改造前。
+
+**仍然保留的约束**（不是全盘推翻）：
+- 停用分类在全量选择器 / 筛选面板仍可选、带停用角标，归档项仍不进选择器；
+- 点一级即按一级记、`categoryId == rootCategoryId`，无「就按xx记」二次确认；
+- 无三级、点选即回填关闭、裸名口径不拼父级前缀；
+- `CategoryQuickCandidates` 纯 JVM 出口与 ViewModel `selectRoot` / `selectCategory` 保留。
+
+**7.1–7.10 真机验收按新 UI 重写**（见 tasks.md §8），
+MUST NOT 再把「记一笔默认快捷栏只出现 7 个启用一级」当作历史结论照抄。
+
+**留痕理由**：否决理由会过期。第 51 批曾以「要定义改名过的算不算缺」否决方案 C，
+第 121 批用「按 id 比对」翻转并留痕；本批同理。
+不写清「前提 X 变了所以解禁」，半年后有人会照着 §3 旧表再否决一次。
