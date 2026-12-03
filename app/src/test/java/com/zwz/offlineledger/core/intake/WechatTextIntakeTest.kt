@@ -260,9 +260,6 @@ class WechatTextIntakeTest {
         assertFalse(p.readyForAutoCommit)
         assertTrue(p.missing.isNotEmpty())
     }
-}
-
-
     /** 第 130 批：使用者真机原文 —— 话费充值，优惠行混文字也能取到 ￥5.00。 */
     @Test
     fun `wechat discount text with mixed words keeps discountCents`() {
@@ -303,3 +300,4 @@ class WechatTextIntakeTest {
         // 微信永远只到草稿，本批不为「带优惠」放宽金额门槛。
         assertFalse(p.readyForAutoCommit)
     }
+}
