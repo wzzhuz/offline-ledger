@@ -584,3 +584,30 @@ MUST NOT 让 SQLite 唯一索引抛原始异常给使用者。
 `AppDatabase.version = 12` / `Migrations.ALL` / 备份 DTO 与信封 /
 CSV 列定义 / `commitTextIntake` 写入口 / 统计口径 / 金额精度 /
 4 Tab / 三条铁律 / 原文内存态口径 / `FLAG_SECURE` / 零新增依赖。
+
+
+## 13. 第 128 批交付结果
+
+单次提交 `cb0cd513`（39 文件，其中 3 个新增），
+push CI `47079146031` 全绿，release `47080237440` 全绿，
+tag `v0.2.107`，附件 3,722,896 B，坚果云 success。
+无编译失败、无回滚、无二次修复。
+
+**实现期三处值得记的修正**：
+
+1. 静态脚本最初把 `'tagChip,\n                sourceChip'` 写成 Python 字符串里的
+   真实换行，落盘后成未闭合字符串，语法错。改用 raw string 写脚本文件并
+   统一用 `\\n` 字面量。
+2. `check_record_source.py` 用 `'android.permission.INTERNET' in manifest` 判权限，
+   但 Manifest 注释里本来就写着「不声明 INTERNET」，误报。
+   改成与 `check_record_layout.py` 同款：正则只匹配真正的 `<uses-permission>` 行。
+   **写「不得出现 X」的断言前，先确认 X 会不会作为说明文字合法出现。**
+3. `onNewIntent` 的「MUST NOT 同步读」断言按缩进精确匹配
+   `            maybeReadClipboard()`，避免把 `decorView.post { ... }` 里的
+   同一调用误判成同步读。
+
+另有一条设计上的取舍：快捷填入写 `alipay` / `wechat` **原值**而非中文
+「支付宝 / 微信」。若写成中文，同一订单号会因来源名不同而绕过
+`records(importSource, sourceId)` 复合唯一索引，重复分享就会记两笔。
+**开放幂等键让用户编辑，前提是与既有落库值口径一致** —— 这是 §12.1
+「可编辑不等于取消幂等」之外必须补的一条。

@@ -82,6 +82,11 @@
 - [x] 20.5 第二排新增「来源」chip + `SourceSheet`（含快捷填入 / 清空）
 - [x] 20.6 主 spec / delta / 静态脚本 `check_record_source.py` 与双 workflow 接入
 - [x] 20.7 版本号 `0.2.106` → `0.2.107`
+- [x] 20.8 本地全量静态检查 PASS（含新增 `check_record_source.py`）
+- [x] 20.9 push CI `47079146031` 全绿；release `47080237440` 全绿
+      （tag `v0.2.107`，附件 3,722,896 B，坚果云 success，实测编号已回填 `project.md`）
+
+> §21 真机五项仍全部 `[ ]`：取到包 ≠ 真机验过。零改表，可直接覆盖 v0.2.106。
 
 ## 第 128 批真机待验（全部 `[ ]`）
 

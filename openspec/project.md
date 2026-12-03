@@ -3061,3 +3061,25 @@ delta / design / `check_text_intake.py` 逐处写明翻转理由，
 备份 DTO 与信封 / CSV 列定义 / `commitTextIntake` 写入口 / 统计口径 /
 金额精度 / 4 Tab / 三条铁律 / 原文落库 / 零新增依赖与权限。
 **v0.2.106 可直接覆盖安装。**
+
+
+### 第 128 批实测回填（2026-12-03）
+
+- 代码 `cb0cd513`（parent `0d74a93d`，单次提交 **39 个文件、新增 3 个**：
+  `core/RecordSourceRules.kt`、`RecordSourceRulesTest.kt`、
+  `scripts/check_record_source.py`；其余 36 个为原地修订，
+  分别追加进 `refine-category-entry-in-record` 与 `text-intake-diagnosis` 两个活跃 change，**未新建 change**）。
+- push CI `47079146031` **success**（Kotlin 编译 / 全量静态检查 / 单测 全绿；
+  新增的 `RecordSourceRulesTest` 5 个场景通过，单次提交无编译失败）。
+- release `47080237440` **success**（head `cb0cd513`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.107`，附件
+  `offline-ledger-v0.2.107-release-cb0cd513.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.107
+- **零改表**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+  备份 DTO 与信封 / CSV 列定义 / `commitTextIntake` 写入口 / 统计口径 /
+  金额精度 / 4 Tab / 三条铁律 / 原文内存态口径 全部保持 v0.2.106 行为。
+  v0.2.106 可直接覆盖安装，不需要卸载重装。
+- **真机验收仍留 `[ ]`**：`refine-category-entry-in-record` §21 五项、
+  `text-intake-diagnosis` §23 五项，共十项待验。
+- 第 126 / 127 批的真机项仍全部 `[ ]`（本轮使用者未回填具体项，按约定不动）。
