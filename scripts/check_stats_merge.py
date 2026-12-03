@@ -238,6 +238,27 @@ def main():
         if "第 125 批" not in _req_body(BASE, key):
             errors.append("category-stats 主 spec 缺第 125 批澄清: " + key)
 
+    # 9c. 第 126 批：4 枚 chip 并入标题行（新要素 MUST 在 / 旧第二行 MUST NOT 回归）
+    for key in ("iconOnly: Boolean = false", "iconOnly = true",
+                ".size(36.dp)", 'contentDescription = "横屏放大"',
+                "modifier = Modifier.weight(1f)",
+                "horizontalArrangement = Arrangement.spacedBy(2.dp)"):
+        if key not in stats:
+            errors.append("StatsScreen 缺第 126 批要素: " + key)
+    if stats.count("iconOnly = true") != 1:
+        errors.append("第 126 批纯图标出口应恰好 1 处（资产卡不得跟着变）")
+    if ("modifier = Modifier.padding(top = 6.dp),\n"
+        "                horizontalArrangement = Arrangement.spacedBy(4.dp)") in stats:
+        errors.append("趋势卡第二行 chips 结构回归")
+    if "4 枚趋势指标 chip SHALL 保持第二行" in _req_body(
+            BASE, "统计图表可辨与趋势粒度"):
+        errors.append("reporting-ui 主 spec 未翻转第 125 批「保持第二行」")
+    ru_delta = ROOT / "openspec/changes/refine-stats-page-ia/specs/reporting-ui/spec.md"
+    if "4 枚趋势指标 chip SHALL 保持第二行" in ru_delta.read_text(encoding="utf-8"):
+        errors.append("delta 未翻转第 125 批「保持第二行」")
+    if "第 126 批翻转" not in _req_body(BASE, "统计图表可辨与趋势粒度"):
+        errors.append("reporting-ui 主 spec 缺第 126 批翻转留痕")
+
     # 10. 8 条 MODIFIED 标题命中主 spec（归档后已整块折叠），
     #     且归档副本仍在；顺带锁住第 72 批径向折点已进主 spec。
     titles = [

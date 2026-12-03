@@ -75,8 +75,8 @@ def main():
         e.append("新建页卡号后四位 MUST 走数字键盘")
 
     # 5. 版本与文档
-    if 'defaultVersionName = "0.2.104"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.104")
+    if 'defaultVersionName = "0.2.105"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.105")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_account_form_parity.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
@@ -92,7 +92,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_account_form_parity: %d 项失败" % len(e)); return 1
-    print("check_account_form_parity: PASS（账户类型一行4个均分+短名 / 卡种均分 / 两页共用余额组件+卡片间距 / 数字键盘 / 0.2.104）")
+    print("check_account_form_parity: PASS（账户类型一行4个均分+短名 / 卡种均分 / 两页共用余额组件+卡片间距 / 数字键盘 / 0.2.105）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

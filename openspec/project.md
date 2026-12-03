@@ -2871,7 +2871,7 @@ v0.2.102 真机确认：FF3 扁平单级分类名 `正餐` 推断不到「餐饮
 全卡只剩 3 级字号；均值 / 预算 / 进度条全部保留。
 总支出 `-`、收入 `+`、趋势气泡支出 `-`，遮蔽态仍 `****`。
 趋势卡标题简化「趋势」，`⛶ 横屏放大` 从卡底上移到标题行右侧，
-4 枚 chip 保持第二行，横屏全屏页标题仍带完整粒度。
+4 枚 chip 保持第二行（**第 126 批已翻转，见下节**），横屏全屏页标题仍带完整粒度。
 
 **下钻行可点**：`StatsDrillSheet` 加 `onEditRecord`，行 `.clickable`
 → `closeDrill()` → `openEditor(r.id)`，与明细页 / 账户页 / 虚拟账本页
@@ -2908,3 +2908,32 @@ MUST NOT 加「明细」按钮或跨 Tab 出口。
 - **真机验收仍留 `[ ]`**：tasks §10 七项（顶部一行 / 冗余说明消失 /
   总结卡 3 级字号与负号 / 趋势卡标题行 / 下钻点行开编辑器 /
   图表零回归 / 覆盖安装不丢数据）待验。
+
+
+## 第 126 批：趋势卡 4 枚 chip 并入标题行（v0.2.105）
+
+**使用者真机反馈**：「趋势卡片里面『支出』『收入』『两者』『净结余』四个按钮
+是否放到标题栏里面，和『趋势』标题同行，4 枚 chip 是否也在第一行更好」。
+四个按钮与 4 枚 chip 是同一组（`TrendMetric` 四个枚举值），
+第 125 批把它们留在第二行。使用者确认「改纯图标」。
+
+**做法**：在活跃 change `refine-stats-page-ia` 内追加一批修订，**不新建 change**。
+标题行合并为「趋势 + 4 枚 `weight(1f)` 均分 chip + 36dp ⛶ 纯图标」，
+删除独立第二行；chip label 统一 `labelSmall` + `maxLines = 1`。
+`ChartZoomButton` 加 `iconOnly: Boolean = false`，默认形态不动
+（年度资产卡仍是「⛶ 横屏放大」文字按钮），趋势卡传 `true`；
+两种形态共用同一段 launch 与 `ChartFullscreenActivity.intentFor`，
+纯图标用 `semantics` 保留 `contentDescription = "横屏放大"`。
+
+**第 125 批的结论被显式翻转**：「4 枚 × ~56dp 加标题必截字」只在
+「chip 自然宽度 + ⛶ 带文字按钮」前提下成立；改成均分 + 纯图标后
+360dp（可用 328dp）实测约 322dp 放得下。主 spec / delta / Scenario /
+proposal / design 的「考虑过的其他方案」表 / 活文档 **逐处写明翻转及成立前提**，
+`check_stats_merge.py` 加新要素与旧第二行防回归断言。
+兜底（「净结余」→「净额」）**不提前启用**，留真机判。
+
+**明确不做**：`TrendMetric` / `metricLabel()` / `setTrendMetric` /
+`series`·`max`·`axis` 派生 / `LineChart` / 横屏全屏页标题 / 净结余计算定义 /
+点数据点气泡 / 四项摘要 / 年度资产卡 / 统计口径 / SQL / 表结构 /
+`AppDatabase.version = 12` / 4 Tab / 三条铁律 / 零新增依赖。
+**零改表，v0.2.104 可直接覆盖安装。**

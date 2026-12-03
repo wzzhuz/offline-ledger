@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,8 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.zwz.offlineledger.ui.components.CategoryHeaderBlue
 import com.zwz.offlineledger.ui.theme.LedgerShapes
 import com.zwz.offlineledger.ui.theme.LedgerType
@@ -647,8 +650,9 @@ private fun TrendCard(
     StatsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             // 第 125 批：卡片标题行移到数据计算之后，因为 ⛶ 横屏放大要用
-            // shownValues / labels / signed；前面全是纯 JVM 派生，不渲染，
-            // UI 顺序仍是「标题行 → chips → 图 → 气泡 → 摘要」。
+            // shownValues / labels / signed；前面全是纯 JVM 派生，不渲染。
+            // 第 126 批：标题行与 chips 行合并，UI 顺序为
+            //「标题行（趋势 + 4 chip + ⛶）→ 图 → 气泡 → 摘要」。
 
             val points: List<TrendPoint> = when (state.mode) {
                 StatsMode.MONTH -> state.daily.map {
@@ -709,18 +713,35 @@ private fun TrendCard(
                     )
                 )
             }
-            // 第 125 批：标题压成「趋势」，⛶ 横屏放大从卡片最底上移到标题行右侧；
-            // 周期粒度已在顶部选择器体现，不必在卡片里重复写「每日 / 年度 / 近 5 年」。
+            // 第 126 批：4 枚指标 chip 与「趋势」标题、⛶ 同行，删掉独立第二行。
+            // 第 125 批「4 枚 × ~56dp 加标题必截字」只在「chip 自然宽度 + ⛶ 带文字」
+            // 前提下成立；本批 chip 用 weight(1f) 均分、⛶ 收成 36dp 纯图标：
+            // 360dp 卡片可用 328dp → 标题 28 + 4×63 + 图标 36 + 间距 10 ≈ 322dp。
+            // chip label 统一降到 labelSmall、maxLines=1，保证「净结余」不换行。
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "趋势",
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 1
                 )
+                TrendMetric.values().forEach { m ->
+                    FilterChip(
+                        selected = state.trendMetric == m,
+                        onClick = { vm.setTrendMetric(m) },
+                        label = {
+                            Text(
+                                text = metricLabel(m),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 ChartZoomButton(
                     title = when (state.mode) {
                         StatsMode.MONTH -> "每日" + metricLabel(metric) + "趋势"
@@ -730,20 +751,9 @@ private fun TrendCard(
                     values = shownValues.toLongArray(),
                     labels = ArrayList(labels),
                     colorName = if (metric == TrendMetric.INCOME) "INCOME" else "EXPENSE",
-                    signed = signed
+                    signed = signed,
+                    iconOnly = true
                 )
-            }
-            Row(
-                modifier = Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TrendMetric.values().forEach { m ->
-                    FilterChip(
-                        selected = state.trendMetric == m,
-                        onClick = { vm.setTrendMetric(m) },
-                        label = { Text(metricLabel(m)) }
-                    )
-                }
             }
             // 口径说明只在「净结余」态留一句不可省略的计算定义；
             // 「仅当前币种 / 不跨币种 / 笔数含收入」两行整行删（顶部与 ⋮ 已承担）。
@@ -1022,22 +1032,48 @@ private fun compactCents(c: Long): String {
     }
 }
 
+/**
+ * 第 126 批：趋势卡标题行要同时容纳 4 枚 chip，⛶ 必须收成 36dp 纯图标。
+ * `iconOnly` 默认 false —— 资产卡仍用原来的「⛶ 横屏放大」文字按钮，零回归。
+ * 两种形态共用同一段 launch 逻辑与 `ChartFullscreenActivity.intentFor`，
+ * 横屏全屏页的完整标题一字不动；纯图标用 semantics 保留无障碍标签。
+ */
 @Composable
 private fun ChartZoomButton(
     title: String,
     values: LongArray,
     labels: ArrayList<String>,
     colorName: String,
-    signed: Boolean = false
+    signed: Boolean = false,
+    iconOnly: Boolean = false
 ) {
     val context = LocalContext.current
-    TextButton(onClick = {
+    val launch = {
         context.startActivity(
             ChartFullscreenActivity.intentFor(
                 context, title, values, labels, colorName, signed
             )
         )
-    }) { Text("⛶ 横屏放大", style = MaterialTheme.typography.labelSmall) }
+    }
+    if (iconOnly) {
+        // 用 Box + clickable 而非 IconButton：后者带 48dp minimumInteractiveComponentSize /
+        // 固定 stateLayer size，会把 36dp 撑大，挤掉 weight 均分出来的 chip 宽度。
+        // 项目已有 24dp 图标按钮先例（SwitchLevelIcon），36dp 触摸区可接受。
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = { launch() })
+                .semantics { contentDescription = "横屏放大" },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("⛶", style = MaterialTheme.typography.titleMedium)
+        }
+    } else {
+        TextButton(onClick = { launch() }) {
+            Text("⛶ 横屏放大", style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ */
