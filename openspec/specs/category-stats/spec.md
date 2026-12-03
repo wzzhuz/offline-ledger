@@ -89,6 +89,14 @@ MUST NOT 全量加载、MUST NOT 新建第二套分页列表。
 系统 MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态、
 MUST NOT 在 sheet 内提供「去明细」按钮。
 
+**第 125 批澄清与增补**：第 69 批 Q6A「彻底解耦」禁止的是
+**跳明细 Tab + 向 `DetailViewModel` 注入筛选状态 + sheet 内『去明细』按钮**，
+不是禁止打开单条记录。下钻 sheet 内每一行 SHALL 可点击：
+点击 SHALL 关闭 sheet 并调用 `openEditor(recordId)` 打开既有记录编辑器，
+使使用者能查看全部字段并编辑，返回后仍在统计页。
+MUST NOT 切 Tab、MUST NOT 改 `DetailViewModel`、MUST NOT 新增任何按钮，
+MUST NOT 出现 `Text("明细")` 或「查看该大类全部流水 ›」跨 Tab 出口。
+
 #### Scenario: 下钻到页内流水
 
 - **GIVEN** 月报中「餐饮」为最大支出扇区
@@ -385,6 +393,13 @@ MUST NOT 渲染时逐行查库（O(n²)）。
 `DetailViewModel` 的三个 `filterBy*` 方法 SHALL 保留不删
 （两个进行中 change 正在改明细侧），但统计侧 MUST NOT 再触发它们。
 分类占比卡的扇区与**图例** SHALL 都能触发同一份页内下钻。
+
+**第 125 批增补**：上一条「MUST NOT 跳明细 Tab / 注入筛选」
+继续成立；新增的行点击 SHALL 只走 `openEditor(recordId)`，
+复用明细页、账户详情页、虚拟账本页共用的同一条编辑路径。
+`DrillRow.id` SHALL 直接作为 recordId 传入，MUST NOT 新增查询、
+MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库。
+点击后 sheet SHALL 先 `closeDrill()` 再开编辑器，避免返回时残留。
 
 #### Scenario: 点分类只开 sheet
 

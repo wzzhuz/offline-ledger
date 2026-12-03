@@ -12,12 +12,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
@@ -55,6 +63,7 @@ import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.zwz.offlineledger.ui.components.CategoryHeaderBlue
 import com.zwz.offlineledger.ui.theme.LedgerShapes
 import com.zwz.offlineledger.ui.theme.LedgerType
@@ -76,7 +85,8 @@ private enum class OtherDim { COUNTERPARTY, ACCOUNT }
 @Composable
 fun StatsScreen(
     refreshTick: Int = 0,
-    onOpenCategories: () -> Unit = {}
+    onOpenCategories: () -> Unit = {},
+    onEditRecord: (Long) -> Unit = {}
 ) {
     // 第 69 批 Q6A：三个跨 Tab 回调全部删除，统计页不再向明细 VM 注入状态。
     val context = LocalContext.current
@@ -106,11 +116,71 @@ fun StatsScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // 第 69 批：撤回蓝底身份区与「分析 / 概览」双 Tab，
-        // 回到原有白底标题 + 既有月度 / 年度 / 多年 + 币种切换。
-        Text(text = "统计", style = MaterialTheme.typography.headlineMedium)
-        PeriodSwitcher(state, vm)
-        CurrencySwitcher(state, vm)
+        // 第 125 批：参考明细页第 119/120 批，顶部从 4 行压成 1 行。
+        // 「月度 / 年度 / 多年」chips、币种 chips、底部 ⓘ 口径入口
+        // 全收进右上角 ⋮；PeriodSwitcher / CurrencySwitcher 函数名保持不变，
+        // 只把实现从「常驻一整行 chips」改成菜单内容。
+        var menuExpanded by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "统计", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(6.dp))
+            IconButton(onClick = { vm.shift(-1) }) { Text("◀") }
+            Text(
+                text = when (state.mode) {
+                    StatsMode.MONTH -> MonthRange.label(state.yearMonth)
+                    StatsMode.YEAR -> state.year.toString() + " 年"
+                    StatsMode.MULTI_YEAR -> "近 5 年 · 至 " + state.year
+                },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp)
+            )
+            IconButton(onClick = { vm.shift(1) }) { Text("▶") }
+            Spacer(Modifier.weight(1f))
+            // 第 125 批 Q1：删掉「当前币种：X · 不跨币种汇总」整行后，
+            // 标题行留一枚极小灰字，保证不打开菜单也知道当前在哪个币种。
+            Text(
+                text = state.currencyCode,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = LedgerColors.OnSurface
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    PeriodSwitcher(state, vm)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+                    )
+                    CurrencySwitcher(state, vm)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+                    )
+                    DropdownMenuItem(
+                        text = { Text("统计口径与资产推算说明") },
+                        onClick = { menuExpanded = false; showScopeInfo = true }
+                    )
+                }
+            }
+        }
 
         val check = state.totalsCheck
         if (check != null && !check.consistent) {
@@ -158,14 +228,8 @@ fun StatsScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { showScopeInfo = true }) {
-                Text("ⓘ 统计口径与资产推算说明", style = MaterialTheme.typography.labelSmall)
-            }
-        }
+        // 第 125 批：ⓘ 口径说明已移入右上角 ⋮ 菜单，不再常驻页面底部。
+        // showScopeInfo 的 AlertDialog 原样保留，口径内容一字未删。
     }
 
     if (showAverage) {
@@ -217,7 +281,7 @@ fun StatsScreen(
 
     // 第 69 批：唯一落点是页内底部 sheet，不跳 Tab。
     if (state.drillCategoryId != null) {
-        StatsDrillSheet(state = state, vm = vm)
+        StatsDrillSheet(state = state, vm = vm, onEditRecord = onEditRecord)
     }
 
 
@@ -227,45 +291,66 @@ fun StatsScreen(
 /* ------------------------------------------------------------------ */
 /* ① 总结卡：大数字 + 笔数 + 可解释均值 + 预算进度                        */
 /* ------------------------------------------------------------------ */
+/**
+ * 第 125 批：支出 / 收入带符号，贴合「- 花出去、+ 收进来」的阅读习惯。
+ * 金额遮蔽态 MUST 原样返回 "****"，不能因拼符号泄密；
+ * 结余是净额（Cents.toYuanString 自带负号），不加前缀。
+ */
+private fun signedTotalText(cents: Long, sign: String): String =
+    if (AmountMask.hidden) formatCents(cents) else sign + formatCents(cents)
+
 @Composable
 private fun InsightSummaryCard(state: StatsUiState, onAverage: () -> Unit) {
     StatsCard {
         Column(modifier = Modifier.padding(16.dp)) {
-            val period = when (state.mode) {
-                StatsMode.MONTH -> MonthRange.label(state.yearMonth)
-                StatsMode.YEAR -> state.year.toString() + " 年"
-                StatsMode.MULTI_YEAR -> "近 5 年（至 " + state.year + "）"
-            }
+            // 第 125 批：删掉「period · CNY」小字行（与顶部时间选择器 / 币种标签重复），
+            // 全卡字号只剩 3 级：AmountDisplay(32) / AmountRow(16) / bodySmall。
+            // 小标题 → 大数字 → 两格等宽 → 进度条 → 细线 → 脚注区（全部统一灰小字）。
             Text(
-                text = period + " · " + state.currencyCode,
-                style = MaterialTheme.typography.labelMedium,
+                text = "总支出",
+                style = MaterialTheme.typography.bodySmall,
                 color = LedgerColors.Neutral
             )
             Text(
-                text = formatCents(state.totalExpenseCents) + " 元",
+                text = signedTotalText(state.totalExpenseCents, "-") + " 元",
                 style = LedgerType.AmountDisplay,
                 color = LedgerColors.ExpenseRed
             )
             Text(
-                text = "总支出 · " + state.recordCount + " 笔",
+                text = "共 " + state.recordCount + " 笔",
                 style = MaterialTheme.typography.bodySmall,
-                color = LedgerColors.Neutral
+                color = LedgerColors.Neutral,
+                modifier = Modifier.padding(top = 2.dp)
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "收入 " + formatCents(state.totalIncomeCents),
-                    color = LedgerColors.IncomeGreen,
-                    style = LedgerType.AmountRow
-                )
+                Column {
+                    Text(
+                        text = "收入",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral
+                    )
+                    Text(
+                        text = signedTotalText(state.totalIncomeCents, "+"),
+                        color = LedgerColors.IncomeGreen,
+                        style = LedgerType.AmountRow
+                    )
+                }
                 val balance = state.totalIncomeCents - state.totalExpenseCents
-                Text(
-                    text = "结余 " + formatCents(balance),
-                    color = if (balance < 0) LedgerColors.ExpenseRed else LedgerColors.IncomeGreen,
-                    style = LedgerType.AmountRow
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "结余",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral
+                    )
+                    Text(
+                        text = formatCents(balance),
+                        color = if (balance < 0) LedgerColors.ExpenseRed else LedgerColors.IncomeGreen,
+                        style = LedgerType.AmountRow
+                    )
+                }
             }
             // 第 68 批：一羽式支出红进度条，纯显示换算，MUST NOT 回写金额。
             val barDenom = maxOf(state.totalIncomeCents, state.totalExpenseCents, 1L)
@@ -294,10 +379,11 @@ private fun InsightSummaryCard(state: StatsUiState, onAverage: () -> Unit) {
             ) {
                 Text(
                     text = state.averageLabel + " " + formatCents(state.averageCents) + " 元",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.Neutral
                 )
                 TextButton(onClick = onAverage) {
-                    Text("怎么算？", style = MaterialTheme.typography.labelSmall)
+                    Text("怎么算？", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Text(
@@ -309,8 +395,9 @@ private fun InsightSummaryCard(state: StatsUiState, onAverage: () -> Unit) {
             if (state.budgetItems.isNotEmpty()) {
                 Text(
                     text = "本月预算（按净支出）",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 10.dp)
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.Neutral,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 state.budgetItems.take(2).forEach { item ->
                     val p = item.progress
@@ -559,26 +646,9 @@ private fun TrendCard(
 ) {
     StatsCard {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = when (state.mode) {
-                    StatsMode.MONTH -> "每日收支趋势"
-                    StatsMode.YEAR -> "年度收支趋势"
-                    StatsMode.MULTI_YEAR -> "近 5 年收支趋势"
-                },
-                style = MaterialTheme.typography.titleSmall
-            )
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TrendMetric.values().forEach { m ->
-                    FilterChip(
-                        selected = state.trendMetric == m,
-                        onClick = { vm.setTrendMetric(m) },
-                        label = { Text(metricLabel(m)) }
-                    )
-                }
-            }
+            // 第 125 批：卡片标题行移到数据计算之后，因为 ⛶ 横屏放大要用
+            // shownValues / labels / signed；前面全是纯 JVM 派生，不渲染，
+            // UI 顺序仍是「标题行 → chips → 图 → 气泡 → 摘要」。
 
             val points: List<TrendPoint> = when (state.mode) {
                 StatsMode.MONTH -> state.daily.map {
@@ -639,14 +709,52 @@ private fun TrendCard(
                     )
                 )
             }
-            Text(
-                text = if (signed)
-                    "净结余＝收入 − 支出，可为负；0 线在中间，仅当前币种、不混算"
-                else "仅当前币种，不跨币种混算；点击数据点看具体金额",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerColors.Neutral,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            // 第 125 批：标题压成「趋势」，⛶ 横屏放大从卡片最底上移到标题行右侧；
+            // 周期粒度已在顶部选择器体现，不必在卡片里重复写「每日 / 年度 / 近 5 年」。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "趋势",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                ChartZoomButton(
+                    title = when (state.mode) {
+                        StatsMode.MONTH -> "每日" + metricLabel(metric) + "趋势"
+                        StatsMode.YEAR -> "年度收支趋势（" + state.year + "）"
+                        StatsMode.MULTI_YEAR -> "近 5 年" + metricLabel(metric) + "趋势"
+                    },
+                    values = shownValues.toLongArray(),
+                    labels = ArrayList(labels),
+                    colorName = if (metric == TrendMetric.INCOME) "INCOME" else "EXPENSE",
+                    signed = signed
+                )
+            }
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TrendMetric.values().forEach { m ->
+                    FilterChip(
+                        selected = state.trendMetric == m,
+                        onClick = { vm.setTrendMetric(m) },
+                        label = { Text(metricLabel(m)) }
+                    )
+                }
+            }
+            // 口径说明只在「净结余」态留一句不可省略的计算定义；
+            // 「仅当前币种 / 不跨币种 / 笔数含收入」两行整行删（顶部与 ⋮ 已承担）。
+            if (signed) {
+                Text(
+                    text = "净结余＝收入 − 支出，可为负",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.Neutral,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             LineChart(
                 series = series,
                 xLabels = labels,
@@ -674,7 +782,7 @@ private fun TrendCard(
                     Text(
                         text = "已选 " + labels.getOrElse(i) { "" } +
                             " · 收入 " + formatCents(inc) +
-                            " · 支出 " + formatCents(exp) +
+                            " · 支出 " + signedTotalText(exp, "-") +
                             " · 净结余 " + formatCents(inc - exp) + " 元",
                         style = MaterialTheme.typography.bodySmall,
                         color = LedgerColors.OnSurface
@@ -733,22 +841,7 @@ private fun TrendCard(
                     color = LedgerColors.Neutral
                 )
             }
-            Text(
-                text = "笔数为含收入的总流水笔数；按当前币种，不跨币种混算",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerColors.Neutral
-            )
-            ChartZoomButton(
-                title = when (state.mode) {
-                    StatsMode.MONTH -> "每日" + metricLabel(metric) + "趋势"
-                    StatsMode.YEAR -> "年度收支趋势（" + state.year + "）"
-                    StatsMode.MULTI_YEAR -> "近 5 年" + metricLabel(metric) + "趋势"
-                },
-                values = shownValues.toLongArray(),
-                labels = ArrayList(labels),
-                colorName = if (metric == TrendMetric.INCOME) "INCOME" else "EXPENSE",
-                signed = signed
-            )
+            // 第 125 批：⛶ 已上移到标题行；「笔数含收入 / 不跨币种」说明整行删。
         }
     }
 }
@@ -830,65 +923,60 @@ private fun EmptyInsight(state: StatsUiState, vm: StatsViewModel) {
     }
 }
 
+/**
+ * 第 125 批：从「常驻一整行 chips + 一行说明」改成 ⋮ 菜单内的一组菜单项。
+ * 函数名与调用形态 MUST 保持不变（静态断言锁定单一真相）；
+ * 菜单点完不自动收起，✓ 会随重组即时更新，方便连着切周期再切币种。
+ * 旧副标题「当前币种：X · 不跨币种汇总」整行删除：
+ * 标题行已有 CNY 灰字标签，菜单 ✓ 是第二重保障，口径说明归 ⋮ 里的 ⓘ。
+ */
 @Composable
 private fun CurrencySwitcher(state: StatsUiState, vm: StatsViewModel) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        state.currencies.forEach { cc ->
-            FilterChip(
-                selected = cc == state.currencyCode,
-                onClick = { vm.setCurrency(cc) },
-                label = { Text(cc) }
-            )
-        }
-    }
     Text(
-        text = "当前币种：" + state.currencyCode + " · 不跨币种汇总",
-        style = MaterialTheme.typography.bodySmall,
-        color = LedgerColors.Neutral
+        text = "币种",
+        style = MaterialTheme.typography.labelSmall,
+        color = LedgerColors.Neutral,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
     )
+    state.currencies.forEach { cc ->
+        DropdownMenuItem(
+            text = { Text(cc) },
+            leadingIcon = {
+                Text(
+                    if (cc == state.currencyCode) "✓" else "",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            onClick = { vm.setCurrency(cc) }
+        )
+    }
 }
 
 @Composable
 private fun PeriodSwitcher(state: StatsUiState, vm: StatsViewModel) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(
-                selected = state.mode == StatsMode.MONTH,
-                onClick = { vm.setMode(StatsMode.MONTH) },
-                label = { Text("月度") }
-            )
-            FilterChip(
-                selected = state.mode == StatsMode.YEAR,
-                onClick = { vm.setMode(StatsMode.YEAR) },
-                label = { Text("年度") }
-            )
-            FilterChip(
-                selected = state.mode == StatsMode.MULTI_YEAR,
-                onClick = { vm.setMode(StatsMode.MULTI_YEAR) },
-                label = { Text("多年") }
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.shift(-1) }) { Text("◀") }
-            Text(
-                text = when (state.mode) {
-                    StatsMode.MONTH -> MonthRange.label(state.yearMonth)
-                    StatsMode.YEAR -> state.year.toString() + " 年"
-                    StatsMode.MULTI_YEAR -> "近 5 年 · 至 " + state.year
-                },
-                style = MaterialTheme.typography.titleMedium
-            )
-            TextButton(onClick = { vm.shift(1) }) { Text("▶") }
-        }
+    Text(
+        text = "周期",
+        style = MaterialTheme.typography.labelSmall,
+        color = LedgerColors.Neutral,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+    )
+    listOf(
+        StatsMode.MONTH to "月度",
+        StatsMode.YEAR to "年度",
+        StatsMode.MULTI_YEAR to "多年"
+    ).forEach { (mode, label) ->
+        DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = {
+                Text(
+                    if (state.mode == mode) "✓" else "",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            onClick = { vm.setMode(mode) }
+        )
     }
+    // ◀ / 时间标题 / ▶ 已上移到标题行，由 StatsScreen 直接调 vm.shift。
 }
 
 private fun StatsViewModel.shift(delta: Int) {

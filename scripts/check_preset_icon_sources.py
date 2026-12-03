@@ -64,13 +64,13 @@ def main():
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_preset_icon_sources.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
-    if 'defaultVersionName = "0.2.103"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.103")
+    if 'defaultVersionName = "0.2.104"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.104")
 
     if e:
         for x in e: print("  FAIL", x)
         print("check_preset_icon_sources: %d 项失败" % len(e)); return 1
-    print("check_preset_icon_sources: PASS（四品牌无授权源跳过 / 预制26零改动 / 导入与预制同为104px / 0.2.103）")
+    print("check_preset_icon_sources: PASS（四品牌无授权源跳过 / 预制26零改动 / 导入与预制同为104px / 0.2.104）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

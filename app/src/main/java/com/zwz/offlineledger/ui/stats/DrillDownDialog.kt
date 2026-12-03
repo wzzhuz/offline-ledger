@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,12 +44,18 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  * MUST NOT 跳明细 Tab、MUST NOT 向 DetailViewModel 注入状态、
  * MUST NOT 出现「查看该大类全部流水 ›」或「明细」按钮。
  * 数据来自扩字段后的 `DrillRow`（一次 LEFT JOIN + LIMIT 100），不逐行查库。
+ *
+ * **第 125 批澄清**：第 69 批 Q6A 禁止的是「跳 Tab + 注入筛选状态」，
+ * 不是「打开单条记录编辑器」。本批给每行加点击 → 关 sheet →
+ * openEditor(recordId)，与明细页 / 账户页 / 虚拟账本页共用同一条编辑路径，
+ * 不切 Tab、不写 DetailViewModel、不加任何按钮。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsDrillSheet(
     state: StatsUiState,
     vm: StatsViewModel,
+    onEditRecord: (Long) -> Unit = {},
     onDismiss: () -> Unit = { vm.closeDrill() }
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -68,7 +75,10 @@ fun StatsDrillSheet(
             )
             LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
                 items(state.drillRows, key = { it.id }) { r ->
-                    DrillRecordRow(r)
+                    DrillRecordRow(r) { id ->
+                        onDismiss()
+                        onEditRecord(id)
+                    }
                 }
             }
             if (state.drillRows.isEmpty()) {
@@ -85,7 +95,7 @@ fun StatsDrillSheet(
 
 /** 与 `DetailScreen.RecordRowCard` 同构的明细行，供统计页内复用。 */
 @Composable
-private fun DrillRecordRow(r: DrillRow) {
+private fun DrillRecordRow(r: DrillRow, onClick: (Long) -> Unit) {
     val type = try {
         RecordType.valueOf(r.type)
     } catch (e: IllegalArgumentException) {
@@ -124,6 +134,7 @@ private fun DrillRecordRow(r: DrillRow) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
+            .clickable { onClick(r.id) }
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

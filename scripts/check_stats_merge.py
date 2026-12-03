@@ -25,6 +25,19 @@ def read(p):
     return (SRC / p).read_text(encoding="utf-8")
 
 
+def _req_body(base, title):
+    """取主 spec 里某个 Requirement 的正文（用于第 125 批修订断言）。"""
+    for f in base.rglob("spec.md"):
+        t = f.read_text(encoding="utf-8")
+        m = __import__("re").search(
+            r"^### Requirement: " + __import__("re").escape(title) + r"\s*$", t,
+            __import__("re").M)
+        if m:
+            nxt = t.find("\n### Requirement:", m.end())
+            return t[m.end():nxt if nxt > 0 else len(t)]
+    return ""
+
+
 def main():
     errors = []
     stats = read("ui/stats/StatsScreen.kt")
@@ -200,6 +213,30 @@ def main():
                 "import androidx.compose.foundation.layout.BoxWithConstraints"):
         if key in donut:
             errors.append("DonutChart 引入实验性 API: " + key)
+
+    # 9b. 第 125 批：统计页 IA 收口（新要素 MUST 在 / 旧冗余 MUST NOT 回归）
+    for key in ("Icons.Filled.MoreVert", "DropdownMenuItem(", "menuExpanded",
+                "signedTotalText(", 'text = "趋势"',
+                "净结余＝收入 − 支出，可为负", "统计口径与资产推算说明"):
+        if key not in stats:
+            errors.append("StatsScreen 缺第 125 批要素: " + key)
+    for key in ('"当前币种："',
+                "仅当前币种，不跨币种混算；点击数据点看具体金额",
+                "笔数为含收入的总流水笔数；按当前币种，不跨币种混算",
+                '"每日收支趋势"', '"近 5 年收支趋势"'):
+        if key in stats:
+            errors.append("第 125 批已删的冗余文案回归: " + key)
+    if "clickable { onClick(r.id) }" not in sheet or "onEditRecord" not in sheet:
+        errors.append("下钻 sheet 未接行点击回调")
+    if "onEditRecord = { rid -> openEditor(rid) }" not in ledger:
+        errors.append("LedgerApp 未把下钻行接到 openEditor")
+    for key in ("统计页落地月年切换与三种图表", "统计页提供币种切换且不跨币种聚合",
+                "洞察总结卡给出可解释的均值与笔数", "统计图表可辨与趋势粒度"):
+        if "第 125 批修订" not in _req_body(BASE, key):
+            errors.append("reporting-ui 主 spec 缺第 125 批修订: " + key)
+    for key in ("三级下钻路径", "下钻明细复用组合筛选且不全量加载"):
+        if "第 125 批" not in _req_body(BASE, key):
+            errors.append("category-stats 主 spec 缺第 125 批澄清: " + key)
 
     # 10. 8 条 MODIFIED 标题命中主 spec（归档后已整块折叠），
     #     且归档副本仍在；顺带锁住第 72 批径向折点已进主 spec。

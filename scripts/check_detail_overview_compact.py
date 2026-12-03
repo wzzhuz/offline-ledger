@@ -62,8 +62,8 @@ def main():
         e.append("缺 FontWeight import")
 
     # ---- 交付契约 ----
-    if 'defaultVersionName = "0.2.103"' not in gradle:
-        e.append("版本号未升 0.2.103")
+    if 'defaultVersionName = "0.2.104"' not in gradle:
+        e.append("版本号未升 0.2.104")
     if "class DetailOverviewCurrencyTest" not in test or test.count("@Test") < 3:
         e.append("新增 JVM 单测 MUST 锁死「概览可见时币种必为 null」")
     for wf, name in [(build, "build.yml"), (release, "release.yml")]:
@@ -75,7 +75,7 @@ def main():
         print("check_detail_overview_compact: FAIL (%d)" % len(e))
         return 1
     print("check_detail_overview_compact: PASS（删死分支币种行 / 概览态删重复时间行 / "
-          "标题自适应+筛选上挪 / 三数一行成组 / 3单测 / 第31脚本 / 0.2.103）")
+          "标题自适应+筛选上挪 / 三数一行成组 / 3单测 / 第31脚本 / 0.2.104）")
     return 0
 
 if __name__ == "__main__":
