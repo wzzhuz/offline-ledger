@@ -74,7 +74,8 @@ class PresetCategorySyncTest {
     fun `diff splits missing and outdated by id`() {
         val preset = listOf(row(11L), row(11_001L, 11L, "加油"), row(11_009L, 11L, "家用"))
         val cur = listOf(
-            existing(11L, "日常"),
+            // row() 的默认名是 "n11"，这里必须一致，否则 11L 会被判成字段差异
+            existing(11L, "n11"),
             existing(11_001L, "加油充电"),
             existing(11_009L, "家用", "heart-handshake", false)
         )
