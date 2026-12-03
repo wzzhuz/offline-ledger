@@ -244,3 +244,78 @@ stateLayer 尺寸，会把 36dp 撑大、挤掉 `weight(1f)` 均分出来的 chi
 把尺寸锁死，并用 `semantics { contentDescription = "横屏放大" }` 补回无障碍标签。
 项目里 `SwitchLevelIcon` 的 24dp 图标按钮是既有先例，36dp 触摸区可接受。
 **教训与 §7.107 同源：算空间前先确认控件的实际最小尺寸，别只看自己写的 dp。**
+
+
+## 10. 第 127 批：把「四块豆腐」换成四个词
+
+使用者真机看完 v0.2.105 反馈：「4 个 chip 有一个大边框，和标题风格不搭。
+另外 chip 留白比较大，4 个按钮占了大量空间」。
+
+### 根因不是布局，是 M3 控件的默认装饰
+
+第 126 批解决了「4 枚能不能和标题同行」，但沿用 `FilterChip` 没换形态。
+M3 `FilterChip` 默认带：
+
+| 装饰 | 代价 |
+|---|---|
+| 1dp `outline`（未选中态描边） | 整行出现四个可见方框，与「趋势」纯文本标题不同族 |
+| 16dp 水平内边距 + 选中态 8dp 图标槽 | 2 字词被撑成 ~56dp 一块 |
+| 32dp `minHeight` + 状态层 ripple 容器 | 垂直方向也显厚 |
+| `Modifier.weight(1f)` 均分 | 每枚硬占 63dp，整行被撑满、没有呼吸 |
+
+四层叠起来就是「带框豆腐」，而且**宽度是布局强行分配的，不是文字需要的**。
+
+### 改法：复用项目已有的 `SelectNavItem` 视觉语言
+
+`CategorySelectSheet.SelectNavItem` 早就给出答案：纯文字 +
+`Primary.copy(alpha = 0.12f)` 极浅圆角底 + `clickable`，**零边框**。
+本批照它做 `TrendMetricTab`，按标题行的密度再压紧一档：
+
+- 高度 `heightIn(min = 28.dp)`（FilterChip 32dp → 28dp）
+- 内边距 `horizontal = 8.dp, vertical = 4.dp`（16dp → 8dp）
+- `labelSmall` / `maxLines = 1`
+- 选中：主色文字 + `SemiBold` + `Primary@10%` 浅底
+- 未选中：中性灰文字 + `Color.Transparent`
+
+这样「趋势」（titleSmall 纯文本）、4 个词（labelSmall 纯文本）、
+⛶（纯图标符号）三者同族，整行只有文字与一处极浅底色，没有线条。
+
+### 去掉均分，让空间还给呼吸
+
+新空间账（360dp，卡片可用 328dp）：
+
+| 元素 | 第 126 批 | 第 127 批 |
+|---|---|---|
+| 「趋势」 | 28dp | 28dp |
+| 4 枚指标 | `weight` 均分 4×63 = 252dp | 内容宽 + 16dp padding ≈ 38/38/38/49 = **163dp** |
+| 间距 | 2dp × 5 = 10dp | 4dp × 5 = 20dp |
+| ⛶ | 36dp | 36dp |
+| 中间 Spacer | 无 | **约 81dp** |
+
+总占用从 326dp（几乎撑满）降到 247dp，多出的 ~81dp 变成标题与 tab 组之间的空白。
+**视觉上不再是四个等宽方块，而是靠右的一组词** —— 这才是「标题栏里的切换」，
+而不是「标题栏下面又塞了一排按钮」。
+
+### 为什么不算推翻第 126 批
+
+第 126 批的 `weight(1f)` 均分是**防截字的工程手段**，目的是证明「同一行放得下」；
+第 127 批在真机上看到的是形态问题，换成轻量 tab 后文字本身窄了 35%，
+**不需要均分也能放下**。两批回答的是两个问题：
+「能不能放同一行」→「放进去后好不好看」。
+主 spec / delta / 活文档逐处写明这一点，避免后来人以为结论反复横跳。
+
+### 断言改法
+
+`check_stats_merge.py` 第 126 批锁的
+`modifier = Modifier.weight(1f)` / `spacedBy(2.dp)` 从「必须存在」里移除，
+改成按 `TrendCard` 函数体切片精确断言「**该函数内不得再出现 `FilterChip(` 或
+`modifier = Modifier.weight(1f)`**」—— 因为 `OtherRankCard` 仍有自己的
+`FilterChip`（「收款方 ⇄」），全局禁用会误伤。
+
+### 明确未动（第 127 批）
+
+`TrendMetric` 枚举 / `metricLabel()` / `setTrendMetric` / 4 枚的选中逻辑 /
+`series`·`max`·`axis` 派生 / `LineChart` / `ChartZoomButton` 两种形态 /
+横屏全屏页标题 / 净结余一句计算定义 / 点数据点气泡 / 四项摘要 /
+年度资产卡 / `OtherRankCard` / 统计口径 / SQL / 表结构 /
+`AppDatabase.version = 12` / 4 Tab / 三条铁律 / 零新增依赖。

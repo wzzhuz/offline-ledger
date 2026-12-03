@@ -32,6 +32,9 @@
    横屏页标题仍带完整粒度。
    **第 126 批修订**：4 枚 chip 改为与标题、⛶ **同一行**（`weight(1f)` 均分），
    ⛶ 收成 36dp 纯图标；翻转第 125 批「360dp 必截字」的前提判断，见 design §8。
+   **第 127 批修订**：4 枚 M3 `FilterChip` 换成轻量文字 tab（无边框 / 无状态层 /
+   8dp 内边距 / 28dp 高 / 选中极浅主色底），去掉均分改为内容宽度靠右排布，
+   整行从撑满变疏朗；见 design §10。
 6. **下钻行可点**：点行 → `closeDrill()` → `openEditor(r.id)`，
    与明细页 / 账户页 / 虚拟账本页同一条编辑路径。
 7. `reporting-ui` 4 条 MODIFIED + `category-stats` 2 条 MODIFIED，

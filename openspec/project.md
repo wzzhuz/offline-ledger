@@ -2957,3 +2957,36 @@ proposal / design 的「考虑过的其他方案」表 / 活文档 **逐处写�
 - **真机验收仍留 `[ ]`**：tasks §13 六项（360dp 同行不截字 / 「净结余」完整 /
   ⛶ 可点且横屏页标题完整 / 资产卡文字按钮零回归 / 4 枚 chip 切换正常 /
   覆盖安装不丢数据）待验。
+
+
+## 第 127 批：趋势卡指标改轻量文字 tab（v0.2.106）
+
+**使用者真机反馈**：「4 个 chip 有一个大边框，和标题风格不搭。
+另外 chip 留白比较大，4 个按钮占了大量空间」。
+
+**诊断**：根因不是布局，是 M3 `FilterChip` 的默认装饰——
+1dp outline、16dp 水平内边距、选中态图标槽、32dp minHeight、状态层，
+再加第 126 批为防截字加的 `Modifier.weight(1f)` 均分（每枚硬占 63dp），
+四层叠成「带框豆腐」，把整行撑满且和纯文本「趋势」不同族。
+
+**做法**：在活跃 change `refine-stats-page-ia` 内追加一批修订，**不新建 change**。
+复用项目既有 `CategorySelectSheet.SelectNavItem` 的视觉语言，
+新增 `TrendMetricTab`：纯文字 + `Primary@10%` 极浅圆角底 + 无边框，
+28dp 高、`horizontal = 8.dp / vertical = 4.dp`、`labelSmall`；
+选中态「主色 + `SemiBold` + 浅底」，未选中态「中性灰 + 透明底」。
+去掉 `weight(1f)` 均分，改为按内容宽度排布、整组靠右，
+标题与 tab 组之间一个 `Spacer(Modifier.weight(1f))` 撑开：
+4 枚合计从 252dp 降到约 163dp，总占用 326dp → 247dp，多出约 81dp 呼吸空间。
+
+**不是推翻第 126 批**：上批均分是「能不能放同一行」的防截字工程手段，
+本批是「放进去后好不好看」；换成轻量 tab 后文字本身窄 35%，
+无需均分也放得下。主 spec / delta / Scenario / proposal / design §10 /
+活文档 §7.108 逐处写明两个问题的区别，`check_stats_merge.py` 改成按
+`TrendCard` 函数体精确切片断言（`OtherRankCard` 仍有自己的 FilterChip，
+全局禁用会误伤）。`ChartZoomButton` 两种形态、横屏页标题、4 枚选中逻辑零改动。
+
+**明确不做**：`TrendMetric` / `metricLabel()` / `setTrendMetric` /
+`series`·`max`·`axis` 派生 / `LineChart` / `ChartZoomButton` / 横屏全屏页 /
+净结余计算定义 / 点数据点气泡 / 四项摘要 / 年度资产卡 / `OtherRankCard` /
+统计口径 / SQL / 表结构 / `AppDatabase.version = 12` / 4 Tab / 三条铁律 /
+零新增依赖。**零改表，v0.2.105 可直接覆盖安装。**

@@ -713,14 +713,14 @@ private fun TrendCard(
                     )
                 )
             }
-            // 第 126 批：4 枚指标 chip 与「趋势」标题、⛶ 同行，删掉独立第二行。
-            // 第 125 批「4 枚 × ~56dp 加标题必截字」只在「chip 自然宽度 + ⛶ 带文字」
-            // 前提下成立；本批 chip 用 weight(1f) 均分、⛶ 收成 36dp 纯图标：
-            // 360dp 卡片可用 328dp → 标题 28 + 4×63 + 图标 36 + 间距 10 ≈ 322dp。
-            // chip label 统一降到 labelSmall、maxLines=1，保证「净结余」不换行。
+            // 第 127 批：4 枚指标改用轻量文字 tab（无边框 / 无状态层 / 无大内边距），
+            // 与「趋势」纯文本标题、⛶ 纯图标同族。M3 FilterChip 自带 1dp outline、
+            // 16dp 水平内边距与选中状态层，真机上像四块带框豆腐，既抢风格又占宽度。
+            // 去掉 weight(1f) 均分：按内容宽度 + 8dp 紧凑 padding，整组靠右，
+            // 标题与 tab 组之间用一个 Spacer 撑开，一行从「撑满」变「疏朗」。
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -728,18 +728,12 @@ private fun TrendCard(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1
                 )
+                Spacer(Modifier.weight(1f))
                 TrendMetric.values().forEach { m ->
-                    FilterChip(
+                    TrendMetricTab(
+                        text = metricLabel(m),
                         selected = state.trendMetric == m,
-                        onClick = { vm.setTrendMetric(m) },
-                        label = {
-                            Text(
-                                text = metricLabel(m),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
+                        onClick = { vm.setTrendMetric(m) }
                     )
                 }
                 ChartZoomButton(
@@ -1029,6 +1023,43 @@ private fun compactCents(c: Long): String {
         yuan >= 10000.0 -> sign + (kotlin.math.round(yuan / 1000.0) / 10.0).toString() + "万"
         yuan >= 1000.0 -> sign + (kotlin.math.round(yuan / 100.0) / 10.0).toString() + "k"
         else -> sign + kotlin.math.round(yuan).toLong().toString()
+    }
+}
+
+/**
+ * 第 127 批：趋势卡指标切换的轻量文字 tab。
+ *
+ * 复用项目既有 `SelectNavItem` 的视觉语言（纯文字 + 极浅主色圆角底 + 无边框），
+ * 但压得更紧：28dp 高、8×4dp 内边距、labelSmall。
+ * 选中态靠「主色 + SemiBold + Primary@10% 浅底」三重区分，
+ * 未选中态是中性灰文字 + 透明底，MUST NOT 加 outline / border / 状态层。
+ * 与同一行里的「趋势」纯文本标题、⛶ 纯图标同族，零新增依赖。
+ */
+@Composable
+private fun TrendMetricTab(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (selected) LedgerColors.Primary.copy(alpha = 0.10f)
+                else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) LedgerColors.Primary else LedgerColors.Neutral,
+            maxLines = 1
+        )
     }
 }
 

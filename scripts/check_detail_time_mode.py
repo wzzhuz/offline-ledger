@@ -68,8 +68,8 @@ def main():
         e.append("账户 tile MUST 在开启角标时显示「（已归档）」")
 
     # ---- 交付契约 ----
-    if 'defaultVersionName = "0.2.105"' not in gradle:
-        e.append("版本号未升 0.2.105")
+    if 'defaultVersionName = "0.2.106"' not in gradle:
+        e.append("版本号未升 0.2.106")
     for wf, name in [(build, 'build.yml'), (release, 'release.yml')]:
         if 'python3 scripts/check_detail_time_mode.py' not in wf:
             e.append(name + " 未注册第 29 个静态脚本")
@@ -79,7 +79,7 @@ def main():
         print("check_detail_time_mode: FAIL (%d)" % len(e))
         return 1
     print("check_detail_time_mode: PASS（1A时间模式三态显式 / 顶部如实显示 / "
-          "3A候选持续Flow+归档可查 / 6单测 / 第29脚本 / 0.2.105）")
+          "3A候选持续Flow+归档可查 / 6单测 / 第29脚本 / 0.2.106）")
     return 0
 
 if __name__ == "__main__":

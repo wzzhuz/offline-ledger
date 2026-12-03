@@ -177,7 +177,7 @@ def main():
     if not any(("version = %d," % v) in db for v in (10, 11, 12)):
         e.append("升表口径被破坏（version 必须为 10 / 11 / 12）")
     gd=read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.105"' not in gd:e.append("版本号未升 0.2.105")
+    if 'defaultVersionName = "0.2.106"' not in gd:e.append("版本号未升 0.2.106")
     wf=read(".github/workflows/build.yml")
     if "check_record_layout.py" not in wf:e.append("build.yml 未挂脚本")
     man=read("app/src/main/AndroidManifest.xml")

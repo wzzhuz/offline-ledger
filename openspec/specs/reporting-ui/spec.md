@@ -1418,6 +1418,19 @@ SHALL 以 `Modifier.weight(1f)` 均分宽度、label 用 `labelSmall` 且 `maxLi
 MUST NOT 再独占第二行。第 125 批「4 枚 × ~56dp 加标题必截字」的结论
 只在「chip 自然宽度 + ⛶ 带文字按钮」前提下成立，前提改变后解禁；
 `iconOnly` 默认 false，资产卡的文字按钮 SHALL 保持原样。
+**第 127 批修订（形态轻量化）**：4 枚指标 SHALL 使用**轻量文字 tab**
+（纯文字 + 极浅主色圆角底 + 无边框），MUST NOT 使用 M3 `FilterChip`
+自带的 1dp outline、选中状态层与 16dp 水平内边距；
+tab SHALL 按内容宽度 + 8dp 水平内边距排布、整组靠右，
+MUST NOT 再以 `Modifier.weight(1f)` 均分撑满整行；
+标题与 tab 组之间 SHALL 用一个 `Spacer(Modifier.weight(1f))` 撑开。
+选中态 SHALL 以「主色文字 + `SemiBold` + `Primary@10%` 浅底」区分，
+未选中态 SHALL 为中性灰文字 + 透明底，两者 MUST NOT 加边框。
+tab 高度 SHALL 为 28dp、`labelSmall`、`maxLines = 1`。
+**本批与第 126 批不矛盾**：第 126 批解决「能不能放同一行」（均分是防截字的
+工程手段），第 127 批解决「放进去后好不好看」；真机反馈 M3 chip 的边框与
+大留白和纯文本标题不搭，改轻量 tab 后无需均分也能放下。
+`iconOnly` 默认 false、资产卡文字按钮、横屏全屏页完整标题 SHALL 保持原样。
 SHALL 删除「仅当前币种，不跨币种混算；点击数据点看具体金额」与
 「笔数为含收入的总流水笔数；按当前币种，不跨币种混算」两行常驻说明；
 净结余态 SHALL 只保留「净结余＝收入 − 支出，可为负」一句计算定义。

@@ -240,9 +240,7 @@ def main():
 
     # 9c. 第 126 批：4 枚 chip 并入标题行（新要素 MUST 在 / 旧第二行 MUST NOT 回归）
     for key in ("iconOnly: Boolean = false", "iconOnly = true",
-                ".size(36.dp)", 'contentDescription = "横屏放大"',
-                "modifier = Modifier.weight(1f)",
-                "horizontalArrangement = Arrangement.spacedBy(2.dp)"):
+                ".size(36.dp)", 'contentDescription = "横屏放大"'):
         if key not in stats:
             errors.append("StatsScreen 缺第 126 批要素: " + key)
     if stats.count("iconOnly = true") != 1:
@@ -258,6 +256,28 @@ def main():
         errors.append("delta 未翻转第 125 批「保持第二行」")
     if "第 126 批翻转" not in _req_body(BASE, "统计图表可辨与趋势粒度"):
         errors.append("reporting-ui 主 spec 缺第 126 批翻转留痕")
+
+    # 9d. 第 127 批：轻量文字 tab（按 TrendCard 函数体切片，避免误伤 OtherRankCard）
+    # TrendMetricTab 定义放在 ChartZoomButton 之前（文件更靠后），
+    # 故布局串按 TrendCard 函数体切片查、控件定义细节按全文查。
+    trend_body = stats.split("private fun TrendCard(", 1)[-1].split(
+        "private fun AssetCard(", 1)[0]
+    for key in ("TrendMetricTab(", "Spacer(Modifier.weight(1f))",
+                "horizontalArrangement = Arrangement.spacedBy(4.dp)"):
+        if key not in trend_body:
+            errors.append("TrendCard 缺第 127 批轻量 tab 布局要素: " + key)
+    if "FilterChip(" in trend_body:
+        errors.append("TrendCard 仍用 M3 FilterChip（大边框 / 大留白回归）")
+    if "modifier = Modifier.weight(1f)" in trend_body:
+        errors.append("TrendCard 仍以 weight 均分撑满整行")
+    for key in ("private fun TrendMetricTab(",
+                "LedgerColors.Primary.copy(alpha = 0.10f)",
+                "heightIn(min = 28.dp)", "FontWeight.SemiBold",
+                "Color.Transparent", "fontWeight = if (selected)"):
+        if key not in stats:
+            errors.append("StatsScreen 缺第 127 批轻量 tab 定义要素: " + key)
+    if "第 127 批修订" not in _req_body(BASE, "统计图表可辨与趋势粒度"):
+        errors.append("reporting-ui 主 spec 缺第 127 批修订留痕")
 
     # 10. 8 条 MODIFIED 标题命中主 spec（归档后已整块折叠），
     #     且归档副本仍在；顺带锁住第 72 批径向折点已进主 spec。
