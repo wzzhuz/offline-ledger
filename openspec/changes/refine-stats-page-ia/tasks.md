@@ -97,10 +97,16 @@
 
 ## 第 127 批验证与交付
 
-- [ ] 15.1 本地全部静态检查 PASS
-- [ ] 15.2 push CI 全绿
-- [ ] 15.3 release workflow success（R8 / tag `v0.2.106` / 坚果云）
-- [ ] 15.4 实测编号回填 `project.md` 与本 tasks
+- [x] 15.1 本地全部静态检查 PASS（含第 127 批 TrendCard 切片断言）
+- [x] 15.2 push CI `47068041163` **全绿**（单次提交，Kotlin 编译无报错）
+- [x] 15.3 release `47069095986` **success**（head `e4485735`，R8 / 单测 /
+      静态检查 / 签名核对 / tag / Release / 坚果云 全 success）；
+      tag `v0.2.106`，附件
+      `offline-ledger-v0.2.106-release-e4485735.apk` **3,722,896 B**
+- [x] 15.4 实测编号已回填 `project.md` 第 127 批段落与本 tasks
+
+> §16 真机六项仍全部 `[ ]`：取到包 ≠ 真机验过。
+> 本批零改表、零改统计口径，v0.2.105 可直接覆盖安装。
 
 ## 第 127 批真机待验（全部 `[ ]`）
 

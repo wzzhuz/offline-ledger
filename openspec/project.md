@@ -2990,3 +2990,23 @@ proposal / design 的「考虑过的其他方案」表 / 活文档 **逐处写�
 净结余计算定义 / 点数据点气泡 / 四项摘要 / 年度资产卡 / `OtherRankCard` /
 统计口径 / SQL / 表结构 / `AppDatabase.version = 12` / 4 Tab / 三条铁律 /
 零新增依赖。**零改表，v0.2.105 可直接覆盖安装。**
+
+
+### 第 127 批实测回填（2026-12-03）
+
+- 代码 `e4485735`（parent `af0fc457`，单次提交 30 个文件、零新增文件，
+  在活跃 change `refine-stats-page-ia` 内追加修订）。
+- push CI `47068041163` **success**（Kotlin 编译 / 全量静态检查 / 单测 全绿，
+  单次提交无编译失败）。
+- release `47069095986` **success**（head `e4485735`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.106`，附件
+  `offline-ledger-v0.2.106-release-e4485735.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.106
+- **零改表、零改统计口径**：`TrendMetric` / `metricLabel()` / `setTrendMetric` /
+  `series`·`max`·`axis` 派生 / `LineChart` / `ChartZoomButton` 两种形态 /
+  `OtherRankCard` / `drillDownRows*` / `LIMIT 100` / `ChartData.netSlices` /
+  `AppDatabase.version = 12` / `Migrations.ALL` 全部保持 v0.2.105 行为。
+  v0.2.105 可直接覆盖安装，不需要卸载重装。
+- **真机验收仍留 `[ ]`**：tasks §16 六项（无边框不截字 / 选中态可辨 /
+  留白舒服 / 4 枚切换正常 / ⛶ 与资产卡零回归 / 覆盖安装不丢数据）待验。
