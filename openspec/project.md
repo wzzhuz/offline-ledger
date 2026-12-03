@@ -2662,3 +2662,27 @@ VM `setTimeMode(mode)` 只调一行，撤掉强制归回 MONTH。
 新增第 32 个静态脚本 `check_preset_category_sync.py` 与 `PresetCategorySyncTest`；
 `restructure-preset-categories` 仍保持活跃（真机验收未回填），本批并入该 change 收口。
 零改表，可直接覆盖 v0.2.99。
+
+
+### 第 121 批实测回填
+
+代码 `e82445959b984e8deb9d42f3b78535f574144717`（首推，55 改 + 10 新，按该 commit sha 回读 837 blob 逐文件比对 0 不一致）
+→ 修复 `e24e2e864c4a774f0173bcdb1839ea0f388664e2`（HEAD，release 基于它）。
+
+**首推 CI `47016251610` 失败**：新增的 `SeedCatalogTest` 用例被追加到 class 闭合括号之后，
+变成顶层 `@Test`，Kotlin 编译报 top level declaration；沙盒无 Android SDK / Gradle，
+CI 日志与 artifact 下载均 403，靠文件结构自查定位。修复 commit 后
+push CI `47017152599` **全绿**（31 静态检查 / 单测 / debug APK / release lintVital / 签名核对）。
+
+**出包**：`release.yml` 手动触发 run `47017893844` **success**（head `e24e2e86`）：
+R8 混淆、单测、静态检查、签名核对、打 tag `v0.2.100`、建 GitHub Release、
+坚果云上传步骤全部 success；构建指标制品名 `...-nsfalse` 证明坚果云未跳过
+（`nutstore_skipped=false`）。GitHub Release 附件
+`offline-ledger-v0.2.100-release-e24e2e86.apk` 3,706,480 B，
+Actions 制品同名包 3,147,668 B（zip 二次压缩口径，非另一个变体）。
+坚果云目标按 workflow 默认值为 `/my-apps/offline-ledger-releases/` 下同名文件；
+确切路径以该 run 的 Job Summary「坚果云上传诊断」为准（日志 / artifact zip 在沙盒 403，未能直读）。
+
+**未验**：真机入口可见性、勾选手感、补种后统计即时刷新、R8 包冷启动——
+`restructure-preset-categories` 与 `add-preset-category-sync` 两份 tasks 的真机验收项保持 `[ ]`，
+CI 全绿不得替代真机。本批能力是**提前具备**，不是「已上线稳定版验证通过」。
