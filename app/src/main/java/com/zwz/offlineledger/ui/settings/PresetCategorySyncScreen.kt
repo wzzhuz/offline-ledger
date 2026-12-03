@@ -31,7 +31,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.DataRefreshBus
 import com.zwz.offlineledger.core.PresetCategoryRow
-import com.zwz.offlineledger.core.PresetCategorySync
 import com.zwz.offlineledger.data.local.SeedCatalog
 import com.zwz.offlineledger.data.repository.LedgerRepository
 import com.zwz.offlineledger.ui.ledgerFactory
@@ -133,8 +132,8 @@ class PresetCategorySyncViewModel(
             }
             DataRefreshBus.notifyChanged()
             val text = "已补入 " + outcome.inserted + " 条" +
-                if (outcome.skippedIds.isEmpty()) "" else
-                    "；跳过 " + outcome.skippedIds.size + " 条（id 已被占用）"
+                (if (outcome.skippedIds.isEmpty()) "" else
+                    "；跳过 " + outcome.skippedIds.size + " 条（id 已被占用）")
             _state.update { it.copy(message = text, error = "") }
             load()
         }
@@ -218,7 +217,7 @@ fun PresetCategorySyncScreen(onBack: () -> Unit) {
                         )
                         Text(
                             text = vm.displayName(row) + " · #" + row.id +
-                                if (row.enabled) "" else "（默认停用）",
+                                (if (row.enabled) "" else "（默认停用）"),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
