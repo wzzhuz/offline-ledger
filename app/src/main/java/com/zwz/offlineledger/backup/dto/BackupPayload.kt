@@ -77,7 +77,11 @@ data class BackupTag(
 data class BackupAdjustment(
     val id: Long, val accountId: Long, val deltaCents: Long,
     val memo: String = "", val source: String = "TAIL_DIFFERENCE",
-    val createdAt: Long = 0L, val isRevoked: Boolean = false
+    val createdAt: Long = 0L, val isRevoked: Boolean = false,
+    /** 第 132 批：校准前锚点快照；v11 及更早备份缺键按「无快照」兼容。 */
+    val anchorBeforeAt: Long? = null,
+    val anchorBeforeBalanceCents: Long? = null,
+    val hasAnchorSnapshot: Boolean = false
 )
 
 /** 第 34 批：商户别名归一规则，恢复时随备份一起重建。 */

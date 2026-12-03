@@ -30,6 +30,12 @@ import com.zwz.offlineledger.data.local.entity.RecurringRuleEntity
 import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
 
 /**
+ * 第 132 批：version 升到 13（balance_adjustments 加 anchorBeforeAt /
+ * anchorBeforeBalanceCents / hasAnchorSnapshot 三列）。使用者明确
+ * 「不需要考虑升级，还是测试数据」：仍不注册 Migration、ALL 保持 emptyArray()，
+ * 覆盖安装会开库失败 → MUST 卸载重装；卸载前先导出加密备份。
+ * 备份 DTO CURRENT 同步升 12，MIN_SUPPORTED 仍 1，旧备份缺键按「无快照」兼容。
+ *
  * 第 75 批：version 升到 8（新增 tags / record_tags，trash 加 tagNames）。
  * 仍不注册 Migration，Migrations.ALL 保持 emptyArray()，
  * 测试数据 MUST 卸载重装；装之前先导出。
@@ -81,7 +87,8 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 不注册 Migration，覆盖安装 v0.2.94 会开库失败，MUST 卸载重装并恢复备份。
     // 第 117 批 2A：accounts 增 billingCycleTimelineRaw 列 → version 12。
     // Migrations.ALL 仍空，覆盖安装 v0.2.95 会开库失败，MUST 卸载重装并恢复备份。
-    version = 12,
+    version = 13,  // 第 132 批：balance_adjustments 加锚点快照 3 列。稳定版前不注册
+                 // Migration（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
     exportSchema = false
 )
 @TypeConverters(Converters::class)

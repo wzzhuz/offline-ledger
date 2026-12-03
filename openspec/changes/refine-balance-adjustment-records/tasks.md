@@ -44,3 +44,35 @@
 - [ ] 2.5 每条记录显示 `yyyy-MM-dd HH:mm`，无伪造秒数
 - [ ] 2.6 大额校准「备注必填 + 二次确认」零回归；差额 0 仍只推进锚点
 - [ ] 2.7 资产页「本期对账」、历史账单「逐期对账」文案与功能零回归
+
+
+---
+
+## 第 132 批追加（v0.2.111 · Q1=D）
+
+- [x] 3.1 `BalanceAdjustmentEntity` 加 `anchorBeforeAt` / `anchorBeforeBalanceCents` / `hasAnchorSnapshot` 三列
+- [x] 3.2 `AppDatabase.version 12 → 13`（**不注册 Migration**，ALL 保持空，测试期卸载重装）
+- [x] 3.3 `AccountDao.restoreAnchor(id, Long?, Long?)`
+- [x] 3.4 纯 JVM 出口 `engine/AnchorRollback.kt` + 5 个单测（`@Test` 全部落在 class 内）
+- [x] 3.5 `reconcile()` 插记录时写校准前快照；`revokeAdjustment()` 单事务内精确回退 + 重算
+- [x] 3.6 `deleteRevokedAdjustment()` 明确不再改锚点（避免二次回退）
+- [x] 3.7 备份 `CURRENT 11 → 12`、`MIN_SUPPORTED` 仍 1；`BackupAdjustment` 三字段带默认值；`LedgerMappers` 双向映射
+- [x] 3.8 撤销 / 删除二次确认文案同步；不加 toast
+- [x] 3.9 `ReviewViewModel`「上次对账 / 未对过账」→「上次核对 / 未核对过」
+- [x] 3.10 主 spec 两条 Requirement MODIFIED + 3 个 Scenario + 第 132 批修订段落；delta 追加
+- [x] 3.11 静态脚本 version 断言同步（IA / timeline / record_tags / balance_adjustment），全局版本号 `0.2.110 → 0.2.111`
+- [x] 3.12 `project.md` 第 132 批段落 / 活文档 §7.113 / 四件套追加
+
+> **装包口径**：改表且无 Migration → **v0.2.111 MUST 卸载重装**。
+> 卸载前导出的测试备份不要导回（accounts 锚点会随备份回来）。
+>
+> **第 132 批真机待验（全部 `[ ]`）**：
+> - [ ] 4.1 全新库做一条余额调整 → 撤销 → 「上次核对」整行消失
+> - [ ] 4.2 撤销后彻底删除记录 → 锚点不再变化、余额与统计零变化
+> - [ ] 4.3 两条校准逆序撤销 → 锚点逐条回到各自前一状态
+> - [ ] 4.4 打开余额调整弹窗「锚点后 N 条」按回退后的范围计算
+> - [ ] 4.5 导入 v11 旧备份 → 撤销老记录时锚点保持原值（零回归）
+> - [ ] 4.6 核对视图显示「上次核对 / 未核对过」；资产页「本期对账」零回归
+> - [ ] 4.7 差额 0「账实相符，记录已核对」仍只推进锚点、不生成记录
+>
+> 历史真机项按约定全部不动：v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项。

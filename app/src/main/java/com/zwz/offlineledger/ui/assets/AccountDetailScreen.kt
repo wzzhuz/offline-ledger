@@ -465,8 +465,8 @@ fun AccountDetailScreen(
             title = { Text("撤销这笔余额调整？") },
             text = {
                 Text(
-                    "余额会回到未校准数值，记录保留为「已撤销」。" +
-                        "已撤销的记录可在列表里彻底删除；撤销不会改动任何交易流水。",
+                    "余额与「上次核对」时间都会回到本次校准前，记录保留为「已撤销」。" +
+                        "已撤销的记录可在列表里彻底删除；不会改动任何交易流水。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -489,7 +489,7 @@ fun AccountDetailScreen(
             text = {
                 Text(
                     "将永久删除这条已撤销的余额调整记录，此操作不可撤销。" +
-                        "它已不参与余额计算，删除后账户余额不变。",
+                        "核对时间已在撤销时回退，删除后账户余额不变。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

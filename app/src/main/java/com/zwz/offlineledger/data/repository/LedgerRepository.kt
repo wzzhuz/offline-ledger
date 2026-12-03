@@ -65,6 +65,7 @@ import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.engine.CategoryTree
 import com.zwz.offlineledger.engine.LedgerEngine
 import com.zwz.offlineledger.engine.Reconciliation
+import com.zwz.offlineledger.engine.AnchorRollback
 import com.zwz.offlineledger.engine.RecurringSchedule
 import com.zwz.offlineledger.backup.csv.ParsedAccount
 import com.zwz.offlineledger.core.intake.CategoryInference
@@ -423,15 +424,30 @@ class LedgerRepository @Inject constructor(
         id
     }
 
+    /**
+     * 第 132 批 D：撤销 = 标记撤销 + **精确回退锚点** + 重算余额，三者同一事务。
+     * 老数据（hasAnchorSnapshot=false，含导入的 v11 及更早备份）MUST NOT 动锚点。
+     */
     suspend fun revokeAdjustment(id: Long) = db.withTransaction {
+        val a = adjustmentDao.byId(id)
+            ?: throw IllegalArgumentException("调整记录不存在：$id")
         adjustmentDao.revoke(id)
+        val rollback = AnchorRollback.onRevoke(
+            AnchorRollback.Snapshot(
+                a.hasAnchorSnapshot, a.anchorBeforeAt, a.anchorBeforeBalanceCents
+            )
+        )
+        if (rollback.shouldRestore) {
+            accountDao.restoreAnchor(a.accountId, rollback.at, rollback.balanceCents)
+        }
         rebuildAllBalancesInternal()
     }
 
     /**
      * 第 131 批：彻底删除已撤销的调整记录。
      * 已撤销行不参与余额计算，重算只是走唯一余额写入路径保持真相源一致。
-     * 锚点不回退（本批不修）；未撤销行 MUST NOT 从这里删。
+     * 第 132 批：锚点已在**撤销**时精确回退，删除 MUST NOT 再改（避免二次回退）。
+     * 未撤销行 MUST NOT 从这里删。
      */
     suspend fun deleteRevokedAdjustment(id: Long) = db.withTransaction {
         val a = adjustmentDao.byId(id)
@@ -655,7 +671,12 @@ class LedgerRepository @Inject constructor(
                     deltaCents = delta,
                     memo = memo,
                     source = source,
-                    createdAt = now
+                    createdAt = now,
+                    // 第 132 批 D：推进锚点前先把「校准前锚点」存进本行，
+                    // 撤销时才能精确回退；acc 是事务开头读出的旧值。
+                    anchorBeforeAt = acc.lastReconciledAt,
+                    anchorBeforeBalanceCents = acc.lastReconciledBalanceCents,
+                    hasAnchorSnapshot = true
                 )
             )
             rebuildAllBalancesInternal()

@@ -24,7 +24,7 @@ data class ReviewState(
     val accountName: String = "",
     /** null = 锚点后；7 / 30 / 90 = 近 N 天。 */
     val rangeDays: Int? = null,
-    val anchorLabel: String = "未对过账（显示全部）",
+    val anchorLabel: String = "未核对过（显示全部）",
     val lookupMode: Reconciliation.LookupMode = Reconciliation.LookupMode.EXACT,
     val lookupText: String = "",
     val rangeMinText: String = "",
@@ -48,11 +48,11 @@ class ReviewViewModel(
         viewModelScope.launch {
             val acc = accountDao.byId(accountId)
             val label = acc?.lastReconciledAt?.let {
-                "上次对账 " + com.zwz.offlineledger.core.time.MonthRange.dateLabel(
+                "上次核对 " + com.zwz.offlineledger.core.time.MonthRange.dateLabel(
                     com.zwz.offlineledger.core.time.LedgerClock
                         .fromEpochMilli(it).localDate
                 )
-            } ?: "未对过账（显示全部）"
+            } ?: "未核对过（显示全部）"
             // 差额可能为负（实际比账面少），漏记支出仍应按其绝对金额反查。
             val diffYuan = Cents(kotlin.math.abs(differenceCents))
                 .toYuanString().trimEnd('0').trimEnd('.')

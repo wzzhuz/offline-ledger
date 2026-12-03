@@ -28,5 +28,15 @@ data class BalanceAdjustmentEntity(
     @ColumnInfo(name = "memo") val memo: String = "",
     @ColumnInfo(name = "source") val source: String = "TAIL_DIFFERENCE",
     @ColumnInfo(name = "createdAt") val createdAt: Long = 0L,
-    @ColumnInfo(name = "isRevoked") val isRevoked: Boolean = false
+    @ColumnInfo(name = "isRevoked") val isRevoked: Boolean = false,
+    /**
+     * 第 132 批 D：本次校准**之前**的锚点快照。
+     * `reconcile()` 在推进锚点前把 `accounts` 的旧值写进来，撤销时精确回退。
+     * `hasAnchorSnapshot` MUST 用来区分「校准前本来就没有锚点（两个 null）」
+     * 与「v0.2.110 及更早的老数据没有快照」——后者撤销时 MUST NOT 动锚点。
+     * 三列全部带默认值，旧备份缺键按「无快照」兼容。
+     */
+    @ColumnInfo(name = "anchorBeforeAt") val anchorBeforeAt: Long? = null,
+    @ColumnInfo(name = "anchorBeforeBalanceCents") val anchorBeforeBalanceCents: Long? = null,
+    @ColumnInfo(name = "hasAnchorSnapshot") val hasAnchorSnapshot: Boolean = false
 )

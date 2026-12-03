@@ -69,8 +69,8 @@ def main():
 
     # ---- 2A：改表 / 备份 / 全链路 ----
     if '"billingCycleTimelineRaw"' not in ent: e.append("AccountEntity 缺列")
-    if "version = 12," not in db: e.append("Room version MUST 为 12")
-    if "const val CURRENT: Int = 11" not in env: e.append("CURRENT MUST 为 11")
+    if not any(("version = %d," % v) in db for v in (12, 13)): e.append("Room version MUST 为 12 / 13")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (11, 12)): e.append("CURRENT MUST 为 11 / 12")
     if "val billingCycleTimelineRaw: String? = null" not in dto:
         e.append("BackupAccount 缺带默认值字段")
     if mappers.count("billingCycleTimelineRaw = billingCycleTimelineRaw") != 2:
@@ -116,7 +116,7 @@ def main():
               "override_changes_only_dates_and_disables_cutoff",
               "codec_round_trips_and_drops_dirty_rows"]:
         if k not in test: e.append("缺 JVM 单测: " + k)
-    if 'defaultVersionName = "0.2.110"' not in gradle: e.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in gradle: e.append("版本号未升 0.2.111")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_timeline.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -133,7 +133,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_timeline: %d 项失败" % len(e)); return 1
-    print("check_billing_timeline: PASS（1A按账单月分段+跨段连续+逐期覆盖 / 纯JVM控制字符编解码 / 2A改表version12+备份v11+独立DAO / 3A独立管理页+显式添加不自动封存 / 零回归全字段相等 / 8单测 / 0.2.110）")
+    print("check_billing_timeline: PASS（1A按账单月分段+跨段连续+逐期覆盖 / 纯JVM控制字符编解码 / 2A改表version12+备份v11+独立DAO / 3A独立管理页+显式添加不自动封存 / 零回归全字段相等 / 8单测 / 0.2.111）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

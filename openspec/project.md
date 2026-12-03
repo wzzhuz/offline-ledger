@@ -3312,3 +3312,50 @@ reconciliation 主 spec MODIFIED）。新建 `check_balance_adjustment.py`
   `lastReconciledBalanceCents` 与当前余额不一致；本批只在 design 登记。
 - **真机验收仍留 `[ ]`**：`refine-balance-adjustment-records` §2 七项；
   `v0.2.109` 的 §25 六项、第 128 批 §23 五项仍按约定不动。
+
+
+## 第 132 批（v0.2.111）：撤销余额调整时精确回退核对锚点（方案 D）
+
+**触发**：使用者做完余额调整测试、撤销并「彻底删除」后，账户信息里仍显示
+「上次核对 2026-12-03」，质疑「调整记录不是完全删除了吗」。
+
+**答疑**：那个时间不在 `balance_adjustments`，而在 **`accounts` 表**的
+`lastReconciledAt` / `lastReconciledBalanceCents`。`reconcile()` 第 3 步
+`updateReconciliationAnchor()` 在 `if (delta != 0)` **外面、无条件执行**；
+spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 ——
+所以锚点从来不等价于调整记录，删 A 不会动 B。第 131 批 design 登记的
+「已知但本批不修：锚点不回退」正是这一条，本批正式解决。
+
+**使用者拍板 Q1 = D（精确回退，不是「删光即清空」）**，并明确
+「**不需要考虑升级，还是测试数据**」；Q2 / Q3 / Q4 / Q5 按推荐。
+
+| 项 | 落地 |
+|---|---|
+| 数据 | `balance_adjustments` 加 `anchorBeforeAt` / `anchorBeforeBalanceCents` / `hasAnchorSnapshot` 三列；`reconcile()` 推进锚点前把 accounts 旧值写进新行 |
+| 行为 | 撤销 = 标记撤销 + 按快照精确回退锚点 + 重算余额（同一事务）；彻底删除已撤销行 **MUST NOT 再改锚点**（避免二次回退） |
+| 纯 JVM | `engine/AnchorRollback.kt` + 5 单测；`hasAnchorSnapshot` 区分「校准前没锚点(null)」与「老数据没快照」，后者撤销 MUST NOT 动锚点 |
+| 改表 | `version 12 → 13`、备份 `CURRENT 11 → 12`、`MIN_SUPPORTED` 仍 1、`LedgerMappers` 双向映射 |
+| 升级 | **不注册 Migration**、`Migrations.ALL` 保持空、`MigrationContractTest.ALL.isEmpty()` 零改动 → **MUST 卸载重装** |
+| 文案 | 撤销弹窗补「余额与上次核对时间都会回到本次校准前」；删除弹窗补「核对时间已在撤销时回退」，不加 toast |
+| 术语 | `ReviewViewModel`「上次对账 / 未对过账」→「上次核对 / 未核对过」；资产页「本期对账」、历史账单「逐期对账」不动 |
+
+**不改**：锚点 MUST NOT 参与余额计算（真相源仍是
+`initialBalance + 流水聚合 + 未撤销校准`）/ 差额 0 仍只推进锚点不生成记录 /
+`reconcile()` 三步事务结构 / 统计与余额真相源 / `records` 表 /
+备份信封四项头部字段 / 4 Tab / 三条铁律 / 零新增依赖与权限。
+
+**已知边界**：差额 0 的「账实相符，记录已核对」不生成调整行，其锚点没有快照、
+也没有 UI 出口，撤销/删除路径碰不到；测试期只能卸载重装或由下一次校准覆盖。
+刻意不建锚点历史表 —— 会制造一批没有删除入口的僵尸行（正是第 131 批刚修掉的病）。
+
+**装包口径（必须说清）**：改表且无 Migration → **v0.2.111 MUST 卸载重装**。
+卸载前若导出了含测试锚点的加密备份，重装后**不要导入** ——
+`accounts.lastReconciledAt` 会随备份整表回来，「上次核对」会再出现。
+（与预制分类「导入旧备份会整表覆盖」同一类。）
+
+**静态脚本**：`check_account_detail_ia.py` / `check_billing_timeline.py` /
+`check_record_tags.py` 的版本断言同步放行 13 / 12；
+`check_balance_adjustment.py` 翻转第 131 批「零改表」断言并补齐
+改表 / 快照 / 备份 / 映射 / 纯 JVM / 文案 / 术语要素断言；
+全局版本号 `0.2.110 → 0.2.111`。不新建 change，追加进
+`refine-balance-adjustment-records`。活文档 §7.113 记「两表各存一份状态」这类债。

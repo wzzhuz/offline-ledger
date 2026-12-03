@@ -48,6 +48,10 @@
 ### Requirement: 对账锚点缩小核对范围
 
 每个账户 SHALL 保存 `lastReconciledAt` 与 `lastReconciledBalance`。对账成功后 SHALL 推进锚点；核对视图默认 SHALL 只加载锚点之后的流水。
+生成调整记录时 SHALL 同时保存「本次校准前的锚点快照」（`anchorBeforeAt` /
+`anchorBeforeBalanceCents` / `hasAnchorSnapshot`）；撤销该调整时 SHALL 在同一事务内
+把账户锚点精确写回该快照。快照缺失的老数据撤销时 MUST NOT 改动锚点。
+彻底删除已撤销记录 MUST NOT 再次改动锚点（撤销时已回退）。
 
 #### Scenario: 锚点后核对
 
@@ -56,7 +60,21 @@
 - **THEN** 默认只显示 10-01 之后的流水
 - **AND** 可手动放宽到近 7 / 30 / 90 天
 
-**理由**：面对几万条历史流水，普通筛选仍是大海捞针。锚点把搜索范围从 10 年压缩到一个月，这才是解决「账单太多、核算太费事」的根因。
+#### Scenario: 撤销后锚点精确回退（第 132 批）
+
+- **GIVEN** 一个从未核对过的账户、一条刚生成的余额调整记录
+- **WHEN** 用户撤销该记录
+- **THEN** `lastReconciledAt` / `lastReconciledBalanceCents` 写回 NULL
+- **AND** 账户详情不再显示「上次核对」，核对视图下界回到 0
+
+#### Scenario: 老数据撤销不动锚点
+
+- **GIVEN** 一条 `hasAnchorSnapshot = false` 的旧调整记录
+- **WHEN** 用户撤销
+- **THEN** 余额回到校准前，锚点保持原值
+
+**理由**：面对几万条历史流水，普通筛选仍是大海捞针。锚点把搜索范围从 10 年压缩到一个月，这才是解决「账单太多、核算太费事」的根因；
+第 132 批补齐「撤销/删除调整记录后锚点不跟着走」的缺口，锚点依旧 MUST NOT 参与余额计算。
 
 ---
 
@@ -225,8 +243,9 @@ SHALL 直接提供「忽略尾差并校准」一键操作；`|差额| > 阈值` 
 
 ### Requirement: 校准与锚点推进同处一个事务
 
-系统 SHALL 在单个 `withTransaction` 内完成：生成独立 `BalanceAdjustment` →
-`rebuildAllBalances()` → 更新 `lastReconciledAt` / `lastReconciledBalanceCents`。
+系统 SHALL 在单个 `withTransaction` 内完成：生成独立 `BalanceAdjustment`
+（含校准前锚点快照）→ `rebuildAllBalances()` → 更新
+`lastReconciledAt` / `lastReconciledBalanceCents`。
 差额为 0 时 SHALL 仍推进锚点但不生成调整记录。锚点 SHALL 只用于缩小核对范围，
 MUST NOT 参与余额计算、MUST NOT 锁定锚点前流水。
 
@@ -438,3 +457,44 @@ MUST NOT 把 `PagingData` 包装进 `UiState`。
 **已知但本批不修**：`revokeAdjustment()` 不回退 `lastReconciledAt` /
 `lastReconciledBalanceCents`，撤销后「上次核对」仍停在旧锚点、与当前余额不一致；
 锚点没有历史表，回退目标需单独定义，记入 `refine-balance-adjustment-records/design.md`。
+
+
+---
+
+## 第 132 批修订（v0.2.111）：撤销时精确回退核对锚点（方案 D）
+
+**触发**：使用者做完余额调整测试、撤销并「彻底删除」记录后，账户信息里仍显示
+「上次核对 2026-12-03」，质疑「调整记录不是完全删除了吗」。
+
+**答疑**：那个时间不在 `balance_adjustments`，而在 `accounts` 表的
+`lastReconciledAt` / `lastReconciledBalanceCents`。`reconcile()` 的第 3 步
+`updateReconciliationAnchor(...)` 在 `if (delta != 0)` **外面、无条件执行**，
+且 spec 明写差额 0「账实相符」也推进锚点但不生成调整记录——
+所以锚点从来不等价于调整记录，删 A 不会动 B。上一批 design 已把
+「锚点不回退」登记为已知未修，本批正式解决。
+
+**方案 D（使用者拍板）**：给 `balance_adjustments` 加三列
+`anchorBeforeAt` / `anchorBeforeBalanceCents` / `hasAnchorSnapshot`，
+`reconcile()` 在推进锚点前把 `accounts` 旧值写进新行；
+`AnchorRollback`（纯 JVM 出口）规定撤销时精确回退、彻底删除时不再改。
+`hasAnchorSnapshot` 用于区分「校准前本来没锚点（两个 null）」与
+「v0.2.110 及更早老数据 / v11 及更早备份缺键」——后者撤销 MUST NOT 动锚点。
+
+**改表口径**：`AppDatabase.version 12 → 13`、备份 `CURRENT 11 → 12`、
+`MIN_SUPPORTED` 仍 1。使用者明确「不需要考虑升级，还是测试数据」，
+故沿用稳定版前口径：**不注册 Migration、`Migrations.ALL` 保持空**，
+覆盖安装会开库失败 → **MUST 卸载重装**，卸载前先导出。
+`MigrationContractTest` 的 `ALL.isEmpty()` 断言零改动。
+
+**不改**：锚点 MUST NOT 参与余额计算（真相源仍是
+`initialBalance + 流水聚合 + 未撤销校准`）；差额 0 仍只推进锚点、不生成记录；
+统计口径 / `records` 表 / 4 Tab / 三条铁律 / 零新增依赖与权限。
+
+**已知边界**：差额 0 的「账实相符，记录已核对」不生成调整行，因此它的锚点
+没有可挂靠的快照、也不在列表里，撤销/删除路径碰不到；这类痕迹只能靠
+卸载重装（测试期）或下一次校准覆盖。刻意不建锚点历史表——
+会制造一批没有 UI 出口的僵尸数据。
+
+**术语收口（Q4）**：`ReviewViewModel` 遗留的「上次对账」「未对过账（显示全部）」
+统一为「上次核对」「未核对过（显示全部）」；资产页「本期对账」、
+历史账单「逐期对账」是银行账单口径，保持不动。

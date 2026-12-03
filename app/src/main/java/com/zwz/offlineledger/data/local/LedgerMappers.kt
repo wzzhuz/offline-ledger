@@ -123,12 +123,18 @@ fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
 
 fun BalanceAdjustmentEntity.toDto(): BackupAdjustment = BackupAdjustment(
     id = id, accountId = accountId, deltaCents = deltaCents,
-    memo = memo, source = source, createdAt = createdAt, isRevoked = isRevoked
+    memo = memo, source = source, createdAt = createdAt, isRevoked = isRevoked,
+    anchorBeforeAt = anchorBeforeAt,
+    anchorBeforeBalanceCents = anchorBeforeBalanceCents,
+    hasAnchorSnapshot = hasAnchorSnapshot
 )
 
 fun BackupAdjustment.toEntity(): BalanceAdjustmentEntity = BalanceAdjustmentEntity(
     id = id, accountId = accountId, deltaCents = deltaCents,
-    memo = memo, source = source, createdAt = createdAt, isRevoked = isRevoked
+    memo = memo, source = source, createdAt = createdAt, isRevoked = isRevoked,
+    anchorBeforeAt = anchorBeforeAt,
+    anchorBeforeBalanceCents = anchorBeforeBalanceCents,
+    hasAnchorSnapshot = hasAnchorSnapshot
 )
 
 // ---------------------------------------------------------------

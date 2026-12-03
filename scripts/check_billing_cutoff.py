@@ -68,10 +68,11 @@ def main():
     if '"billingCutoffHour"' not in ent:
         e.append("AccountEntity 缺 billingCutoffHour 列")
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许两者。
-    if not any(("version = %d," % v) in db for v in (11, 12)):
-        e.append("Room version MUST 为 11 或 12")
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11)):
-        e.append("BackupSchema.CURRENT MUST 为 10 或 11")
+    # 第 132 批修订：锚点快照改表 → version 12→13、CURRENT 11→12；允许三者。
+    if not any(("version = %d," % v) in db for v in (11, 12, 13)):
+        e.append("Room version MUST 为 11 / 12 / 13")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12)):
+        e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12")
     if "val billingCutoffHour: Int? = null" not in dto:
         e.append("BackupAccount 缺带默认值字段")
     if mappers.count("billingCutoffHour = billingCutoffHour") != 2:
@@ -114,8 +115,8 @@ def main():
               "twenty_four_period_total_is_unchanged"]:
         if k not in test:
             e.append("缺 JVM 单测: " + k)
-    if 'defaultVersionName = "0.2.110"' not in gradle:
-        e.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in gradle:
+        e.append("版本号未升 0.2.111")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cutoff.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
@@ -132,7 +133,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cutoff: %d 项失败" % len(e)); return 1
-    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / 0.2.110）")
+    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / 0.2.111）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

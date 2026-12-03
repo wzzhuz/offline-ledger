@@ -174,10 +174,11 @@ def main():
 
     db=read("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
-    if not any(("version = %d," % v) in db for v in (10, 11, 12)):
-        e.append("升表口径被破坏（version 必须为 10 / 11 / 12）")
+    # 第 132 批修订：锚点快照改表 → version 12→13；允许四者。
+    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13)):
+        e.append("升表口径被破坏（version 必须为 10 / 11 / 12 / 13）")
     gd=read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.110"' not in gd:e.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in gd:e.append("版本号未升 0.2.111")
     wf=read(".github/workflows/build.yml")
     if "check_record_layout.py" not in wf:e.append("build.yml 未挂脚本")
     man=read("app/src/main/AndroidManifest.xml")

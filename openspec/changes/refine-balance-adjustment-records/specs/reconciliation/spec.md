@@ -64,3 +64,67 @@ MUST NOT 再指称输实际余额生成 `balance_adjustments` 的功能。
 - **WHEN** 本批落地
 - **THEN** 该结论在 design / proposal / 主 spec / 关于页 / 静态断言中逐处标注翻转
 - **AND** 不悄悄抹掉旧理由，防止后来人照旧文案改回去
+
+
+---
+
+## 第 132 批追加 delta（方案 D）
+
+### MODIFIED Requirements
+
+#### Requirement: 对账锚点缩小核对范围
+
+生成调整记录时 SHALL 同时保存「本次校准前的锚点快照」（`anchorBeforeAt` /
+`anchorBeforeBalanceCents` / `hasAnchorSnapshot`）；撤销该调整时 SHALL 在同一事务内
+把账户锚点精确写回该快照。快照缺失的老数据撤销时 MUST NOT 改动锚点。
+彻底删除已撤销记录 MUST NOT 再次改动锚点（撤销时已回退）。
+
+##### Scenario: 撤销后锚点精确回退
+
+- **GIVEN** 一个从未核对过的账户、一条刚生成的余额调整记录
+- **WHEN** 用户撤销该记录
+- **THEN** `lastReconciledAt` / `lastReconciledBalanceCents` 写回 NULL
+- **AND** 账户详情不再显示「上次核对」，核对视图下界回到 0
+
+##### Scenario: 两条校准逆序撤销
+
+- **GIVEN** 同账户先后两条校准 A / B，各存自己的校准前快照
+- **WHEN** 先撤销 B 再撤销 A
+- **THEN** 锚点先回到「A 推进后」，再回到「A 之前」
+
+##### Scenario: 老数据撤销不动锚点
+
+- **GIVEN** 一条 `hasAnchorSnapshot = false` 的旧调整记录（含 v11 及更早备份导入）
+- **WHEN** 用户撤销
+- **THEN** 余额回到校准前，锚点保持原值
+
+#### Requirement: 校准与锚点推进同处一个事务
+
+系统 SHALL 在单个 `withTransaction` 内完成：生成独立 `BalanceAdjustment`
+（含校准前锚点快照）→ `rebuildAllBalances()` → 更新
+`lastReconciledAt` / `lastReconciledBalanceCents`。
+撤销 SHALL 在单个 `withTransaction` 内完成：标记撤销 → 按快照写回锚点 →
+`rebuildAllBalances()`。锚点 SHALL 只用于缩小核对范围与展示，
+MUST NOT 参与余额计算、MUST NOT 锁定锚点前流水。
+
+### ADDED Requirements
+
+#### Requirement: 核对锚点快照的备份兼容
+
+`BackupAdjustment` SHALL 携带 `anchorBeforeAt` / `anchorBeforeBalanceCents` /
+`hasAnchorSnapshot` 三个带默认值字段，`BackupSchema.CURRENT` SHALL 升到 12、
+`MIN_SUPPORTED` SHALL 保持 1。v11 及更早备份缺键 SHALL 解析为
+「无快照」，恢复后撤销这些记录 MUST NOT 改动锚点。
+备份信封四项头部字段与 `LedgerSnapshot` 结构 MUST NOT 改变。
+
+##### Scenario: v11 备份导入后撤销
+
+- **GIVEN** 一份 `schemaVersion = 11` 的加密备份，含一条调整记录
+- **WHEN** 导入后撤销该记录
+- **THEN** `hasAnchorSnapshot = false`，余额回到校准前、锚点保持原值
+- **AND** 不出现「锚点被误清空」
+
+**理由**：锚点在 `accounts` 表、调整记录在 `balance_adjustments` 表，
+删 A 不会动 B；第 131 批登记为「已知未修」，本批按使用者拍板的方案 D 精确解决。
+差额 0 的账实相符仍不生成调整记录，其锚点不进快照（刻意不建历史表，
+避免制造没有 UI 出口的僵尸行）。

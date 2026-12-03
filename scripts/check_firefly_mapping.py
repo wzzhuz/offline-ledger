@@ -83,8 +83,9 @@ def main():
     m = re.search(r"version = (\d+)", db)
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12):
-        errors.append("AppDatabase.version 应为 7~12（第117批升表为 12）")
+    # 第 132 批修订：锚点快照改表 → version 12→13。
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13):
+        errors.append("AppDatabase.version 应为 7~13（第132批升表为 13）")
     picker = (SRC / "ui/components/CategorySelectSheet.kt").read_text()
     if "columns = 4" not in picker or "allowAll" not in picker:
         errors.append("CategorySelectDialog 被改动（本批 MUST 零改动复用）")
@@ -169,8 +170,8 @@ def main():
             errors.append("第 123 批 ADDED 未合并回主 spec: " + t)
         if t not in main_spec:
             errors.append("主 spec 缺第 123 批 Requirement 正文: " + t)
-    if 'defaultVersionName = "0.2.110"' not in (ROOT / "app/build.gradle.kts").read_text():
-        errors.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in (ROOT / "app/build.gradle.kts").read_text():
+        errors.append("版本号未升 0.2.111")
     # 第 124 批：纯文案，短行说明 MUST 常驻，旧大段 MUST NOT 回归
     for key in ("FireflyNoteBlock(", "title = \"分类映射说明\"",
                 "只写二级名如 正餐", "命名「一级-二级」才自动对上二级"):

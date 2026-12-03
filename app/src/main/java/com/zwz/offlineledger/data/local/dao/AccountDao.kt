@@ -45,6 +45,10 @@ interface AccountDao {
     @Query("UPDATE accounts SET lastReconciledAt = :at, lastReconciledBalanceCents = :balance WHERE id = :id")
     suspend fun updateReconciliationAnchor(id: Long, at: Long, balance: Long)
 
+    /** 第 132 批：撤销调整时把锚点写回校准前；两列可空，null 表示「本来没核对过」。 */
+    @Query("UPDATE accounts SET lastReconciledAt = :at, lastReconciledBalanceCents = :balance WHERE id = :id")
+    suspend fun restoreAnchor(id: Long, at: Long?, balance: Long?)
+
     /** 阶段 7：账户编辑支持期初余额与币种；调用方 MUST 在事务末尾重算。
      *  第 60 批：补 cardLast4 / cardKind，修掉「编辑账户改不了卡号信息」。 */
     @Query("UPDATE accounts SET name = :name, includeInTotal = :includeInTotal, creditLimitCents = :creditLimitCents, sortOrder = :sortOrder, initialBalanceCents = :initialBalanceCents, currencyCode = :currencyCode, cardLast4 = :cardLast4, cardKind = :cardKind, iconRef = :iconRef, billingDay = :billingDay, repaymentMode = :repaymentMode, repaymentValue = :repaymentValue, billingDayIncluded = :billingDayIncluded, billingCycleEnabled = :billingCycleEnabled, billingCutoffHour = :billingCutoffHour WHERE id = :id")

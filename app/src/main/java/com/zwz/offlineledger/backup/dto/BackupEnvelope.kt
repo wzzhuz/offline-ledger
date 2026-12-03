@@ -24,7 +24,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v9 及更早备份缺键按「不启用日切」兼容。
     // 第 117 批：BackupAccount 增加 billingCycleTimelineRaw（默认 null），CURRENT 升 11；
     // MIN_SUPPORTED 仍为 1，v10 及更早备份缺键按「无时间线」兼容。
-    const val CURRENT: Int = 11
+    // 第 132 批：BackupAdjustment 增加锚点快照 3 项（全部带默认值），CURRENT 升 12；
+    // MIN_SUPPORTED 仍为 1，v11 及更早备份缺键按「无快照」兼容（撤销时不动锚点）。
+    const val CURRENT: Int = 12
     const val MIN_SUPPORTED: Int = 1
 }
 

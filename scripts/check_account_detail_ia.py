@@ -33,11 +33,12 @@ def main():
     db = read(MAIN + "data/local/AppDatabase.kt")
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
-    if not any(("version = %d," % v) in db for v in (10, 11, 12)):
-        e.append("Room version MUST 为 10 / 11 / 12")
+    # 第 132 批修订：锚点快照改表 → version 12→13、CURRENT 11→12；允许四者。
+    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13)):
+        e.append("Room version MUST 为 10 / 11 / 12 / 13")
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11)):
-        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12)):
+        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12")
     # 完成判定唯一出口
     core = read(MAIN + "core/installment/InstallmentPlan.kt")
     if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:

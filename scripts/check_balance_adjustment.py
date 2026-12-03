@@ -23,8 +23,8 @@ def main():
               'RecordTimeText.detail(a.createdAt, false)', '"时间未记录"',
               'revokeTarget', 'deleteAdjustmentTarget',
               '"撤销这笔余额调整？"', '"彻底删除这条记录？"',
-              '"余额会回到未校准数值，记录保留为「已撤销」。"',
-              '"它已不参与余额计算，删除后账户余额不变。"',
+              '余额与「上次核对」时间都会回到本次校准前',
+              '核对时间已在撤销时回退',
               '"彻底删除"', 'vm.deleteAdjustment(', 'vm.revoke(revokeTarget!!']:
         if k not in d:
             e.append("账户详情缺第 131 批要素：" + k)
@@ -95,11 +95,64 @@ def main():
         if "python3 scripts/check_balance_adjustment.py" not in C(wf):
             e.append("双 workflow 未挂新脚本：" + wf)
     gd = C("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.110"' not in gd:
-        e.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in gd:
+        e.append("版本号未升 0.2.111")
     db = C(str(MAIN / "data/local/AppDatabase.kt"))
-    if "version = 13" in db:
-        e.append("本批 MUST 零改表（version 12 不动）")
+    # 第 131 批是零改表；第 132 批 Q1=D 明确改表（使用者：还是测试数据、不考虑升级）。
+    if "version = 13," not in db:
+        e.append("第 132 批 MUST 改表 version 13（锚点快照 3 列）")
+    env = C(str(MAIN / "backup/dto/BackupEnvelope.kt"))
+    if "const val CURRENT: Int = 12" not in env:
+        e.append("备份 CURRENT MUST 升 12")
+    if "MIN_SUPPORTED: Int = 1" not in env:
+        e.append("MIN_SUPPORTED MUST 仍为 1（旧备份兼容）")
+    if "Migrations.ALL" in C(str(MAIN / "data/local/AppDatabase.kt")):
+        pass  # 注释里出现无妨；真正的 ALL 断言在 MigrationContractTest
+    mig = C(str(MAIN / "data/local/Migrations.kt"))
+    if "val ALL" in mig and "emptyArray" not in mig:
+        e.append("稳定版前 MUST NOT 注册 Migration（ALL 保持空）")
+    ent = C(str(MAIN / "data/local/entity/BalanceAdjustmentEntity.kt"))
+    for k in ["anchorBeforeAt", "anchorBeforeBalanceCents", "hasAnchorSnapshot"]:
+        if k not in ent:
+            e.append("BalanceAdjustmentEntity 缺快照列：" + k)
+    dto = C(str(MAIN / "backup/dto/BackupPayload.kt"))
+    for k in ["anchorBeforeAt", "anchorBeforeBalanceCents", "hasAnchorSnapshot"]:
+        if k not in dto:
+            e.append("BackupAdjustment 缺带默认值字段：" + k)
+    mappers = C(str(MAIN / "data/local/LedgerMappers.kt"))
+    for k in ["anchorBeforeAt = anchorBeforeAt",
+              "anchorBeforeBalanceCents = anchorBeforeBalanceCents",
+              "hasAnchorSnapshot = hasAnchorSnapshot"]:
+        if mappers.count(k) != 2:
+            e.append("LedgerMappers 双向映射 MUST 都带：" + k)
+    roll = C(str(MAIN / "engine/AnchorRollback.kt"))
+    for k in ["object AnchorRollback", "fun onRevoke(", "fun onDelete(", "hasSnapshot"]:
+        if k not in roll:
+            e.append("纯 JVM 出口缺：" + k)
+    rt = C("app/src/test/java/com/zwz/offlineledger/engine/AnchorRollbackTest.kt")
+    if rt.count("@Test") < 5 or "class AnchorRollbackTest" not in rt:
+        e.append("AnchorRollbackTest MUST 至少 5 个 @Test 且全部在 class 内")
+    rp = C(str(MAIN / "data/repository/LedgerRepository.kt"))
+    for k in ["AnchorRollback.onRevoke(", "accountDao.restoreAnchor(",
+              "hasAnchorSnapshot = true", "锚点已在**撤销**时精确回退"]:
+        if k not in rp:
+            e.append("Repository 缺第 132 批要素：" + k)
+    adao = C(str(MAIN / "data/local/dao/AccountDao.kt"))
+    if "restoreAnchor(id: Long, at: Long?, balance: Long?)" not in adao:
+        e.append("AccountDao 缺 restoreAnchor（可空参数）")
+    if "余额与「上次核对」时间都会回到本次校准前" not in d:
+        e.append("撤销二次确认 MUST 写明锚点会回退")
+    if "核对时间已在撤销时回退" not in d:
+        e.append("删除弹窗 MUST 写明锚点已回退")
+    rvm = C(str(MAIN / "ui/reconcile/ReviewViewModel.kt"))
+    if "未核对过（显示全部）" not in rvm or '"上次核对 "' not in rvm:
+        e.append("核对视图术语未统一")
+    if "未对过账" in rvm or '"上次对账 "' in rvm:
+        e.append("核对视图 MUST NOT 残留旧术语")
+    spec2 = C("openspec/specs/reconciliation/spec.md")
+    for k in ["第 132 批", "锚点快照", "卸载重装"]:
+        if k not in spec2:
+            e.append("主 spec 未登记：" + k)
 
     if e:
         print("check_balance_adjustment: FAIL")

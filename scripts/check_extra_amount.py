@@ -73,8 +73,9 @@ def main():
 
     # 3. 升表口径
     m = re.search(r"version = (\d+)", db)
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12):
-        errors.append("AppDatabase.version 应为 7~12（第117批升表为 12）")
+    # 第 132 批修订：锚点快照改表 → version 12→13。
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13):
+        errors.append("AppDatabase.version 应为 7~13（第132批升表为 13）")
     if "emptyArray()" not in migrations:
         errors.append("Migrations.ALL 不再为空，与「测试数据不考虑迁移」口径冲突")
 
@@ -138,8 +139,8 @@ def main():
                  ("openspec/changes/add-discount-and-fee/design.md", "第 129 批")]:
         if k not in rootread(p):
             errors.append("文档未登记: " + p + " / " + k)
-    if 'defaultVersionName = "0.2.110"' not in rootread("app/build.gradle.kts"):
-        errors.append("版本号未升 0.2.110")
+    if 'defaultVersionName = "0.2.111"' not in rootread("app/build.gradle.kts"):
+        errors.append("版本号未升 0.2.111")
     for wf in (".github/workflows/build.yml", ".github/workflows/release.yml"):
         if "check_extra_amount.py" not in rootread(wf):
             errors.append(wf + " 未接入第 129 批静态检查")
