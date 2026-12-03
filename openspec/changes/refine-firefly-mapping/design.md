@@ -267,3 +267,25 @@ SnapshotCodec / CsvCodec、FF3 幂等键、三态期初、统计口径、
 但 `build.yml` / `release.yml` 都未调用它 —— 本批把脚本接进两个 workflow，
 并加一条「双 CI 接入」防回归断言。在此之前该脚本只在本地跑，
 CI 全绿并不代表它的断言真的执行过。
+
+
+## 10. 第 123 批实现期：CI 诊断增强与三处编译修复
+
+**诊断**：`build.yml` / `release.yml` 单测 step 失败时把 Gradle 错误行输出为
+`::error::` annotation（job log 端点在沙盒 403，annotation 可从 API 读到）。
+门禁语义与 `${PIPESTATUS[0]}` 退出码不变。
+
+**三处编译修复**（业务逻辑零改动）：
+
+1. `FireflyCategoryInference` 的 P1 原写 `it.parentId in rootIds`：
+   `Long?` 传给 `Set<Long>.contains(Long)` 在 Kotlin 不编译，
+   改为局部 `val pid` 判空后 `rootIds.contains(pid)`；
+2. 两份新单测统一改非 nullable `assertEquals`，避免 JUnit 重载歧义；
+3. **真正根因**：`importFirefly` 新建账户处把
+   `val parsed = FireflyAccountName.parse(name)` 写进了
+   `accountDao.insert(` 的实参位置 —— Kotlin 不允许在函数实参区声明 `val`。
+   移到 `val id = accountDao.insert(` 之前即通过。
+
+`check_firefly_mapping.py` 已加三条防复发断言：
+`rootIds.contains(pid)` 存在、无 `parentId in rootIds`、
+`val parsed` 声明 MUST 在 `insert` 之前且不在实参区。

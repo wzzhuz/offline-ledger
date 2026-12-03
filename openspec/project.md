@@ -2788,3 +2788,24 @@ design 显式记翻转并重写 7.1–7.10；第 121 批两份 change 回填真�
 - **使用者确认**：已从坚果云取到新包，并确认「补充预制分类」流程 OK；
   本批按测试数据口径建议卸载重装（养车 id 整体重排，字段同步救不了
   `categoryId` 错位）。三份 change 的真机验收项仍留 `[ ]`，不因取到包提前勾选。
+
+
+### 第 123 批实测回填（2026-12-03）
+
+- 代码链：`55521839`（主体）→ `cc17ee94`（修 `Long? in Set<Long>` 编译风险 +
+  nullable `assertEquals` 重载风险）→ `0eb53fb5`（CI 诊断增强）→
+  `70a3795e`（**真正根因**：`val parsed` 被插进 `accountDao.insert(` 的实参位置，
+  Kotlin 不允许在函数实参区声明 `val`）。
+- 失败 run：`47035585186` / `47036476182` / `47036903500`，均挂在「运行单元测试」
+  的 `compileDebugKotlin`；前两次因日志端点 403 只能猜，第三次靠
+  `::error::` annotation 一次定位到 `LedgerRepository.kt:1429`。
+- push CI `47037372715` **success**；release `47038184659` **success**
+  （head `70a3795e`，R8 混淆 / 单测 / 静态检查 / 签名核对 / tag /
+  Release / 坚果云上传 全部 success）。
+- tag `v0.2.102`，附件
+  `offline-ledger-v0.2.102-release-70a3795e.apk` **3,706,512 B**。
+- **诊断增强留痕**：`build.yml` / `release.yml` 的单测 step 现在会在失败时把
+  Gradle 编译 / 断言错误行输出为 check-run annotation。沙盒取 job log 常被 403，
+  以后定位 CI 失败不必再靠猜；门禁语义与退出码不变。
+- **真机验收仍留 `[ ]`**：§9 九项（二级自动回填 / 同名不猜 / 尾号落位 /
+  不误伤 / 幂等零回归等）待使用者在 R8 包上验，CI 全绿不替代真机。

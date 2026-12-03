@@ -64,10 +64,20 @@
 
 ## 第 123 批验证与交付
 
-- [ ] 5.1 本地全部静态检查 PASS（含 `check_firefly_mapping.py` 新断言）
-- [ ] 5.2 push CI 全绿
-- [ ] 5.3 release workflow success（R8 / tag `v0.2.102` / Release 附件 / 坚果云）
-- [ ] 5.4 实测编号回填到 `project.md` 与本 tasks
+- [x] 5.1 本地全部静态检查 PASS（32 个脚本，含 `check_firefly_mapping.py` 新断言）
+- [x] 5.2 push CI `47037372715` 全绿。首推 `47035585186`、二推 `47036476182`、
+      三推 `47036903500` 挂在 `compileDebugKotlin`；根因是 `val parsed` 被写进
+      `accountDao.insert(` 实参区（`70a3795e` 修复）。
+      期间补了 `Long? in Set<Long>` 与 nullable `assertEquals` 两处防御性修正，
+      并把 Gradle 错误行输出成 `::error::` annotation 以便定位（日志端点 403）。
+- [x] 5.3 release `47038184659` **success**（head `70a3795e`，R8 / 单测 /
+      静态检查 / 签名核对 / tag / Release / 坚果云 全 success）；
+      tag `v0.2.102`，附件
+      `offline-ledger-v0.2.102-release-70a3795e.apk` **3,706,512 B**
+- [x] 5.4 实测编号已回填 `project.md` 第 123 批段落与本 tasks
+
+> §6 真机待验九项仍全部 `[ ]`：v0.2.101 可直接覆盖安装（零改表），
+> 取到包 ≠ 真机验过。
 
 ## 第 123 批真机待验（§9，全部 `[ ]`）
 
