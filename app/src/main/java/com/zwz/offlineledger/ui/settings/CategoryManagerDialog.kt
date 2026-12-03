@@ -164,7 +164,7 @@ fun CategoryManagerScreen(
         AlertDialog(
             onDismissRequest = { deletingId = null },
             title = { Text("删除分类") },
-            text = { Text("已有流水或预制分类会转为归档，可在底部「已归档」区恢复，历史流水归属不变；仅手工新建且无流水的分类会直接删除。预制分类删除后不会自动补回，恢复标准清单需全新安装且不导入旧备份。最多两级；笔数含二级；排序请到「分类排序」页调整并点保存。") },
+            text = { Text("已有流水或预制分类会转为归档，可在底部「已归档」区恢复，历史流水归属不变；仅手工新建且无流水的分类会直接删除。预制分类删除后不会自动补回，可到「记账配置 → 补充预制分类」按 id 检查并补回。最多两级；笔数含二级；排序请到「分类排序」页调整并点保存。") },
             confirmButton = {
                 TextButton(onClick = { vm.deleteCategory(id); deletingId = null }) {
                     Text("确定", color = LedgerColors.ExpenseRed)

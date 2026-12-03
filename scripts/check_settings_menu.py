@@ -51,8 +51,8 @@ def main():
     cfg = pages[i:]
     if 'SettingsPageTopBar("记账配置"' not in cfg:
         e.append("记账配置页标题不对")
-    for route in ['onOpen("categories")', 'onOpen("tags")', 'onOpen("templates")',
-                  'onOpen("bulk")', 'onOpen("budgets")']:
+    for route in ['onOpen("categories")', 'onOpen("preset-sync")', 'onOpen("tags")',
+                  'onOpen("templates")', 'onOpen("bulk")', 'onOpen("budgets")']:
         if route not in cfg:
             e.append("记账配置页缺入口：" + route)
     for bad in ['onOpen("trash")', 'runHealthCheck', 'settingsVm()']:
@@ -70,7 +70,7 @@ def main():
             e.append("数据与备份页缺第 96 批迁入项：" + k)
 
     # ---- NavHost：route 字符串逐字不变，只改调用点 ----
-    for route in ['composable("ledger")', 'composable("tags")', 'composable("bulk")',
+    for route in ['composable("ledger")', 'composable("preset-sync")', 'composable("tags")', 'composable("bulk")',
                   'composable("trash")', 'composable("templates")',
                   'composable("budgets")', 'composable("categories")',
                   'composable("backup")']:

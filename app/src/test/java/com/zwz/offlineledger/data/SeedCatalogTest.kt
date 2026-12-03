@@ -81,3 +81,16 @@ class SeedCatalogTest {
         assertTrue(sql.all { it.contains("enabled") })
     }
 }
+
+    @Test
+    fun `v4 home expense child is enabled under daily`() {
+        val rows = SeedCatalog.parse(json())
+        val home = rows.first { it.id == 11009L }
+        assertEquals("家用", home.name)
+        assertEquals(11L, home.parentId)
+        assertEquals(1, home.level)
+        assertEquals("EXPENSE", home.type)
+        assertTrue(home.enabled)
+        assertEquals(9, home.sortOrder)
+        assertTrue(rows.any { it.id == 11L && it.name == "日常" && it.enabled })
+    }

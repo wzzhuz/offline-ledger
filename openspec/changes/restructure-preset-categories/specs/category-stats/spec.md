@@ -129,3 +129,76 @@ MUST NOT 留在清单或 `CategoryIconKeys` 中。
 **理由**：v2 的「居住」边界与主 spec 自相矛盾；本次按「房子 / 人 / 实物」三段收口，
 并把宠物从停用改启用、补齐理发等最易漏记的日常生活服务。
 完整条款以 `openspec/specs/category-stats/spec.md`「第 90 批：预制分类清单 v3」为准。
+
+
+---
+
+## 第 121 批追加：清单 v4 计数与「日常 / 家用」
+
+## ADDED Requirements
+
+### Requirement: 清单 v4 新增「日常 / 家用」为默认启用二级
+
+随包 `assets/default_categories.json` SHALL 为 version 6、115 行
+（一级 16 / 二级 99，启用 62 / 停用 53），
+并在「日常」(11) 下含 `id=11009`、`name=家用`、`type=EXPENSE`、`level=1`、
+`enabled=true`、`sortOrder=9`、`iconKey=heart-handshake` 一行。
+该行 SHALL 复用现有 Tabler key，MUST NOT 新增 drawable 或改动一级清单。
+「家用」语义 SHALL 为「转给配偶、用于家庭开支、资金已离开本账本」，
+记账 SHALL 用 `EXPENSE`，`TRANSFER` 口径 MUST NOT 改动。
+
+#### Scenario: 记一笔家庭开支
+
+- **GIVEN** 使用者转给配偶一笔钱用于家庭开支，资金已不在本账本账户内
+- **WHEN** 记一笔选「日常 / 家用」并保存
+- **THEN** 该流水 `type=EXPENSE`、`categoryId=11009`、`rootCategoryId=11`
+- **AND** 月报一级「日常」与二级「家用」的支出合计均包含该金额
+
+#### Scenario: 不与预置标签冲突
+
+- **GIVEN** `SeedCallback.onCreate` 已预置 `tags` 行「家用」
+- **WHEN** 清单 v4 种入 `categories` 行「家用」
+- **THEN** 两行分属不同表、互不覆盖，标签与分类各自可独立归档 / 停用
+
+**理由**：预制清单没有能表达「转出即家庭开支终点」的分类；
+`TRANSFER` 会被唯一统计口径排除，与「也是用于家庭开支」矛盾。
+
+## MODIFIED Requirements
+
+### Requirement: 清单 v4 收口「居住 / 日常 / 购物」边界（完整替换文本）
+
+随包 `assets/default_categories.json` SHALL 为 version 6、115 行（一级 16 / 二级 99，
+启用 62 / 停用 53），支出一级 11 个、收入一级 5 个。
+`SeedData.categories` fallback 与 `app/src/test/resources/default_categories.json`
+SHALL 与之逐行一致（`SeedCatalogTest` 断言）。
+一级「日常」(id=11, sortOrder=5) SHALL 默认启用，其下 9 个二级落在 `11001..11009`：
+理发美容 / 话费 / 快递邮寄 / 家政保洁 / 家用（启用），
+洗衣护理 / 上门维修 / 生活杂费 / 绿植鲜花（停用扩展）。
+「话费」从 `4007` 迁入 `11002`，「保洁搬家」从 `4011` 迁入 `11004` 并改名「家政保洁」；
+两条旧 id MUST NOT 再出现在清单中，MUST NOT 靠改 parentId 保留旧 id
+（二级 id MUST 落在 `父ID×1000+序号` 段）。
+「家具家电」从 `4009` 迁入 `5009` 并归「购物」，SHALL 默认启用；
+原 `5004`「家居」SHALL 改名「家居家纺」，两条并存，MUST NOT 合并或同名。
+「医疗 / 商业保险」(6009) 作为停用扩展补齐。
+「宠物」(8) 与其 7 个二级 SHALL 默认启用；默认停用一级只剩「学习娱乐」(7) 与「人情社交」(9)。
+每个预置 id SHALL 能在 `CategoryIconKeys` 回查到 key 且该 key 有配色；
+第 121 批 MUST NOT 新增 drawable，仍为 92 个。
+
+#### Scenario: 全新安装后的默认快捷栏
+
+- **GIVEN** 全新安装且未导入旧备份
+- **WHEN** 首次打开记一笔
+- **THEN** 默认可见支出一级含「日常」「宠物」，不含「学习娱乐」「人情社交」
+- **AND** 「日常」下可见理发美容 / 话费 / 快递邮寄 / 家政保洁 / 家用
+- **AND** 「购物」下可见「家具家电」与「家居家纺」两条不同二级
+- **AND** 「居住」不再出现话费 / 家具家电 / 保洁搬家
+
+#### Scenario: 覆盖安装与旧备份
+
+- **GIVEN** 从旧版直接覆盖安装
+- **THEN** 清单 v4 MUST NOT 自动生效（`SeedCallback.onCreate` 只对全新库执行）
+- **AND** 使用者 SHALL 到「设置 → 记账配置 → 补充预制分类」按 id 补回缺失项，MUST NOT 再要求卸载重装
+- **AND** 导入旧备份会整表覆盖分类表，装包说明 MUST 写明「导入后请再来补一次」
+
+**理由**：第 90 批 v3 已按「房子 / 人 / 实物」三段收口；本批只加一个二级表达
+「转出即家庭开支终点」，并把老库生效路径从卸载重装改为显式补种。

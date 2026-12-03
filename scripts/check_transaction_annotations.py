@@ -39,7 +39,9 @@ WRITE_METHODS = [
     # 第 31 批阶段二：批量规整单事务写入
     'applyBulkTargets',
     # 第 35 批：自有 CSV 重建专用写路径
-    'rebuildFromOwnCsv'
+    'rebuildFromOwnCsv',
+    # 第 121 批：老库显式补种预制分类（单事务 + 二次校验 id）
+    'importPresetCategories'
 ]
 
 TEMPLATE_SQL_COLS = [

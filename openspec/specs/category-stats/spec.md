@@ -795,7 +795,7 @@ MUST NOT 改写已有流水、**MUST NOT 从「分类 ›」全量选择器或�
 分类删除 SHALL 由 `CategoryDeletionPolicy.shouldArchive(linkedRecordCount, isPreset)` 判定：
 有流水或属于预制清单的分类 MUST NOT 物理删，SHALL 统一转 `isArchived = 1`；
 仅「手工新建且无流水」才可物理删。分类管理删除确认弹窗 SHALL 明确提示
-「预制分类删除后不会自动补回，恢复标准清单需全新安装且不导入旧备份」。
+「预制分类删除后不会自动补回，可到「记账配置 → 补充预制分类」按 id 检查并补回」。
 
 #### Scenario: 误删预制分类
 
@@ -811,15 +811,18 @@ MUST NOT 改写已有流水、**MUST NOT 从「分类 ›」全量选择器或�
 - **THEN** 这些行按既有规则转归档而非物理删，几乎不产生 ID 空洞
 - **AND** 归档列表的累积为已知且可接受的限制，MUST NOT 为「整理干净」改写历史归属
 
-**理由**：`SeedCallback.onCreate` 只在全新库跑一次，`Migrations.ALL` 为空，
-没有「恢复默认分类」入口；`restoreCategory` 对已物理删的行影响 0 行且不报错。
+**理由**：`SeedCallback.onCreate` 只在全新库跑一次，`Migrations.ALL` 为空；
+第 121 批起「补充预制分类」提供显式补种入口，但 MUST NOT 自动执行，
+以免复活使用者主动归档 / 停用 / 改名的分类。`restoreCategory` 对已物理删的行影响 0 行且不报错。
 AUTOINCREMENT「永不重用」正是「备份里 categoryId 引用不破」的保证。
 
 ### Requirement: 分类导入必须整表替换
 
-任何分类导入路径（含 `importBackup`）SHALL 先清空 `categories` 再按父先子后整表插回，
+备份覆盖导入路径（`importBackup` / 快照恢复）SHALL 先清空 `categories` 再按父先子后整表插回，
 MUST NOT 按 id 增量合并、MUST NOT 按名称重映射、MUST NOT 只恢复流水而丢弃分类表。
 备份文件是「分类表 + 表内引用」自洽闭环，整表搬运与具体 id 数值无关。
+「补充预制分类」是**独立显式入口**，不属于备份覆盖导入：它 SHALL 按 id 只补缺失行，
+MUST NOT 清空 `categories`、MUST NOT 覆盖已存在行（见本文件第 121 批 Requirement）。
 
 #### Scenario: 旧备份导入新版
 
@@ -827,7 +830,7 @@ MUST NOT 按 id 增量合并、MUST NOT 按名称重映射、MUST NOT 只恢复�
 - **WHEN** 在 v0.2.34 全新安装后导入该备份
 - **THEN** 关联不错乱（备份内 id 自洽）
 - **AND** 但旧分类表整体覆盖新清单，新版预制分类**不会生效**
-- **AND** 装包说明 MUST 写明「恢复标准清单 = 全新安装且不导入旧备份」
+- **AND** 装包说明 MUST 写明「导入旧备份后到「补充预制分类」再补一次」
 
 ## 第 52 批：停用语义收窄
 
@@ -1370,8 +1373,13 @@ MUST NOT 冒充 1:1 复刻。
 
 ### Requirement: 清单 v3 收口「居住 / 日常 / 购物」边界
 
-随包 `assets/default_categories.json` SHALL 为 version 5、114 行（一级 16 / 二级 98，
-启用 61 / 停用 53），支出一级 11 个、收入一级 5 个。
+随包 `assets/default_categories.json` SHALL 为 version 6、115 行（一级 16 / 二级 99，
+启用 62 / 停用 53），支出一级 11 个、收入一级 5 个。
+第 121 批在「日常」(11) 下新增二级「家用」(11009, `enabled=true`, `sortOrder=9`)：
+语义 SHALL 为「转给配偶、用于家庭开支、资金已离开本账本」，记账时 SHALL 记 `EXPENSE`
+并计入「日常」一级与「家用」二级统计，`TRANSFER` 口径 MUST NOT 改动。
+「家用」与 `SeedCallback.onCreate` 预置的 `tags` 同名项分属两张表，互不冲突。
+该二级 SHALL 复用现有 Tabler iconKey `heart-handshake`，MUST NOT 新增 drawable。
 `SeedData.categories` fallback 与 `app/src/test/resources/default_categories.json`
 SHALL 与之逐行一致（`SeedCatalogTest` 断言）。
 
@@ -1400,17 +1408,94 @@ SHALL 与之逐行一致（`SeedCatalogTest` 断言）。
 - **GIVEN** 全新安装（未导入 v0.2.68 及更早的加密备份）
 - **WHEN** 首次打开记一笔
 - **THEN** 默认可见支出一级含「日常」「宠物」，不含「学习娱乐」「人情社交」
-- **AND** 「日常」下可见理发美容 / 话费 / 快递邮寄 / 家政保洁
+- **AND** 「日常」下可见理发美容 / 话费 / 快递邮寄 / 家政保洁 / 家用
 - **AND** 「购物」下可见「家具家电」与「家居家纺」两条不同二级
 - **AND** 「居住」不再出现话费 / 家具家电 / 保洁搬家
 
 #### Scenario: 覆盖安装与旧备份
 
 - **GIVEN** 从 v0.2.68 直接覆盖安装
-- **THEN** 清单 v3 MUST NOT 生效（`SeedCallback.onCreate` 只对全新库执行）
-- **AND** 装包说明 MUST 明确「卸载重装；旧备份会整表覆盖回 v2 分类，恢复前先导出 CSV」
+- **THEN** 清单 v4 MUST NOT 自动生效（`SeedCallback.onCreate` 只对全新库执行）
+- **AND** 使用者 SHALL 到「设置 → 记账配置 → 补充预制分类」按 id 补回缺失项，MUST NOT 再要求卸载重装
+- **AND** 装包说明 MUST 明确「导入旧加密备份后请再来补一次，备份会整表覆盖分类表」
 - **AND** 旧备份里 `categoryId=4007 / 4009 / 4011` 的流水在 v3 库中无对应行，恢复可能失败，MUST 登记为已知限制
 
 **理由**：第 51 批 v2 把话费、家具家电、保洁搬家挂在「居住」下，与既有 Requirement
 「居住只含租房/自住成本」自相矛盾；本次按「房子 / 人 / 实物」三段收口，并把
 「宠物」从停用改启用、补齐理发等最易漏记的日常生活服务。
+
+
+## 第 121 批：补充预制分类 / 手工分类 ID 下限
+
+### Requirement: 补充预制分类按 id 增量补种
+
+系统 SHALL 在「设置 → 记账配置」提供独立入口「补充预制分类」，
+其数据源 SHALL 为随包 `assets/default_categories.json`（读不到时 SHALL 明确报错，MUST NOT 静默显示「无缺失」）。
+比对 SHALL 只按 `id`：库中已存在该 id（无论 `isArchived` / `name` / `enabled` / `sortOrder` 被如何修改）
+一律算「已存在、不补」，MUST NOT 覆盖、改回、复活或重复插入。
+预览 SHALL 逐条列出缺失项并支持勾选，确认前 SHALL 二次确认；
+写入 SHALL 在单个 `db.withTransaction` 内按父先子后插入。
+事务内 SHALL 二次校验 id 占用：若已被占用 SHALL **跳过并提示**，
+MUST NOT 改号、MUST NOT 整表替换、MUST NOT 自动在启动 / 升级时执行。
+
+#### Scenario: 老库缺 11009
+
+- **GIVEN** 一个已使用一段时间、缺「日常 / 家用」(11009) 的库
+- **WHEN** 打开「补充预制分类」
+- **THEN** 预览恰好列出 11009 一条，其余 114 行不出现
+- **AND** 勾选并二次确认后，既有分类的 `id / name / enabled / sortOrder / isArchived` 全量不变
+- **AND** 再打开显示「无缺失」
+
+#### Scenario: 改名 / 归档 / 停用的预制项
+
+- **GIVEN** 使用者把 11001「理发美容」改名、归档并停用
+- **WHEN** 打开「补充预制分类」
+- **THEN** 11001 不出现在缺失预览中，库中该行任何字段都不变
+
+#### Scenario: 导入旧备份之后
+
+- **GIVEN** 使用者导入了一份不含新预制项的加密备份
+- **WHEN** 打开「补充预制分类」
+- **THEN** 备份里的分类表保持整表替换结果不变，缺失项可再次勾选补回
+- **AND** 页面说明明确提示「导入旧备份后请再来补一次」
+
+**理由**：`SeedCallback.onCreate` 只对全新库生效，历史上每次加预制分类都要求卸载重装；
+使用者明确要求「后续如果变稳定版还要继续加预制分类，能力必须提前具备」。
+按 id 比对而非按名称，是因为名称可由使用者改名；「已存在不补」是保住使用者主动调整的意图。
+
+### Requirement: 手工与导入新建分类 ID 下限
+
+预制分类 SHALL 永久占用 `1..99999`（一级 `1..99`、二级 `父ID×1000+序号`）。
+手工新建、CSV 重建、Firefly III 导入新建的分类 SHALL 统一经
+`PresetCategorySync.nextManualId(maxExistingId)` 分配，
+结果 SHALL ≥ `MANUAL_CATEGORY_ID_FLOOR = 100000`。
+老库已有的小 id 行 SHALL 保持不动；AUTOINCREMENT 空洞 MUST NOT 回填。
+
+#### Scenario: 新建手工分类不侵占预制段
+
+- **GIVEN** 库中最大分类 id 为 34004
+- **WHEN** 手工新建一个分类
+- **THEN** 新 id 为 100000（不是 34005）
+- **AND** 之后新增预制项 11009 不会与之冲突
+
+#### Scenario: 已越过下限的库
+
+- **GIVEN** 库中最大分类 id 为 100137
+- **WHEN** 再手工新建一个分类
+- **THEN** 新 id 为 100138，单调不重复
+
+**理由**：预制段与手工段不重叠后，「按 id 比对、占用则跳过并提示」才有源头保障；
+仅靠跳过无法处理导过旧备份、手工 id 落在 1xxxxx 段的历史库。
+
+### Requirement: 账户模板不参与补种
+
+`AccountTemplates.ALL` 是编译期只读清单、不入库，随 APK 升级即为最新，
+系统 SHALL NOT 提供账户模板的「和现有数据库对比 / 一键导入」入口，
+MUST NOT 自动创建账户（会凭空增加账户并污染净资产）。
+
+#### Scenario: 模板清单扩容
+
+- **GIVEN** 新版 APK 的 `AccountTemplates.ALL` 新增若干银行
+- **WHEN** 老用户覆盖安装后打开资产页快捷模板
+- **THEN** 新模板直接可选，由使用者自行点选创建账户
+- **AND** 库中账户数量不变

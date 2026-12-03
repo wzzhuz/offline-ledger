@@ -52,6 +52,9 @@ import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.core.money.Cents
+import com.zwz.offlineledger.core.PresetCategoryRow
+import com.zwz.offlineledger.core.PresetCategorySync
+import com.zwz.offlineledger.core.PresetSyncOutcome
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.joinTagNames
 import com.zwz.offlineledger.core.splitTagNames
@@ -748,10 +751,56 @@ class LedgerRepository @Inject constructor(
     // 阶段 5：分类管理。复用阶段 1 预留的 isArchived / sortOrder，
     // 零表结构变更、零 Migration。全部包在 withTransaction 内。
 
+    /**
+     * 第 121 批：手工 / 外部导入新建分类统一从 MANUAL_CATEGORY_ID_FLOOR 起分配，
+     * 给预制段 1..99999 留白。老库已有的小 id 行一个不动，AUTOINCREMENT 空洞仍不回填。
+     */
+    private suspend fun insertManualCategory(c: CategoryEntity): Long {
+        val id = PresetCategorySync.nextManualId(categoryDao.maxId())
+        return categoryDao.insert(c.copy(id = id))
+    }
+
     /** 新增分类：最多两级，二级必须有父级且类型从父级继承。 */
     suspend fun createCategory(c: CategoryEntity): Long = db.withTransaction {
         validateCategory(c)
-        categoryDao.insert(c)
+        insertManualCategory(c)
+    }
+
+    /** 只读：按 id 取缺失预制项，供「补充预制分类」预览。 */
+    suspend fun missingPresetCategories(
+        rows: List<PresetCategoryRow>
+    ): List<PresetCategoryRow> {
+        val existingIds = categoryDao.all().map { it.id }.toSet()
+        return PresetCategorySync.missing(rows, existingIds)
+    }
+
+    /**
+     * 显式补种：单事务 + 二次校验 id 占用；占用则跳过并提示，
+     * MUST NOT 改号、MUST NOT 覆盖已存在行、MUST NOT 清空 categories。
+     */
+    suspend fun importPresetCategories(
+        rows: List<PresetCategoryRow>
+    ): PresetSyncOutcome = db.withTransaction {
+        val occupied = categoryDao.all().map { it.id }.toSet()
+        val (insertable, skipped) = PresetCategorySync.partition(rows, occupied)
+        insertable.sortedWith(
+            compareBy<PresetCategoryRow> { if (it.parentId == null) 0 else 1 }
+                .thenBy { it.id }
+        ).forEach { r ->
+            categoryDao.insert(
+                CategoryEntity(
+                    id = r.id,
+                    name = r.name,
+                    type = RecordType.valueOf(r.type),
+                    parentId = r.parentId,
+                    level = r.level,
+                    iconName = r.iconName,
+                    sortOrder = r.sortOrder,
+                    enabled = r.enabled
+                )
+            )
+        }
+        PresetSyncOutcome(insertable.size, skipped.map { it.id })
     }
 
     suspend fun renameCategory(id: Long, name: String) = db.withTransaction {
@@ -1393,7 +1442,7 @@ class LedgerRepository @Inject constructor(
                 existingCategories.firstOrNull {
                     it.level == 0 && !it.isArchived && it.type == type && it.name == rootName
                 } ?: createdRoots[rootKey] ?: run {
-                    val id = categoryDao.insert(
+                    val id = insertManualCategory(
                         CategoryEntity(
                             name = rootName, type = type, level = 0, parentId = null,
                             sortOrder = existingCategories.size + newCategories
@@ -1414,7 +1463,7 @@ class LedgerRepository @Inject constructor(
                         it.parentId == resolvedRoot.id && it.name == ck.child
                 }
                 childId = hit?.id ?: createdChildren[childKey] ?: run {
-                    val id = categoryDao.insert(
+                    val id = insertManualCategory(
                         CategoryEntity(
                             name = ck.child, type = type, level = 1,
                             parentId = resolvedRoot.id,

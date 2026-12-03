@@ -9,7 +9,7 @@ import com.zwz.offlineledger.data.model.RecordType
  * 分类清单的**唯一可替换来源**是 assets/default_categories.json；
  * 本对象保留同构 fallback 与纯 JVM 结构校验，SeedCatalogTest 断言两者一致。
  * enabled=false 只在录入/筛选隐藏，统计、历史、CSV 导出仍读全量。
- * 第 51 批：ID 规则 = 一级 1..99 / 二级 父ID×1000+序号；第 90 批清单 v3（114 行）；AUTOINCREMENT 手工分类
+ * 第 51 批：ID 规则 = 一级 1..99 / 二级 父ID×1000+序号；第 121 批清单 v4（115 行）；AUTOINCREMENT 手工分类
  * 从 max+1 起且**永不回填空洞**。isPresetCategoryId 供删除策略判定（纯 JVM、零 Context）。
  */
 object SeedData {
@@ -78,6 +78,9 @@ object SeedData {
         c(11006, "上门维修", RecordType.EXPENSE, 11L, 1, 6, false),
         c(11007, "生活杂费", RecordType.EXPENSE, 11L, 1, 7, false),
         c(11008, "绿植鲜花", RecordType.EXPENSE, 11L, 1, 8, false),
+        // 第 121 批：转给配偶、用于家庭开支、资金已离开本账本 → 按 EXPENSE 计入统计。
+        // 与 onCreate 预置标签「家用」同名，但分属 categories / tags 两表。
+        c(11009, "家用", RecordType.EXPENSE, 11L, 1, 9, true),
         c(5, "购物", RecordType.EXPENSE, null, 0, 6, true),
         c(5001, "日用百货", RecordType.EXPENSE, 5L, 1, 1, true),
         c(5002, "服饰", RecordType.EXPENSE, 5L, 1, 2, true),

@@ -2615,3 +2615,50 @@ VM `setTimeMode(mode)` 只调一行，撤掉强制归回 MONTH。
 
 新增第 31 个静态脚本 `check_detail_overview_compact.py`（精确切片断言
 两态差异与筛选按钮唯一性）。零改表，可直接覆盖 v0.2.98。
+
+
+## 第 121 批：「日常 / 家用」+ 补充预制分类能力（v0.2.100）
+
+**使用者原话**：「转出即计入家庭开支」「挂「日常」新增二级」「文本能否精简成 2 个字」、
+「后续如果还要新增预制分类，都必须卸载重装，体验太差，特别如果是用户已用一段时间。
+能否这样搞，在设置页新增一个导入预制分类功能，和现有数据库对比，发现缺失的可以让用户导入」、
+「当前还是属于稳定版前，趋近于稳定版。但是我们要考虑后续如果变稳定版，还有继续加预制分类，
+能力必须提前具备，加预制分类是大概率会发生的」。
+
+**口径**：转给配偶、用于家庭开支、资金已离开本账本 → 记 `EXPENSE`，进「日常 / 家用」(11009) 统计；
+`TRANSFER` 口径、`StatRules.SQL_STAT_RELEVANT`、余额重算一字未改。
+命名定为 2 字「家用」；与 `SeedCallback.onCreate` 预置标签「家用」同名但分属
+`categories` / `tags` 两表，不冲突。图标复用 `heart-handshake`，不新增 drawable。
+
+**根因**：卸载重装不是因为升表（`version` 稳定版前按口径冻结、零改表），
+而是 `SeedCallback.onCreate` 只在全新库执行一次，清单改了老库看不到。
+本批把「新增预制分类」从**装机动作**改成**一次显式点击**。
+
+**落地**：清单升 v4（version 6 / 115 行 / 一级 16 / 二级 99 / 启用 62），
+三处清单逐行一致；新增纯 JVM `core/PresetCategorySync.kt`（按 id 比对 + 占用跳过 +
+`MANUAL_CATEGORY_ID_FLOOR = 100000`）；`CategoryDao.maxId()`；
+`LedgerRepository.createCategory` 与 CSV / Firefly 新建分类统一走下限分配；
+新增 `missingPresetCategories` / `importPresetCategories`（后者在单事务内二次校验 id）；
+新增「记账配置 → 补充预制分类」页（预览缺失清单 + 逐条勾选 + 二次确认 + 结果提示）；
+`DataRefreshBus.notifyChanged()` 让明细 / 统计立即重查。
+
+**稳定版前口径保留**：本文件「至今未装机 / 只用测试数据 / 覆盖升级路径不是验收范围」
+一段 MUST NOT 改写；本批是**种子数据同步能力**，不是 Migration，也不改备份向后兼容口径。
+装包说明改为「覆盖安装后到设置 → 记账配置 → 补充预制分类点一次」，
+并注明「导入旧加密备份后请再来补一次（备份会整表覆盖分类表）」。
+能力提前具备，是为了转稳定版后继续加预制分类时不再要求用户清数据。
+
+**文档负债清偿**：`category-stats` 的「分类导入必须整表替换」收窄为「备份覆盖导入」；
+「AUTOINCREMENT 空洞不回填且删除策略可恢复」删除「没有恢复默认入口」的过期理由；
+删除弹窗文案、第 51 批 design 的「方案 C 被否决」、第 90 批装包说明同步改写。
+`backup-restore` MODIFIED 一份，`reporting-ui` ADDED 一份。
+
+**明确不做**：账户模板同步（`AccountTemplates.ALL` 编译期只读、不入库，随 APK 升级即最新；
+自动建账户会污染净资产）；按名称比对；`onCreate` 之外自动补种；
+为覆盖安装写 Migration；改 TRANSFER 口径；新增一级「家庭开支」。
+
+**零改表**：`AppDatabase.version`、`Migrations.ALL`、备份 DTO / 信封、
+统计口径、4 Tab、三条铁律、零新增 Gradle 依赖 / 权限 / `INTERNET` 全部不动。
+新增第 32 个静态脚本 `check_preset_category_sync.py` 与 `PresetCategorySyncTest`；
+`restructure-preset-categories` 仍保持活跃（真机验收未回填），本批并入该 change 收口。
+零改表，可直接覆盖 v0.2.99。

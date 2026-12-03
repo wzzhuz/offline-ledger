@@ -57,6 +57,7 @@ import com.zwz.offlineledger.ui.settings.CategoryPickerScreen
 import com.zwz.offlineledger.ui.settings.CategorySortScreen
 import com.zwz.offlineledger.ui.settings.FireflyImportScreen
 import com.zwz.offlineledger.ui.settings.RecordConfigSettingsScreen
+import com.zwz.offlineledger.ui.settings.PresetCategorySyncScreen
 import com.zwz.offlineledger.ui.settings.CounterpartyCleanupScreen
 import com.zwz.offlineledger.ui.settings.PreferenceSettingsScreen
 import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
@@ -301,6 +302,10 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                     onBack = { goBack() },
                     onOpen = { route -> navController.navigate(route) }
                 )
+            }
+            // 第 121 批：老库补种新增预制分类的显式入口，收在「记账配置」二级页。
+            composable("preset-sync") {
+                PresetCategorySyncScreen(onBack = { goBack() })
             }
             composable("categories") {
                 CategoryManagerScreen(

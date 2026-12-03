@@ -569,6 +569,8 @@ fun PreferenceSettingsScreen(onBack: () -> Unit) {
  * 回收站与健康自检已迁进 BackupSettingsScreen（数据域）。
  * 第 111 批：末尾加第六项「账户图标」——低频调整的账户显示配置，
  * 按使用者意见收进本页；它与前五项不严格同类，张力见 design。
+ * 第 121 批：在「分类管理」下方加第七项「补充预制分类」——
+ * 它是分类元数据的补充动作，不是数据进出，MUST NOT 放进「数据与备份」。
  *
  * route 字符串 `ledger` 保持不变，避免动 NavHost；本页不再需要 settingsVm()。
  */
@@ -590,6 +592,10 @@ fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         SettingGroupCard("分类管理", "两级 · 新增 / 改名 / 排序 / 归档") {
             onOpen("categories")
         }
+        SettingGroupCard(
+            "补充预制分类",
+            "按 id 检查缺失 · 逐条勾选后补入 · 不覆盖已有分类"
+        ) { onOpen("preset-sync") }
         SettingGroupCard("标签管理", "多标签 / 改名 / 归档 · 分类一笔一个，标签一笔多个") {
             onOpen("tags")
         }

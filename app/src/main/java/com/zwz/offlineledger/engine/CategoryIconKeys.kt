@@ -2,7 +2,7 @@ package com.zwz.offlineledger.engine
 
 /**
  * 第 55 批：预置分类 id → Tabler iconKey 的编译期显式表（纯 JVM）。
- * 第 90 批：随清单 v3 同步（114 行）；新增「日常」一级与 11xxx 段，
+ * 第 121 批：随清单 v4 同步（115 行）；新增「日常」一级与 11xxx 段，
  * 4007/4009/4011 三条迁出后不再回查，新增 scissors / flower 两个 iconKey。
  *
  * **存在理由（覆盖安装）**：`SeedCatalog` 只在 `SeedCallback.onCreate`
@@ -61,6 +61,7 @@ object CategoryIconKeys {
         11006L -> "tool"
         11007L -> "receipt"
         11008L -> "flower"
+        11009L -> "heart-handshake"
         5L -> "shopping-cart"
         5001L -> "shopping-bag"
         5002L -> "shirt"

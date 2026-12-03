@@ -25,6 +25,10 @@ interface CategoryDao {
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
 
+    /** 第 121 批：手工 / 导入新建分类的单调起点，MAX 含预制与历史手工行。 */
+    @Query("SELECT COALESCE(MAX(id), 0) FROM categories")
+    suspend fun maxId(): Long
+
     @Query("DELETE FROM categories")
     suspend fun clear()
 

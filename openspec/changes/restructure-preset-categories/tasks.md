@@ -68,3 +68,15 @@
 - [ ] 6.12 真机：卸载重装后快捷栏、购物/日常/居住归属、92 图标观感、统计与 CSV 往返
 
 > 本 change 仍**保持活跃**：6.12 真机验收未回填前不归档。
+
+
+## 7. 第 121 批：「日常 / 家用」(11009)
+
+- [x] 7.1 清单升 v4：version 6 / 115 行，新增 11009「家用」在 11008 后
+- [x] 7.2 三处清单逐字一致（assets / test resources / `SeedData` fallback）
+- [x] 7.3 `CategoryIconKeys` 补 11009 → `heart-handshake`，不新增 drawable
+- [x] 7.4 `CategoryIconKeysTest` 114→115 + 代表映射断言；`SeedCatalogTest` 新增 v4 断言
+- [x] 7.5 `check_docs_consistency.py` 计数改 6 / 115 / 16 / 99 / 62 + 11009 断言
+- [x] 7.6 主 spec `category-stats` 计数 / 快捷栏 Scenario / 覆盖安装 Scenario MODIFIED
+- [x] 7.7 `project.md` 第 121 批、活文档 §7.101、版本号 `0.2.100`
+- [ ] 7.8 真机：全新库与补种后的老库都能在「日常」下选到「家用」，月报一级 / 二级均含该金额
