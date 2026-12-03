@@ -41,4 +41,17 @@ class AppFactsTest {
         assertTrue(q.any { it.contains("微信") })
         assertTrue(q.any { it.contains("换机") })
     }
+
+    /** 第 133 批：关于页举例 MUST 具体、短行、术语与 UI 逐词对齐。 */
+    @Test
+    fun balanceAdjustmentExampleIsShortAndConcrete() {
+        val m = AppFacts.MECHANISMS.first { it.first == "余额调整怎么用" }
+        assertTrue(m.second.startsWith("也叫余额校准"))
+        for (k in listOf("1,000.00", "998.50", "-1.50", "上次核对", "撤销", "彻底删除", "余额调整")) {
+            assertTrue("举例缺 " + k, m.second.contains(k))
+        }
+        val lines = m.second.split("\n")
+        assertTrue("举例应为 6~8 行短句，实际 " + lines.size, lines.size in 6..8)
+        assertTrue("每行 MUST <= 28 字", lines.all { it.length <= 28 })
+    }
 }

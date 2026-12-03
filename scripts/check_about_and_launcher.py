@@ -13,11 +13,25 @@ def main():
     facts = read(MAIN + "core/AppFacts.kt")
     for k in ["object AppFacts", "const val CATEGORY_PRIORITY", "const val PRIVACY_BASELINE",
               "val MECHANISMS", "val FAQS", "草稿里手选 > 文本分类规则",
-              "按交易对方的历史推断 > 账单分类映射"]:
+              "按交易对方的历史推断 > 账单分类映射",
+              "余额调整怎么用"]:
         if k not in facts:
             e.append("AppFacts 缺: " + k)
     if "import android" in facts or "androidx" in facts:
         e.append("AppFacts MUST 纯 JVM")
+
+    # 第 133 批：关于页 MUST 用一个具体数字例子讲清「校准之后怎么用」。
+    if '"余额调整怎么用" to' not in facts:
+        e.append("机制速查 MUST 新增「余额调整怎么用」举例")
+    for k in ["也叫余额校准", "1,000.00", "998.50", "-1.50", "上次核对",
+             "撤销", "彻底删除"]:
+        if k not in facts:
+            e.append("余额调整举例缺关键要素：" + k)
+    if facts.count("\\n") < 6 and "余额调整怎么用" in facts:
+        e.append("举例 MUST 拆成短行（转义换行），MUST NOT 堆成一大段")
+    # MUST NOT 把完整设计口径搬进关于页（第 108 批单一真相约束）
+    if "尾差阈值" in facts or "hasAnchorSnapshot" in facts:
+        e.append("关于页 MUST NOT 承载阈值 / 快照字段等设计口径")
 
     about = read(MAIN + "ui/settings/AboutScreen.kt")
     for k in ["BuildConfig.VERSION_NAME", "AppFacts.PRIVACY_BASELINE",
@@ -91,15 +105,16 @@ def main():
         e.append("关于页读 BuildConfig.VERSION_NAME，MUST 开 buildConfig")
     if 'buildConfigField("String", "VERSION_NAME"' not in gradle:
         e.append("AGP 8 默认不再生成 VERSION_NAME，MUST 显式 buildConfigField")
-    if 'defaultVersionName = "0.2.111"' not in gradle:
-        e.append("版本号未升 0.2.111")
+    if 'defaultVersionName = "0.2.112"' not in gradle:
+        e.append("版本号未升 0.2.112")
 
     test = ROOT / "app/src/test/java/com/zwz/offlineledger/core/AppFactsTest.kt"
     if not test.is_file():
         e.append("缺 AppFactsTest.kt")
     else:
         t = test.read_text(encoding="utf-8")
-        for k in ["priorityChainIsSingleTruth", "mechanismsEmbedPriority", "noAndroidImport"]:
+        for k in ["priorityChainIsSingleTruth", "mechanismsEmbedPriority", "noAndroidImport",
+                  "balanceAdjustmentExampleIsShortAndConcrete"]:
             if k not in t:
                 e.append("单测未覆盖: " + k)
 
@@ -119,7 +134,7 @@ def main():
             print("  FAIL", x)
         print("check_about_and_launcher: %d 项失败" % len(e))
         return 1
-    print("check_about_and_launcher: PASS（三段式关于页 / 口径单一真相 / 自适应矢量图标 / 双入口可区分 / 版本 0.2.111）")
+    print("check_about_and_launcher: PASS（三段式关于页 / 口径单一真相 / 自适应矢量图标 / 双入口可区分 / 版本 0.2.112）")
     return 0
 
 if __name__ == "__main__":
