@@ -107,6 +107,7 @@ jobs:
           python3 scripts/check_billing_timeline.py
           python3 scripts/check_detail_time_mode.py
           python3 scripts/check_detail_top_ia.py
+          python3 scripts/check_detail_overview_compact.py
 
       - name: 校验固定签名密钥存在
         run: |

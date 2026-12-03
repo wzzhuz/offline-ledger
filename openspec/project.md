@@ -2593,3 +2593,25 @@ VM `setTimeMode(mode)` 只调一行，撤掉强制归回 MONTH。
 
 新增第 30 个静态脚本 `check_detail_top_ia.py`、6 例 JVM 单测；
 上批脚本的箭头 / chip 断言同步。零改表，可直接覆盖 v0.2.97。
+
+
+## 第 120 批：明细顶部概览区压缩（v0.2.99）
+
+**核查出一个比「冗余」更彻底的事实**：`showMonthOverview()` 要求
+`activeCount() == 0`，而 `currencyCode` 计入 `activeCount()` —— 概览可见时
+`overview.currencyCode` 必为 null，「当前币种：xxx · 不跨币种汇总」是
+**永远走不到的死分支**，整行恒定显示「全部币种（可在筛选中按币种查看）」。
+删它零信息损失，并加 3 例 JVM 单测锁住这个前提。
+
+「时间：按月 2026-11」与标题重复，概览态删除；隐藏态的 `timeSummary`
+保留（它是「来自统计 / 当前定位 / 共 N 条命中 / 起止区间」唯一可见出口），
+纯 JVM 逻辑一字未动。
+
+**布局**：标题从 `weight(1f)` 撑满改 `widthIn(max = 160.dp)` 自适应 +
+`Spacer(weight(1f))` 撑开，筛选按钮从下方两处上挪到标题行**恰好一处**，
+两态标题行完全一致。支出 / 收入 / 结余从两行改成**一行三等分**
+（`OverviewAmount`：labelSmall 标签 + titleSmall / SemiBold 金额），
+更成组但只占一行，顶部从 5 行压到 2 行；三数统一走 `formatCents`。
+
+新增第 31 个静态脚本 `check_detail_overview_compact.py`（精确切片断言
+两态差异与筛选按钮唯一性）。零改表，可直接覆盖 v0.2.98。

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.size
@@ -65,9 +67,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -384,6 +386,36 @@ fun DetailScreen(
     }
 }
 
+/**
+ * 第 120 批：概览三数一等分一块，小标签 + titleSmall 金额。
+ * 比原来散在两行更成组、更醒目，但只占一行高度，不把顶部撑大。
+ * 金额统一走 formatCents，隐藏金额时三数同步遮蔽。
+ */
+@Composable
+private fun OverviewAmount(
+    label: String,
+    cents: Long,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            maxLines = 1
+        )
+        Text(
+            text = formatCents(cents),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 private fun MonthOverviewCard(
     overview: MonthOverview,
@@ -409,9 +441,10 @@ private fun MonthOverviewCard(
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        // 第 119 批：标题行只留 ‹ / 标题▾ / › / ⋮ 四个可点元素。
+        // 第 119 批：标题行收进 ⋮；第 120 批：标题改自适应宽度（不再
+        // weight(1f) 撑满中间），腾出的右侧空间把筛选按钮从下方挪上来。
         // 旧「月 / 年」chip、第二行「按月 / 全部」chip、独立虚拟账本图标
-        // 全部收进右上角 ⋮；360dp 下标题 weight(1f) 不再被挤窄。
+        // 全部收进右上角 ⋮；360dp 下标题自适应不截字，筛选与 ⋮ 排右侧。
         var menuExpanded by remember { mutableStateOf(false) }
         val unit = if (granularity == DetailGranularity.YEAR) "年" else "月"
         val navPrefix = if (allMonths) "定位到上一" else "上一"
@@ -426,15 +459,23 @@ private fun MonthOverviewCard(
             Text(
                 text = periodTitle + " ▾",
                 style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).clickable(onClick = onPickMonth)
+                modifier = Modifier
+                    .widthIn(max = 160.dp)
+                    .clickable(onClick = onPickMonth)
             )
             IconButton(onClick = onNext) {
                 Icon(
                     Icons.Filled.KeyboardArrowRight,
                     contentDescription = navSuffix + unit
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onFilter) {
+                Text(
+                    if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选",
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
             Box {
@@ -511,59 +552,44 @@ private fun MonthOverviewCard(
         // 统计下钻 / 显式范围 / 全部时间 / 年粒度 / 任意筛选条件下，
         // overview 与列表不同口径，MUST NOT 显示错月数字。
         if (showOverview) {
+            // 第 120 批：原来四行（支出收入 / 币种 / 时间 / 结余+筛选）压成一行三数。
+            // 币种行是死分支：showMonthOverview() 要求 activeCount()==0，而
+            // currencyCode 计入 activeCount，所以「当前币种」永远走不到，
+            // 整行恒定显示「全部币种…」；时间行与顶部标题重复。两行都删。
+            // 筛选按钮已上挪到标题行，两种态的标题行完全一致。
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("支出 " + formatCents(overview.expenseCents), color = LedgerColors.ExpenseRed)
-                Text("收入 " + formatCents(overview.incomeCents), color = LedgerColors.IncomeGreen)
+                OverviewAmount(
+                    label = "支出", cents = overview.expenseCents,
+                    color = LedgerColors.ExpenseRed,
+                    modifier = Modifier.weight(1f)
+                )
+                OverviewAmount(
+                    label = "收入", cents = overview.incomeCents,
+                    color = LedgerColors.IncomeGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                OverviewAmount(
+                    label = "结余", cents = overview.balanceCents,
+                    color = if (overview.balanceCents < 0) LedgerColors.ExpenseRed
+                    else LedgerColors.IncomeGreen,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Text(
-                text = overview.currencyCode?.let { "当前币种：$it · 不跨币种汇总" }
-                    ?: "全部币种（可在筛选中按币种查看）",
-                style = MaterialTheme.typography.bodySmall,
-                color = LedgerColors.Neutral
-            )
+        } else {
+            // 隐藏态：筛选按钮已上挪，这里只留一行范围说明。
+            // 自定义范围 / 统计下钻 / 全部时间的「当前定位 · 共 N 条命中」
+            // 仍由 timeSummary 单一出口承担，标题之外不重复造文案。
             Text(
                 text = timeSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = LedgerColors.Neutral,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "结余 " + formatCents(overview.balanceCents),
-                    color = if (overview.balanceCents < 0) LedgerColors.ExpenseRed
-                    else LedgerColors.IncomeGreen
-                )
-                TextButton(onClick = onFilter) {
-                    Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
-                }
-            }
-        } else {
-            // 隐藏态：只留一行范围说明（复用 timeSummary 单一出口）+ 筛选入口，
-            // 不新增一整块、不留空白占位、不把统计页数字并列搬来。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = timeSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LedgerColors.Neutral,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = onFilter) {
-                    Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
-                }
-            }
         }
     }
     Box(

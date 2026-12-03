@@ -99,8 +99,8 @@ def main():
 
     # ---- 版本与文档 ----
     gradle = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.98"' not in gradle:
-        e.append("版本号未升 0.2.98")
+    if 'defaultVersionName = "0.2.99"' not in gradle:
+        e.append("版本号未升 0.2.99")
     for f, k in [("openspec/project.md", "第 109 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.89"),
                  ("openspec/specs/reporting-ui/spec.md", "编辑账户表单"),
@@ -116,7 +116,7 @@ def main():
             print("  FAIL", x)
         print("check_account_edit_form: %d 项失败" % len(e))
         return 1
-    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.98）")
+    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.99）")
     return 0
 
 
