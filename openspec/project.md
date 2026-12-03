@@ -3204,3 +3204,32 @@ workflow，本批首次挂进 build / release 双 workflow，并加两组新断�
 **v0.2.108 真机回填**：使用者确认「验证 ok 了」，
 `add-discount-and-fee` §9 六项按本轮 Q6 一并回填为 `[x]`。
 第 126 / 127 / 128 批真机项仍按约定不动。
+
+
+### 第 130 批实测回填（2026-12-03）
+
+- 实现提交 `ffb317b3`（parent `1a05c432`，**37 个文件、0 新增**：
+  全部原地修订，追加进仍活跃的 `text-intake-diagnosis`，**未新建 change**）。
+- **首推 CI `47105578704` FAILED**：`Task :app:testDebugUnitTest FAILED` /
+  `WechatTextIntakeTestKt > initializationError`。Kotlin 编译本身通过，
+  失败在 JUnit 类扫描期 —— 新增单测用追加方式落到了
+  `WechatTextIntakeTest` 的 class 闭合大括号**之外**，成了 top-level `@Test`，
+  JUnit 找不到对应测试类。**不是断言失败、不是业务代码问题**。
+- 修复提交 `790975f8`（单文件、1 个 blob）：把该测试移回 class 内、
+  补回闭合大括号，其余一字未动。修复后 push CI `47106311362` **success**。
+- release `47107228478` **success**（head `790975f8`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.109`，附件
+  `offline-ledger-v0.2.109-release-790975f8.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.109
+- **零改表**：表结构 / `AppDatabase.version = 12` / `Migrations.ALL` /
+  `amountCents` 实付真相源 / 所有 `SUM(amountCents)` 统计与余额联动 /
+  CSV 列与 `duplicateKey()` / 备份 DTO / 第 129 批优惠校验 /
+  转账 `abs(fee) < amount` 全部保持 v0.2.108 行为。
+  **v0.2.108 可直接覆盖安装，不需要卸载重装。**
+- 微信 `readyForAutoCommit = false` **未放宽**：本批只为「原文优惠随草稿保留」，
+  不为带优惠把微信变成自动落库；`check_text_intake.py` 第 130 批断言锁住。
+- **v0.2.108 真机回填**：使用者确认「验证 ok 了」，
+  `add-discount-and-fee` §9 六项按本轮 Q6 一并回填为 `[x]`。
+- **真机验收仍留 `[ ]`**：`text-intake-diagnosis` §25 六项，
+  另有 §23 第 128 批五项仍未回填。第 126 / 127 批真机项按约定全部不动。

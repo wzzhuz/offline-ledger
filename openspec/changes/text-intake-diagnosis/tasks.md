@@ -170,6 +170,14 @@
 - [x] 24.7 `check_text_intake.py` 补「MUST NOT 再硬编码 null」「微信仍只到草稿」等断言
 - [x] 24.8 `add-discount-and-fee` §9 六项按使用者「验证 ok」一并回填
 - [x] 24.9 版本号 `0.2.108` → `0.2.109`
+- [x] 24.10 首推 CI `47105578704` FAILED（新增单测误落到 class 外，
+      `WechatTextIntakeTestKt initializationError`，Kotlin 编译本身通过）；
+      修复提交 `790975f8` 移回 class 内后 push CI `47106311362` 全绿
+- [x] 24.11 release `47107228478` 全绿（tag `v0.2.109`，附件 3,722,896 B，
+      坚果云 success，实测编号已回填 `project.md`）
+
+> §25 真机六项仍全部 `[ ]`：取到包 ≠ 真机验过。零改表，可直接覆盖 v0.2.108。
+> 微信仍永远只到草稿，本批 MUST NOT 被理解为放宽金额门槛。
 
 ## 第 130 批真机待验（全部 `[ ]`）
 
