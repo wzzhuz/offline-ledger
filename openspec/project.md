@@ -2837,3 +2837,19 @@ v0.2.102 真机确认：FF3 扁平单级分类名 `正餐` 推断不到「餐饮
 `FireflyAccountName` / `readFireflyPlan` / `importFirefly` 一字不动；
 不改表结构 / `AppDatabase.version = 12` / 备份 DTO / 幂等键 / 统计口径；
 零新增依赖 / 权限 / `INTERNET`。v0.2.102 可直接覆盖安装。
+
+
+### 第 124 批实测回填（2026-12-03）
+
+- 代码 `2d1830e9`（parent `96aeb6b`，单次提交 28 个文件、零新增文件）。
+- push CI `47048367956` **success**；release `47049316442` **success**
+  （head `2d1830e9`，R8 混淆 / 单测 / 静态检查 / 签名核对 /
+  tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.103`，附件
+  `offline-ledger-v0.2.103-release-2d1830e9.apk` **3,722,896 B**。
+- 本批 **推断 / 落库逻辑一字未动**，`FireflyCategoryInference.pick()`、
+  `FireflyCsvCodec.buildPlan()`、`FireflyAccountName.parse()`、
+  `readFireflyPlan`、`importFirefly` 全部保持 v0.2.102 行为；
+  即 `正餐` 仍是「按原名新建一级」，只是页面与文档现在把这个规则写明。
+- **真机验收仍留 `[ ]`**：§10 五项（短行可读 / 预览页就地提示 /
+  期初短句无截断 / 推断行为零变化 / 覆盖安装不丢数据）待验。

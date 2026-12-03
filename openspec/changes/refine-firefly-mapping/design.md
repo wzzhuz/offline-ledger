@@ -346,3 +346,18 @@ CI 全绿并不代表它的断言真的执行过。
 所有 Entity / DAO / `AppDatabase.version = 12` / `Migrations.ALL` /
 备份 DTO / 幂等键 / 统计口径 / `CategorySelectDialog` / 4 Tab / 三条铁律。
 `FireflyNoteBlock` 是纯 `@Composable` 展示函数，无状态、无 ViewModel 依赖。
+
+
+## 12. 第 124 批交付结果
+
+单次提交 `2d1830e9`（28 文件、零新增文件），push CI `47048367956` 全绿，
+release `47049316442` 全绿，tag `v0.2.103`，附件 3,722,896 B，坚果云 success。
+无编译失败、无回滚、无逻辑改动。第 123 批那次「连挂三次单测」的教训在这批没复现：
+插入新 Composable 前先核了文件末尾结构与括号平衡，且 `FireflyNoteBlock`
+只依赖 `Column` / `Text` / `MaterialTheme` / `LedgerColors`，全部是文件里已有的 import。
+
+**一处实现期小坑**：批量把版本号 `0.2.102 → 0.2.103` 时，
+`check_firefly_mapping.py` 里刚写的断言字符串
+`"分类映射规则（v0.2.102 起）"` 也被替换成了 0.2.103，导致脚本自己判红。
+已把断言改成不含版本号的 `"分类映射规则（"`。
+以后写静态断言时，业务描述里**不要带版本号**。
