@@ -115,6 +115,15 @@ def main():
                 "name = parsed.pureName"):
         if key not in repo:
             errors.append("importFirefly 新建账户未写纯名 / 尾号: " + key)
+    # 第 123 批首推编译错：val 声明被塞进 accountDao.insert( 实参区。
+    # 局部变量 MUST 在 insert 调用之前声明。
+    pi = repo.find("val parsed = FireflyAccountName.parse(name)")
+    ii = repo.find("val id = accountDao.insert(", pi if pi >= 0 else 0)
+    if pi < 0 or ii < 0 or pi > ii:
+        errors.append("FireflyAccountName.parse 的 val 声明位置错误（MUST 在 insert 之前）")
+    seg = repo[pi:ii] if (pi >= 0 and ii > pi) else ""
+    if "accountDao.insert(" in seg:
+        errors.append("val parsed 被塞进 accountDao.insert( 实参区")
     # 既有 CSV 口径 MUST NOT 被改成吃裸尾数
     csv_match = (SRC / "backup/csv/AccountCsvMatch.kt").read_text()
     if r'"""^(.*?)\s*\((\d{4})\)$"""' not in csv_match:

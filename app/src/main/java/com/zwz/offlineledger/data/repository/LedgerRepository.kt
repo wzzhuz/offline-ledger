@@ -1417,16 +1417,18 @@ class LedgerRepository @Inject constructor(
                     AccountType.ASSET
                 }
                 val opening = openingBySource[name] ?: 0L
+                // 第 123 批：FF3 原始名拆成纯名 + 卡号后四位。
+                // plan.accountNames / openingBySource / inferAccountType 仍吃原始 name，
+                // 这里只改落库的两个字段，MUST NOT 动其它账户属性。
+                // 注意：局部变量声明 MUST 在 accountDao.insert( 之外，
+                //  Kotlin 不允许把 val 声明塞进函数实参位置。
+                val parsed = FireflyAccountName.parse(name)
                 val id = accountDao.insert(
                     // 第 61 批：导入建账户原先没写 cardKind / quickOrder，
                     // 导致导入来的账户在记一笔里没有「储 / 信」小标志。
                     // 保守默认：LIABILITY 归信用卡（信用负债即信用卡类），
                     // ASSET 不猜（微信零钱 / 支付宝 / 储蓄卡混在一起，猜了会误标）。
                     // 使用者可在编辑页随时改成「不设 / 储蓄卡 / 信用卡」。
-                    // 第 123 批：FF3 原始名拆成纯名 + 卡号后四位。
-                    // plan.accountNames / openingBySource / inferAccountType 仍吃原始 name，
-                    // 这里只改落库的两个字段，MUST NOT 动其它账户属性。
-                    val parsed = FireflyAccountName.parse(name)
                     AccountEntity(
                         name = parsed.pureName,
                         cardLast4 = parsed.cardLast4,
