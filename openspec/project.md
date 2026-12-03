@@ -3359,3 +3359,32 @@ spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 
 改表 / 快照 / 备份 / 映射 / 纯 JVM / 文案 / 术语要素断言；
 全局版本号 `0.2.110 → 0.2.111`。不新建 change，追加进
 `refine-balance-adjustment-records`。活文档 §7.113 记「两表各存一份状态」这类债。
+
+
+### 第 132 批实测回填（2026-12-03）
+
+- 实现提交 `1b8d2a13`（parent `0576a7f35`，**46 个文件、2 新增**：
+  `engine/AnchorRollback.kt` 与 `AnchorRollbackTest.kt`）。
+- push CI `47133258649` **全绿**（单次提交，Kotlin 编译 / Room 注解处理 /
+  全量静态检查 / JVM 单测 / Debug 编译均通过，无修复提交）。
+- release `47134662742` **success**（head `1b8d2a13`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.111`，附件
+  `offline-ledger-v0.2.111-release-1b8d2a13.apk` **3,722,896 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.111
+- **本批改表**：`AppDatabase.version 12 → 13`、备份 `CURRENT 11 → 12`、
+  `MIN_SUPPORTED` 仍 1；**不注册 Migration**（使用者明确「不需要考虑升级，
+  还是测试数据」），`Migrations.ALL` 保持空。
+  → **v0.2.111 MUST 卸载重装**，覆盖安装会因 TableInfo 不一致开库失败。
+  卸载前导出的测试备份**不要导回**（`accounts.lastReconciledAt` 会随备份回来）。
+- 实现期如实登记：全量静态检查首跑 **10 个 FAIL**，9 个是各脚本硬编码的
+  `version` / `CURRENT` 允许集合（改表 v13 / 备份 v12 后集体撞红：
+  `check_billing_cutoff` / `check_billing_cycle` / `check_extra_amount` /
+  `check_filter_chips` / `check_firefly_mapping` / `check_installment` /
+  `check_record_layout` / `check_stats_merge` / `check_virtual_books`），
+  1 个是 `check_balance_adjustment.py` 第 131 批脚本锁死旧弹窗文案；
+  逐一同步后**含未挂载脚本全量全绿**，业务代码零回滚。
+  教训已写进活文档 §7.113：改表 + 备份升版前先全局搜版本断言，
+  别等 CI 红一条改一条。
+- **真机验收仍留 `[ ]`**：`refine-balance-adjustment-records` §4 七项；
+  v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。

@@ -201,3 +201,32 @@ spec 第 230、240–245 行：**差额 0「账实相符」也推进锚点、不
 | 用 `createdAt` 当锚点时间反推 | 锚点是 `reconcile()` 的 `now`，差额 0 的核对根本没有 createdAt 可推 |
 | 把锚点改成从 `balance_adjustments` 派生 | 推翻「账实相符也推进锚点」与 ReviewViewModel 的 SQL 下界设计 |
 | 为回退写 12→13 Migration | 使用者明确不考虑升级；且稳定版前冻结 ALL，写了也不执行 |
+
+
+---
+
+## 第 132 批交付结果（12.3）
+
+实现提交 `1b8d2a13`（46 文件、2 新增），push CI `47133258649` 全绿
+（**单次提交、无修复**），release `47134662742` 全绿，tag `v0.2.111`，
+附件 3,722,896 B，坚果云 success。
+
+对比第 131 批的首推 YAML 缩进失败，本批没有重蹈：新静态脚本
+`check_balance_adjustment.py` 早在第 131 批就挂进双 workflow，本批只改它
+的内容、**不再往 workflow 插任何行**，因此不存在「插入点缩进」风险。
+新增的 Kotlin 文件是独立文件（`AnchorRollback.kt` / `AnchorRollbackTest.kt`），
+不往已有 `.kt` 尾部追加 `@Test`，也绕开了第 130 批 class 闭合位置那类坑。
+
+**唯一一批实现期修正**是 10 个静态断言 FAIL，全部属于「版本允许集合 /
+旧文案」的同步成本，与业务代码无关：
+
+| 类别 | 数量 | 涉及脚本 |
+|---|---|---|
+| `version = N` 允许集合 | 9 | cutoff / cycle / extra_amount / filter_chips / firefly_mapping / installment / record_layout / stats_merge / virtual_books（另加 apply 主脚本已提前改的 IA / timeline / record_tags） |
+| 第 131 批旧弹窗文案断言 | 1 | `check_balance_adjustment.py` |
+
+已写进活文档 §7.113：**改表 + 备份升版时，静态脚本里的版本断言往往是
+最大的一批改动**，升版前先全局搜 `version = ` / `CURRENT`，别等 CI 红一条改一条。
+另有一条更小的：把断言串从「完整整句」换成「半句」时，
+MUST 检查半句末尾在源码里是否紧邻引号（本批第一次修正就因为
+源码是 `…校准前，记录保留为…` 而 `前"` 匹配不上，白跑一轮）。
