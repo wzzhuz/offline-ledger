@@ -588,23 +588,29 @@ private fun CategoryRootRow(
                 }
             }
         }
-        IconButton(onClick = { menu = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("添加子类") }, onClick = { menu = false; onAddChild() })
-            DropdownMenuItem(text = { Text("看流水") }, onClick = { menu = false; onOpen() })
-            DropdownMenuItem(text = { Text("改名") }, onClick = { menu = false; onRename() })
-            DropdownMenuItem(text = { Text("上移") }, onClick = { menu = false; onMoveUp() })
-            DropdownMenuItem(text = { Text("下移") }, onClick = { menu = false; onMoveDown() })
-            DropdownMenuItem(
-                text = { Text(if (enabled) "停用（录入隐藏）" else "启用（录入显示）") },
-                onClick = { menu = false; onToggleEnabled() }
-            )
-            DropdownMenuItem(
-                text = { Text("删除", color = LedgerColors.ExpenseRed) },
-                onClick = { menu = false; onDelete() }
-            )
+        // 第 137 批：补 Box 把 IconButton 与 DropdownMenu 包成同一锚点。
+        // 原来两者是 Row 的直接兄弟，M3 会把菜单锚到整行起点 → 弹到最左边。
+        // AssetsScreen / VirtualBookSettingsScreen / AccountDetailScreen /
+        // TemplateManagerDialog 四处早已是 Box 写法，只有本页漏了。
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("添加子类") }, onClick = { menu = false; onAddChild() })
+                DropdownMenuItem(text = { Text("看流水") }, onClick = { menu = false; onOpen() })
+                DropdownMenuItem(text = { Text("改名") }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text("上移") }, onClick = { menu = false; onMoveUp() })
+                DropdownMenuItem(text = { Text("下移") }, onClick = { menu = false; onMoveDown() })
+                DropdownMenuItem(
+                    text = { Text(if (enabled) "停用（录入隐藏）" else "启用（录入显示）") },
+                    onClick = { menu = false; onToggleEnabled() }
+                )
+                DropdownMenuItem(
+                    text = { Text("删除", color = LedgerColors.ExpenseRed) },
+                    onClick = { menu = false; onDelete() }
+                )
+            }
         }
     }
 }

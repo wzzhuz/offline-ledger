@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -54,6 +55,7 @@ import com.zwz.offlineledger.ui.components.YearMonthPickerDialog
 import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.components.CategorySelectDialog
 import com.zwz.offlineledger.ui.components.AccountSelectDialog
+import com.zwz.offlineledger.ui.record.BottomPickerSheet
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.paging.RecordFilter
@@ -446,12 +448,18 @@ fun FilterSheet(
             onSelect = { accountId = it },
             onDismiss = { picker = null }
         )
+    } else if (picker == "tag") {
+        // 第 137 批：标签从通用居中单选弹层换专用底部 sheet，与记一笔
+        // TagPickerDialog 同构（显式翻转第 76 批「全量单选弹层」措辞）。
+        TagFilterSheet(
+            options = tagOptions,
+            selected = tagText.takeIf { it.isNotBlank() },
+            onSelect = { v -> tagText = v.orEmpty(); picker = null },
+            onDismiss = { picker = null }
+        )
     } else {
         picker?.let { kind ->
             val spec = when (kind) {
-                "tag" -> PickerData("标签", tagOptions, tagText.takeIf { it.isNotBlank() }) { v ->
-                    tagText = v.orEmpty()
-                }
                 "root" -> PickerData("一级分类", rootOptions, rootId?.toString()) { v ->
                     rootId = v?.toLongOrNull()
                     categoryId = null
@@ -512,6 +520,56 @@ fun FilterSheet(
 /** 第 52 批：停用项在全量选择器里可见可搜，带角标；启用项保持裸名不变。 */
 private fun categoryOptionLabel(c: CategoryEntity): String =
     if (c.enabled) c.name else c.name + "（停用）"
+
+/**
+ * 第 137 批：筛选标签专用单选底部 sheet。
+ *
+ * 与记一笔 `TagPickerDialog` 同构（一羽式底部 sheet + chunked(3) chip 网格），
+ * 但契约刻意不同：筛选是**单选**、首项「全部标签」= null、选中即回填并关闭；
+ * 不做多选、不做即时写入、不提供新建入口。面板里 `tagText` 仍是唯一状态源。
+ * 纯 Row 网格，不用 FlowRow / 实验性 API（T12）。
+ */
+@Composable
+private fun TagFilterSheet(
+    options: List<Pair<String, String?>>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    val shown = options.filter { it.first.contains(search, ignoreCase = true) }
+    BottomPickerSheet(title = "筛选标签", onDismiss = onDismiss) {
+        Text(
+            text = "选一个标签；「全部标签」不按标签过滤。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        CompactField(
+            value = search,
+            onChange = { search = it },
+            hint = "搜索标签",
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = clearIcon(search) { search = "" }
+        )
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            shown.chunked(3).forEach { group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { (name, value) ->
+                        FilterChip(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            label = { Text(name, maxLines = 1) },
+                            // 与第 126 批趋势卡同理：weight 均分才不随名字长短跳动。
+                            modifier = Modifier.weight(1f).heightIn(min = 32.dp)
+                        )
+                    }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        TextButton(onClick = onDismiss) { Text("取消") }
+    }
+}
 
 private data class PickerData(
     val title: String,

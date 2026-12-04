@@ -3683,3 +3683,52 @@ Q2 Q3 按推荐；**Q4 改成每天 0 点固定触发 + 每次打开检查到漏
 **真机验收仍留 `[ ]`**：第 136 批 §2 七项；第 135 批七项 / 第 134 批九项 /
 v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
 第 128 批五项按约定全部不动。
+
+
+## 第 137 批（v0.2.116）：设置 / 标签 / 分类 IA 收口
+
+**触发**：使用者一次提四点，全部是呈现层 IA，零改表。
+
+| # | 问题 | 根因 |
+|---|---|---|
+| 1 | 数据与备份页大按钮堆着、相近功能没放一起、文本超长、两边留白宽 | 6 `Button` + 2 卡混排；长文案 `maxLines=1` 在两列必截；全宽 Button 短文案居中；底部 6 句连写 + 展开 300 字 |
+| 2 | 筛选标签是下拉框，想换成类似分类/账户的紧凑选择器 | 账户走 `AccountSelectDialog`、分类走 `CategorySelectDialog`，**只有标签**走通用 `PickerData` 居中单选弹层 |
+| 3 | 标签管理要照分类管理拆新建页 / 右上 + / 拖动排序 / 收菜单 / 删除 / 显示关联数 | `TagManagerScreen` 仍是第 75 批 134 行老形态；底层 `usageCount` / `setSortOrder` / reorderable / CASCADE 外键其实都已备好 |
+| 4 | 分类 ⋮ 菜单跑到最左边 | `IconButton` 与 `DropdownMenu` 是 `Row` 直接兄弟、没包 `Box`；项目其余四处早已正确 |
+
+**使用者拍板**：Q1 行式三段不加组标题 / Q2 说明压短行信息不删 /
+Q3 底部 sheet + chip 网格 / Q4 独立排序页沿用第 55 批惯例 /
+Q5 允许删有关联标签并提示 N 笔 / Q6 TopBar 右上 `+` / Q7 Box 右对齐 /
+Q8 新建 change + `v0.2.116` 全流程。
+
+落地：
+
+- `BackupSettingsScreen` 11 张 `SettingGroupCard`，三段顺序；底部说明 5 行 +
+  展开 9 行短列表，加密 / 图标包明文 / CSV 明文 / 重建边界 / 11 列字段 /
+  唯一键幂等 / 疑似匹配一条没删；四个静态锚点串与全部弹窗零回归。
+- `FilterSheet` 新增 `picker == "tag"` 专用分支与 `TagFilterSheet`
+  （`BottomPickerSheet` + `CompactField` 搜索 + `chunked(3)` `FilterChip` 网格 +
+  末行 `Spacer(weight)` 补齐，T12 不用 FlowRow）。单选、首项「全部标签」、
+  `tagText` 唯一状态源、精确按名筛选零回归。
+- `TagManagerScreen` 全量重写：`TagEditorState(add/rename)` 独立 `TagEditorView`、
+  TopBar 右上 `+`、⋮ 收改名 / 归档 / 删除、`produceState` 逐条
+  `dao.usageCount` 显示「N 笔流水」、删除二次确认写明关联数与回收站快照、
+  `LaunchedEffect(Unit) { revision += 1 }` 返回刷新。
+- `TagDao` 加一条 `DELETE FROM tags WHERE id = :id`（**零改表**）；
+  `TagSortScreen` 新建，用 `LazyVerticalGrid(Fixed(1))` 复用已验证的
+  `rememberReorderableLazyGridState` / `ReorderableItem` / `draggableHandle`，
+  **不引入新 API**；拖动手柄用文字「≡」避免拖入 `material-icons-extended`。
+  `LedgerApp` 加 `composable("tag-sort")` 与 `onOpenSort`。
+- `CategoryRootRow` ⋮ 补 `Box`，不加 offset 硬编码。
+
+**一层 delta 打架的预防（重要）**：`refine-tag-filter-chips` 仍活跃，其 delta
+第 1 条 Requirement 写着「标签 SHALL 通过整行点击打开带搜索的全量单选弹层」。
+本批**直接修订该活跃 delta 的措辞与两个 Scenario 并留痕**，新能力另用
+「筛选标签专用底部选择器」这个**新标题** ADDED Requirement，不复用 MODIFIED
+标题；`check_filter_chips.py` 的 `'"tag" -> PickerData'` 断言同步换成
+`'TagFilterSheet('`。否则归档时两层 delta 会把主 spec 写回旧口径。
+
+新建 change `polish-settings-tag-ia` 与静态脚本 `check_settings_tag_ia.py`
+挂进 build / release 双 workflow（严格 10 空格 + 本地 `yaml.safe_load`）。
+活文档 §7.119 记「DropdownMenu 没包 Box 会锚到整行起点」与
+「活跃 delta 与新批次撞同一 Requirement 时怎么留痕」。

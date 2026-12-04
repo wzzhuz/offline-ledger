@@ -37,6 +37,11 @@ interface TagDao {
     @Query("UPDATE tags SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setSortOrder(id: Long, sortOrder: Int)
 
+    /** 第 137 批：物理删除。record_tags 两个外键 CASCADE 自动清关联；
+     *  回收站 tagNames 是名字快照，不受影响。UI MUST 带二次确认。 */
+    @Query("DELETE FROM tags WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query(
         "SELECT t.name FROM record_tags rt JOIN tags t ON t.id = rt.tagId " +
             "WHERE rt.recordId = :recordId ORDER BY t.sortOrder ASC, t.id ASC"

@@ -65,6 +65,7 @@ import com.zwz.offlineledger.ui.settings.AboutScreen
 import com.zwz.offlineledger.ui.settings.SettingsScreen
 import com.zwz.offlineledger.ui.settings.SnapshotSettingsScreen
 import com.zwz.offlineledger.ui.settings.TagManagerScreen
+import com.zwz.offlineledger.ui.settings.TagSortScreen
 import com.zwz.offlineledger.ui.bulk.RuleListScreen
 import com.zwz.offlineledger.ui.stats.StatsScreen
 import com.zwz.offlineledger.ui.templates.TemplateManagerScreen
@@ -342,7 +343,14 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("templates") { TemplateManagerScreen(onBack = { goBack() }) }
             composable("budgets") { BudgetManagerScreen(onBack = { goBack() }) }
             // 第 75 批：独立标签管理页，二级页隐藏底栏。
-            composable("tags") { TagManagerScreen(onBack = { goBack() }) }
+            composable("tags") {
+                TagManagerScreen(
+                    onBack = { goBack() },
+                    onOpenSort = { navController.navigate("tag-sort") }
+                )
+            }
+            // 第 137 批：独立标签排序页，沿用第 55 批分类排序的独立路由惯例。
+            composable("tag-sort") { TagSortScreen(onBack = { goBack() }) }
             // 第 91 批：虚拟账本 = 标签聚合视图 + 设置页，零账本维度、零改表。
             composable("virtual-book/{id}") { entry ->
                 val id = entry.arguments?.getString("id").orEmpty()

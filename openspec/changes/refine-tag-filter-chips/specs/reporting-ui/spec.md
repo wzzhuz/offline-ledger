@@ -6,9 +6,10 @@
 
 筛选面板 SHALL 用统一的「固定标签列 + 值 + 指示器」行网格组织全部维度，
 同区域 MUST NOT 混用 filled 与 outlined 输入框；行内容高度 SHALL 落在同一量级，
-可点区域 SHALL ≥ 40dp。选项数量较多的维度（账户 / 一级 / 二级分类 / **标签**）
+可点区域 SHALL ≥ 40dp。选项数量较多的维度（账户 / 一级 / 二级分类）
 SHALL 通过整行点击打开带搜索的全量单选弹层，MUST NOT 用横向滚动或多列纵向排列
 把面板高度做成随选项数增长，也 MUST NOT 为该维度单独留一个手输文本框。
+**标签维度自第 137 批起改由 `TagFilterSheet` 专用底部 sheet 承载**（显式翻转本条此前的措辞，见下）。
 输入框 SHALL 用 `placeholder` 而非浮动 `label`，
 placeholder 与输入文字 SHALL 同字号；输入框高度 SHALL 用 `heightIn(min)` 调整，
 MUST NOT 用固定 `height` 导致占位文字被裁切。
@@ -17,10 +18,10 @@ MUST NOT 用固定 `height` 导致占位文字被裁切。
 
 #### Scenario: 维度一屏可见
 
-- **GIVEN** 6.73 寸竖屏、账户 10 个以上、二级分类 20 个、标签 12 个
+- **GIVEN** 6.73 寸竖屏、账户 10 个以上、二级分类 20 个
 - **WHEN** 打开筛选面板
 - **THEN** 全部维度一屏可见、无需上滑
-- **AND** 各维度左边界对齐、行高量级一致，标签维度也是「标签 › 取值」整行
+- **AND** 各维度左边界对齐、行高量级一致，标签维度仍为「标签 › 取值」整行
 
 #### Scenario: 输入框聚焦
 
@@ -29,13 +30,13 @@ MUST NOT 用固定 `height` 导致占位文字被裁切。
 - **THEN** 边框不被浮动标签撑高，placeholder 完整不裁切
 - **AND** 字号与网格内其他文字一致
 
-#### Scenario: 标签不再手输
+#### Scenario: 标签专用底部选择器（第 137 批修订）
 
 - **GIVEN** 账本里有标签「家用」「给老婆」「旅行」
 - **WHEN** 打开筛选面板点「标签」行
-- **THEN** 弹出带搜索的全量单选弹层，首项为「全部标签」，其余为现有启用标签
-- **AND** 选中「家用」后该行显示「家用」，应用后按该标签精确筛选
-- **AND** 面板内不存在独立的标签名文本输入框
+- **THEN** 弹出 `TagFilterSheet` 底部工作表，首项为「全部标签」，其余为现有启用标签，以 `chunked(3)` chip 网格紧凑呈现并带搜索
+- **AND** 选中「家用」后该行显示「家用」，应用后按该标签精确筛选（单选契约不变）
+- **AND** 面板内不存在独立的标签名文本输入框，MUST NOT 退回居中单选弹层
 
 #### Scenario: 筛选值回填
 
@@ -121,3 +122,18 @@ chips 行 SHALL 横向滚动，MUST NOT 挤压列表高度；末尾 SHALL 保留
 - **WHEN** 清除时间范围 chip
 - **THEN** `fromDate` / `toDate` / `periodDisplayName` 一并清空，
   MUST NOT 残留跨月过滤
+
+
+---
+
+## 第 137 批翻转留痕
+
+`polish-settings-tag-ia` 把标签维度从「通用 `PickerData` 居中单选弹层」换成
+**`TagFilterSheet` 专用底部 sheet**（与记一笔 `TagPickerDialog` 同构的一羽式
+chip 网格）。本 delta 第 1 条 Requirement 与两个 Scenario 的措辞已同步修订，
+避免归档时把「标签 SHALL 走全量单选弹层」写回主 spec 造成两层 delta 打架。
+
+不变：标签仍是**单选**、`tagText` 仍是面板唯一状态源、
+`PickRow("标签")` 整行入口不变、精确按名筛选不变、面板内无手输框不变。
+新增 Requirement 放在 `polish-settings-tag-ia/specs/reporting-ui/spec.md`，
+标题不复用本条，避免 MODIFIED 冲突。

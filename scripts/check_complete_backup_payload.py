@@ -214,7 +214,7 @@ def main():
         print("check_complete_backup_payload: %d 项失败" % len(e))
         return 1
     print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
-          "目录化 / 可选明文图标包 / 零改表 / 0.2.115）")
+          "目录化 / 可选明文图标包 / 零改表 / 0.2.116）")
     return 0
 
 

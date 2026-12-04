@@ -53,7 +53,8 @@ def main():
     if "limit = Int.MAX_VALUE" not in detail: errs.append("详情页未展开全量标签")
 
     fs = read("app/src/main/java/com/zwz/offlineledger/ui/detail/FilterSheet.kt")
-    for k in ['PickRow("标签"', 'tagDao.active()', 'produceState', '"tag" -> PickerData']:
+    # 第 137 批：标签改专用 TagFilterSheet，不再走通用 PickerData 弹层。
+    for k in ['PickRow("标签"', 'tagDao.active()', 'produceState', 'TagFilterSheet(']:
         if k not in fs: errs.append("FilterSheet 缺标签选择器: " + k)
     if 'placeholder = { Text("标签名' in fs:
         errs.append("标签手输 OutlinedTextField 未删除")

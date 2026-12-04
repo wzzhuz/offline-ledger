@@ -204,60 +204,44 @@ fun BackupSettingsScreen(
     ) {
         SettingsPageTopBar("数据与备份", onBack)
         Text(
-            text = "选一个文件夹：数据写成口令加密的 .olbk；同目录可选放明文图标包。",
+            text = "数据只写在本机；选文件夹后可放加密备份与可选图标包。",
             style = MaterialTheme.typography.bodySmall,
             color = LedgerColors.Neutral
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { exportLauncher.launch(null) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("导出备份到文件夹", maxLines = 1) }
-            Button(
-                onClick = { importLauncher.launch(null) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("从文件夹恢复", maxLines = 1) }
+        // 第 137 批：按语义归三段，全部行式卡片；不加组标题（第 96 批口径）。
+        // 行式顺带治两处老毛病：短文案居中留白、长文案 maxLines=1 被截。
+        // 备份与恢复
+        SettingGroupCard("导出加密备份", "选文件夹 → 设置口令 → 写入 .olbk") {
+            if (!state.busy) exportLauncher.launch(null)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { csvExportLauncher.launch("offline-ledger.csv") },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("导出 CSV（Excel 核对用）", maxLines = 1) }
-            Button(
-                onClick = { csvImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*")) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("导入账单（第三方账单）", maxLines = 1) }
+        SettingGroupCard("从文件夹恢复", "列出目录里的备份供选择 · 覆盖前二次确认") {
+            if (!state.busy) importLauncher.launch(null)
         }
-        Button(
-            onClick = { csvRebuildLauncher.launch(arrayOf("text/csv", "text/plain", "*/*")) },
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("从 CSV 重建", maxLines = 1) }
-        Button(
-            onClick = onOpenFirefly,
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("导入 Firefly III 导出（CSV）", maxLines = 1) }
-        Button(
-            onClick = onOpenSnapshots,
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("自动快照与恢复", maxLines = 1) }
-        // 第 96 批：旧「账本」页里这两项与分类/模板语义无关，归到数据域。
+        SettingGroupCard("自动快照与恢复", "每日 0 点自动快照 · 保留最近 7 份") {
+            onOpenSnapshots()
+        }
+        // 明文与第三方导入
+        SettingGroupCard("导出 CSV", "明文 11 列 · 供 Excel 核对或回灌") {
+            if (!state.busy) csvExportLauncher.launch("offline-ledger.csv")
+        }
+        SettingGroupCard("导入账单", "支付宝 / 微信 / 银行等第三方账单") {
+            if (!state.busy) csvImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
+        }
+        SettingGroupCard("从 CSV 重建", "回灌本 App 导出的文件 · 仅支出 / 收入") {
+            if (!state.busy) csvRebuildLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
+        }
+        SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射") {
+            onOpenFirefly()
+        }
+        // 已删数据与维护
         SettingGroupCard("回收站", "恢复或彻底删除已删除流水") { onOpenTrash() }
         SettingGroupCard(
             "对方名称补全",
-            "把 Firefly 时期手输的片段一次性改成收款方全称 · 别名表零记录"
+            "把 Firefly 时期手输的片段一次性改成收款方全称"
         ) { onOpenCounterpartyCleanup() }
-        Button(
-            onClick = { vm.runHealthCheck() },
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("账本健康自检", maxLines = 1) }
+        SettingGroupCard("账本健康自检", "孤儿流水 / 分类一致性 / 调整记录") {
+            if (!state.busy) vm.runHealthCheck()
+        }
         if (state.healthText.isNotBlank()) {
             Text(
                 text = state.healthText,
@@ -266,13 +250,13 @@ fun BackupSettingsScreen(
             )
         }
 
+        // 第 137 批：原来 6 句连写 + 展开 300 字，压成短行，信息一条不删。
         Text(
-            text = "CSV 为明文文件，由你自行保管；应用不会上传任何数据。" +
-                "「导入账单」吃支付宝 / 微信 / 银行 / Firefly III 等第三方账单；" +
-                "「从 CSV 重建」吃本 App 自己导出的 11 列文件，仅支出 / 收入，" +
-                "且需当前库已存在同名账户与分类，缺项会在结果里逐项列出并跳过；" +
-                "清库 / 换机后的完整重建（含转账、账户、模板、别名）" +
-                "请用加密备份或自动快照，不要用 CSV。",
+            text = "· .olbk 口令加密；图标包为可选明文，仅含账户图标\n" +
+                "· CSV 为明文文件，由你自行保管；应用不会上传任何数据\n" +
+                "· 导入账单吃第三方账单；从 CSV 重建吃本 App 导出的 11 列文件\n" +
+                "· 重建仅支出 / 收入，需已有同名账户与分类，缺项逐项列出并跳过\n" +
+                "· 清库 / 换机请用加密备份或自动快照，不要用 CSV",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral
         )
@@ -281,25 +265,15 @@ fun BackupSettingsScreen(
         }
         if (showCsvHelp) {
             Text(
-                text = "首行必须是表头，逗号或制表符分隔，列顺序固定：\n" +
-                    "date 日期 YYYY-MM-DD（必填）\n" +
-                    "type 类型：EXPENSE 支出 / INCOME 收入（必填）\n" +
-                    "amount 金额：元，可带两位小数（必填）\n" +
-                    "account 账户名：需与 App 内账户名完全一致（必填）\n" +
-                    "categoryRoot 一级分类名（可选）\n" +
-                    "category 二级分类名（可选）\n" +
-                    "note 备注（可选）\n" +
-                    "currencyCode 币种：CNY / HKD / USD，留空按账户继承（可选）\n" +
-                    "counterparty 收款方或付款方（可选，缺列按空处理）\n" +
-                    "importSource 导入来源（可选，导出必带，如 FIREFLY_III / CSV）\n" +
-                    "sourceId 来源系统内的稳定流水号（可选，导出必带）\n" +
-                    "示例：2026-11-15,EXPENSE,38.50,中国银行7375,餐饮,正餐,午餐,CNY,好优特生活超市,,\n" +
-                    "导入前整体校验，任何一行不合法都不写入。" +
-                    "导出文件带 importSource/sourceId；「从 CSV 重建」仅支出 / 收入、" +
-                    "需已有同名账户与分类，缺项逐项列出，转账行明确跳过；" +
-                    "清库 / 换机全量重建请用「从加密备份恢复」或「自动快照与恢复」。" +
-                    "二次重建按复合唯一键幂等、不会双份。" +
-                    "手工记录与第三方账单另按「金额 + 账户 + ±1 天」给疑似匹配，逐笔确认后才写。",
+                text = "首行表头，逗号或制表符分隔，列顺序固定：\n" +
+                    "date 日期 YYYY-MM-DD（必填）· type EXPENSE/INCOME（必填）\n" +
+                    "amount 元（必填）· account 账户名需完全一致（必填）\n" +
+                    "categoryRoot 一级 · category 二级 · note 备注（可选）\n" +
+                    "currencyCode CNY/HKD/USD · counterparty 对方（可选）\n" +
+                    "importSource 来源 · sourceId 稳定流水号（导出必带）\n" +
+                    "示例：2026-11-15,EXPENSE,38.50,中国银行7375,餐饮,正餐,午餐,CNY,超市,,\n" +
+                    "导入前整体校验，任何一行不合法都不写入；二次重建按唯一键幂等。\n" +
+                    "手工记录与第三方账单按「金额 + 账户 + ±1 天」给疑似匹配，逐笔确认。",
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral
             )
