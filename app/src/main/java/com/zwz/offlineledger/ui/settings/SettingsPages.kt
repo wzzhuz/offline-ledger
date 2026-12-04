@@ -206,6 +206,14 @@ fun BackupSettingsScreen(
     val csvRebuildLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.readCsvPlan(context, uri, rebuild = true) }
+    // 第 142 批：全量 CSV 包是单文件 ZIP，走 CreateDocument / OpenDocument，
+    // 不进目录树，避开系统 DocumentsUI 逐层退的摩擦。
+    val fullCsvExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> if (uri != null) vm.exportFullCsvTo(context, uri) }
+    val fullCsvImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.readFullCsvPlan(context, uri) }
 
     Column(
         modifier = Modifier
@@ -244,6 +252,15 @@ fun BackupSettingsScreen(
         SettingGroupCard("自动快照与恢复", "每日 0 点自动快照 · 保留最近 7 份") {
             onOpenSnapshots()
         }
+        // 第 142 批：全量 CSV 包归在「备份与恢复」语义里，与旧 16 列 CSV 明确分开。
+        SettingGroupCard("导出全量 CSV 包", "单文件明文 ZIP · 账户 / 分类 / 流水 / 模板 / 预算") {
+            if (!state.busy) fullCsvExportLauncher.launch(
+                "offline-ledger-full" + ".ledgercsv.zip"
+            )
+        }
+        SettingGroupCard("从全量 CSV 包重建", "按需新建体系 · 覆盖前二次确认 · 规则不迁移") {
+            if (!state.busy) fullCsvImportLauncher.launch(arrayOf("application/zip", "*/*"))
+        }
         // 明文与第三方导入
         SettingGroupCard("导出 CSV", "明文 11 列 · 供 Excel 核对或回灌") {
             if (!state.busy) csvExportLauncher.launch("offline-ledger.csv")
@@ -278,9 +295,10 @@ fun BackupSettingsScreen(
         Text(
             text = "· .olbk 口令加密；图标包为可选明文，仅含账户图标\n" +
                 "· CSV 为明文文件，由你自行保管；应用不会上传任何数据\n" +
-                "· 导入账单吃第三方账单；从 CSV 重建吃本 App 导出的 11 列文件\n" +
-                "· 重建仅支出 / 收入，需已有同名账户与分类，缺项逐项列出并跳过\n" +
-                "· 清库 / 换机请用加密备份或自动快照，不要用 CSV",
+                "· 导入账单吃第三方账单；旧 CSV 重建仍需已有同名账户与分类\n" +
+                "· 全量 CSV 包可清库重建：不带 id，新库主表 id 从 1 连续\n" +
+                "· 全量包不含规则 / 回收站 / 分期计划 / 偏好 / 自定义图标\n" +
+                "· 完整换机仍以加密备份或自动快照为准",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral
         )
@@ -312,6 +330,33 @@ fun BackupSettingsScreen(
                 style = MaterialTheme.typography.bodySmall
             )
         }
+    }
+
+    state.fullCsvPendingBytes?.let {
+        AlertDialog(
+            onDismissRequest = { vm.cancelFullCsvRebuild() },
+            title = { Text("从全量 CSV 包重建") },
+            text = {
+                Column {
+                    Text(state.fullCsvSummary)
+                    Text(
+                        text = "将全量替换现有全部数据，请确认已保留加密备份。" +
+                            "重建后主表 id 从 1 连续（预制分类沿用清单固定 id）；" +
+                            "规则、回收站、分期计划、偏好与自定义图标不在包内，需手工补。" +
+                            "失败会整体回滚，账本不变。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmFullCsvRebuild() }) { Text("确认重建") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.cancelFullCsvRebuild() }) { Text("取消") }
+            }
+        )
     }
 
     state.csvPlan?.let { plan ->

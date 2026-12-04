@@ -1386,3 +1386,43 @@ v12 及更早备份缺键时 SHALL 保持本机现状。
 - **THEN** `discountCents` 原值恢复，MUST NOT 归零
 
 ---
+
+
+---
+
+## 第 142 批修订：全量 CSV 包（单文件明文 ZIP）
+
+本章节**显式修订**第 511–515 行口径，旧文一字保留：那句
+「MUST NOT 在按钮、说明或帮助文本里引导使用者清库后用 CSV 重建」
+仍且仅适用于**旧 16 列 CSV**；新增的「全量 CSV 包」是另一条独立入口，
+允许「导出 → 系统清库 → 重建」，因为它不带任何 rowid、天然跨世代兼容，
+不需要 `ledgerEpoch`。历史文案里的「11 列 / 12 列」是当时表头，
+`CsvCodec.HEADER` 实际已为 16 列，两类格式 MUST NOT 混称。
+
+### Requirement: 全量 CSV 包导出与清库重建
+
+系统 SHALL 提供单文件明文 ZIP 全量包：`manifest.txt` + 8 张按表分的 CSV
+（accounts / categories / tags / records / budgets / templates /
+recurring_rules / aliases），包内引用只用稳定名与 `rowKey`。
+导出 SHALL 带账户期初余额、分类 `presetId`、流水精确时间戳 / 币种 /
+`excludeFromStats` / `linkedRecordId` / 优惠 / 手续费 / 来源幂等键 /
+`TRANSFER` 与 `SETTLEMENT`；MUST NOT 携带数据库 rowid。
+解析 SHALL 在写入前全量校验（缺表 / 缺列 / 行数不符 / 非法条目名整包拒绝）。
+
+#### Scenario: 清库后重建
+
+- **GIVEN** 系统清除数据后的全新库
+- **WHEN** 二次确认「将全量替换现有全部数据」并从全量包重建
+- **THEN** 复用 `importBackup` 单事务全量替换 + 外键校验 + 末尾重算余额
+- **AND** 主表 id 从 1 连续，预制分类沿用清单固定 id，手工分类从 100000 起连续
+- **AND** 规则 / 回收站 / 余额调整 / 分期计划 / 虚拟账本 / 偏好 / 自定义图标不迁移，manifest 明列
+
+#### Scenario: 旧格式零回归
+
+- **WHEN** 用旧 16 列 CSV 走「从 CSV 重建」或恢复旧加密备份
+- **THEN** 行为与第 142 批前一致；旧备份恢复回旧编号体系，与新体系互不混用
+
+### Requirement: 规则定义 MUST NOT 随全量 CSV 包迁移
+
+`definitionJson` 内嵌旧 id，迁移后规则可能静默误命中；规则组与定义
+SHALL 不进包，重建后由使用者手工重配。预算 / 模板 / 周期规则 SHALL 随包往返。

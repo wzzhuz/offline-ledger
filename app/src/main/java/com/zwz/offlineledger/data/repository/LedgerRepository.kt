@@ -2,6 +2,10 @@ package com.zwz.offlineledger.data.repository
 
 import com.zwz.offlineledger.data.local.CounterpartyNormalizer
 import androidx.room.withTransaction
+import com.zwz.offlineledger.backup.csv.FullCsvCodec
+import com.zwz.offlineledger.backup.csv.FullCsvKeys
+import com.zwz.offlineledger.backup.csv.FullCsvPlanner
+import com.zwz.offlineledger.backup.csv.FullCsvRebuildOutcome
 import com.zwz.offlineledger.backup.dto.BackupFile
 import com.zwz.offlineledger.backup.dto.BackupTag
 import com.zwz.offlineledger.backup.dto.BackupExtras
@@ -1698,4 +1702,188 @@ class LedgerRepository @Inject constructor(
         } ?: LedgerCurrency.DEFAULT
         return record.copy(currencyCode = cc)
     }
+
+    // ---------------------------------------------------------------
+    // 第 142 批：全量 CSV 包（单文件明文 ZIP）。
+    // 导出只做「实体 -> 稳定名行」投影，不带任何 rowid；重建复用 importBackup
+    // 的单事务全量替换，不新开第二套写库路径。
+    // ---------------------------------------------------------------
+    suspend fun exportFullCsvPackage(): ByteArray {
+        val accounts = accountDao.all()
+        val categories = categoryDao.all()
+        val records = recordDao.all()
+        val tags = db.tagDao().all()
+        val budgets = budgetDao.all()
+        val templates = templateDao.all()
+        val recurringRules = ruleDao.all()
+        val aliases = aliasDao.all()
+        val accountById = accounts.associateBy { it.id }
+        val categoryById = categories.associateBy { it.id }
+        val recordKeys = records.map { it.id.toString() }.toSet()
+        fun b(v: Boolean): String = if (v) "1" else "0"
+        fun n(v: Long?): String = v?.toString() ?: ""
+        fun s(v: String?): String = v ?: ""
+        fun accountKey(id: Long?): String = id?.let { accountById[it] }
+            ?.let { FullCsvKeys.account(it.name, it.cardLast4) }.orEmpty()
+        fun categoryKey(id: Long?): String = id?.let { categoryById[it] }?.let { c ->
+            val parent = c.parentId?.let { categoryById[it] }?.name
+            FullCsvKeys.category(c.type.name, parent, c.name)
+        }.orEmpty()
+        fun rootKeyOf(r: RecordEntity): String =
+            categoryKey(r.rootCategoryId ?: r.categoryId)
+
+        val accountRows = accounts.map { a ->
+            mapOf(
+                "key" to FullCsvKeys.account(a.name, a.cardLast4),
+                "name" to a.name,
+                "cardLast4" to s(a.cardLast4),
+                "type" to a.type.name,
+                "initialBalanceCents" to a.initialBalanceCents.toString(),
+                "currencyCode" to a.currencyCode,
+                "creditLimitCents" to n(a.creditLimitCents),
+                "includeInTotal" to b(a.includeInTotal),
+                "isArchived" to b(a.isArchived),
+                "sortOrder" to a.sortOrder.toString(),
+                "quickOrder" to a.quickOrder.toString(),
+                "cardKind" to s(a.cardKind),
+                "billingDay" to n(a.billingDay?.toLong()),
+                "repaymentMode" to s(a.repaymentMode),
+                "repaymentValue" to n(a.repaymentValue?.toLong()),
+                "billingDayIncluded" to b(a.billingDayIncluded),
+                "billingCycleEnabled" to b(a.billingCycleEnabled),
+                "billingCutoffHour" to n(a.billingCutoffHour?.toLong()),
+                "billingCycleTimelineRaw" to s(a.billingCycleTimelineRaw),
+                "iconRef" to s(a.iconRef)
+            )
+        }
+        val categoryRows = categories.map { c ->
+            val parentName = c.parentId?.let { categoryById[it] }?.name
+            mapOf(
+                "key" to FullCsvKeys.category(c.type.name, parentName, c.name),
+                "presetId" to (if (SeedData.isPresetCategoryId(c.id)) c.id.toString() else ""),
+                "name" to c.name,
+                "parentKey" to (parentName?.let {
+                    FullCsvKeys.category(c.type.name, null, it)
+                } ?: ""),
+                "type" to c.type.name,
+                "level" to c.level.toString(),
+                "iconName" to c.iconName,
+                "colorHex" to c.colorHex,
+                "sortOrder" to c.sortOrder.toString(),
+                "isArchived" to b(c.isArchived),
+                "enabled" to b(c.enabled)
+            )
+        }
+        val tagRows = tags.map { g ->
+            mapOf(
+                "key" to FullCsvKeys.tag(g.name),
+                "name" to g.name,
+                "sortOrder" to g.sortOrder.toString(),
+                "isArchived" to b(g.isArchived),
+                "createdAt" to g.createdAt.toString()
+            )
+        }
+        val recordRows = records.map { r ->
+            val childKey = if (r.categoryId != null && r.categoryId != r.rootCategoryId) {
+                categoryKey(r.categoryId)
+            } else ""
+            val tagsForRecord = db.tagDao().namesForRecord(r.id)
+                .map { FullCsvKeys.tag(it) }.joinToString("|")
+            mapOf(
+                "rowKey" to r.id.toString(),
+                "type" to r.type.name,
+                "amountCents" to r.amountCents.toString(),
+                "accountKey" to accountKey(r.fromAccountId),
+                "toAccountKey" to accountKey(r.toAccountId),
+                "categoryKey" to childKey,
+                "rootKey" to rootKeyOf(r),
+                "note" to r.note,
+                "description" to r.description,
+                "counterparty" to r.counterparty,
+                "importSource" to s(r.importSource),
+                "sourceId" to s(r.sourceId),
+                "timestamp" to r.timestamp.toString(),
+                "localDate" to r.localDate.toString(),
+                "yearMonth" to r.yearMonth.toString(),
+                "excludeFromStats" to b(r.excludeFromStats),
+                "linkedRowKey" to (r.linkedRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
+                "discountCents" to n(r.discountCents),
+                "feeCents" to n(r.feeCents),
+                "currencyCode" to r.currencyCode,
+                "tagKeys" to tagsForRecord
+            )
+        }
+        val budgetRows = budgets.map { x ->
+            mapOf(
+                "key" to x.id.toString(), "name" to x.name, "scope" to x.scope.name,
+                "categoryKey" to categoryKey(x.categoryId), "limitCents" to x.limitCents.toString(),
+                "sortOrder" to x.sortOrder.toString(), "isArchived" to b(x.isArchived),
+                "createdAt" to x.createdAt.toString()
+            )
+        }
+        val templateRows = templates.map { x ->
+            mapOf(
+                "key" to x.id.toString(), "name" to x.name, "type" to x.type.name,
+                "amountCents" to x.amountCents.toString(), "categoryKey" to categoryKey(x.categoryId),
+                "rootKey" to categoryKey(x.rootCategoryId ?: x.categoryId),
+                "accountKey" to accountKey(x.fromAccountId), "toAccountKey" to accountKey(x.toAccountId),
+                "note" to x.note, "excludeFromStats" to b(x.excludeFromStats),
+                "sortOrder" to x.sortOrder.toString(), "isArchived" to b(x.isArchived),
+                "createdAt" to x.createdAt.toString(), "counterparty" to x.counterparty
+            )
+        }
+        val recurringRows = recurringRules.map { x ->
+            mapOf(
+                "key" to x.id.toString(), "name" to x.name, "type" to x.type.name,
+                "amountCents" to x.amountCents.toString(), "categoryKey" to categoryKey(x.categoryId),
+                "rootKey" to categoryKey(x.rootCategoryId ?: x.categoryId),
+                "accountKey" to accountKey(x.fromAccountId), "toAccountKey" to accountKey(x.toAccountId),
+                "note" to x.note, "excludeFromStats" to b(x.excludeFromStats),
+                "cadence" to x.cadence.name, "dayOfMonth" to x.dayOfMonth.toString(),
+                "dayOfWeek" to x.dayOfWeek.toString(), "anchorLocalDate" to x.anchorLocalDate.toString(),
+                "lastGeneratedLocalDate" to (x.lastGeneratedLocalDate?.toString() ?: ""),
+                "isEnabled" to b(x.isEnabled), "createdAt" to x.createdAt.toString(),
+                "counterparty" to x.counterparty
+            )
+        }
+        val aliasRows = aliases.map { a ->
+            mapOf("pattern" to a.pattern, "shortName" to a.shortName)
+        }
+        val tables = mapOf(
+            FullCsvCodec.ACCOUNTS to accountRows,
+            FullCsvCodec.CATEGORIES to categoryRows,
+            FullCsvCodec.TAGS to tagRows,
+            FullCsvCodec.RECORDS to recordRows,
+            FullCsvCodec.BUDGETS to budgetRows,
+            FullCsvCodec.TEMPLATES to templateRows,
+            FullCsvCodec.RECURRING_RULES to recurringRows,
+            FullCsvCodec.ALIASES to aliasRows
+        )
+        return FullCsvCodec.encode(tables, System.currentTimeMillis())
+    }
+
+    /**
+     * 从全量 CSV 包重建：先纯 JVM 全量校验，再把稳定名行翻成 BackupFile，
+     * 整条复用 importBackup 的事务 / 外键 / 重算，不新开写库路径。
+     * 清 sqlite_sequence 让新库 id 从 1 连续（预制分类仍沿用清单固定 id）。
+     */
+    suspend fun rebuildFromFullCsvPackage(bytes: ByteArray): FullCsvRebuildOutcome = db.withTransaction {
+        val pkg = FullCsvCodec.decode(bytes)
+        val file = FullCsvPlanner.toBackupFile(pkg)
+        db.openHelper.writableDatabase.execSQL("DELETE FROM sqlite_sequence")
+        importBackup(file)
+        // 偏好里的默认账户 id 不属于本包，MUST NOT 指向重建后的新账户。
+        prefs.defaultAccountId = 0L
+        FullCsvRebuildOutcome(
+            accounts = file.payload.accounts.size,
+            categories = file.payload.categories.size,
+            records = file.payload.records.size,
+            tags = file.payload.tags.size,
+            budgets = file.payload.budgets.size,
+            templates = file.payload.templates.size,
+            recurringRules = file.payload.recurringRules.size,
+            aliases = file.payload.counterpartyAliases.size
+        )
+    }
+
 }

@@ -10,6 +10,7 @@ import com.zwz.offlineledger.backup.csv.CsvFormat
 import com.zwz.offlineledger.backup.csv.CsvParseResult
 import com.zwz.offlineledger.backup.csv.CsvRebuildOutcome
 import com.zwz.offlineledger.backup.csv.CsvRow
+import com.zwz.offlineledger.backup.csv.FullCsvCodec
 import com.zwz.offlineledger.backup.csv.ImportCandidate
 import com.zwz.offlineledger.core.DataRefreshBus
 import com.zwz.offlineledger.backup.csv.FireflyAccountChoice
@@ -106,6 +107,9 @@ data class SettingsState(
     val pickerError: String = "",
     /** 第 135 批：null = 没在扫描；空表 = 目录里一份 .olbk 都没有。 */
     val backupScan: List<BackupCandidate>? = null,
+    /** 第 142 批：全量 CSV 包待确认字节，只在内存，不落盘。 */
+    val fullCsvPendingBytes: ByteArray? = null,
+    val fullCsvSummary: String = "",
     /** 第 135 批：用户明确选中的备份名；1 份时扫描即自动确定，≥2 份时点选。 */
     val selectedBackupName: String? = null
 )
@@ -1053,4 +1057,106 @@ class SettingsViewModel(
 
     /** 供 UI 显示默认阈值，避免有人把偏好写成非法值后界面一片空白。 */
     val defaultThresholdCents: Long = Reconciliation.TAIL_DIFFERENCE_THRESHOLD_CENTS
+
+    // ---------------------------------------------------------------
+    // 第 142 批：全量 CSV 包（单文件明文 ZIP）导出 / 重建。
+    // 与「导出 CSV」是两条独立路径：那个只投影流水供 Excel 核对；
+    // 这个按表带账户 / 分类 / 标签 / 流水 / 预算 / 模板 / 周期规则 / 别名。
+    // ---------------------------------------------------------------
+    fun exportFullCsvTo(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val bytes = repository.exportFullCsvPackage()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: throw IllegalStateException("无法打开所选位置的输出流")
+                    "已导出全量 CSV 包（单文件明文 ZIP，" + bytes.size + " 字节）。" +
+                        "不含规则 / 回收站 / 分期计划 / 偏好 / 自定义图标，重建后请手工补。"
+                }
+                _state.update { st -> st.copy(busy = false, message = result) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "导出失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    /** 只解析与预览，进入待确认状态时不写任何数据。 */
+    fun readFullCsvPlan(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(
+                busy = true, message = "", error = "",
+                fullCsvPendingBytes = null, fullCsvSummary = ""
+            ) }
+            try {
+                val pair = withContext(Dispatchers.IO) {
+                    val data = context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes()
+                    } ?: throw IllegalStateException("无法打开所选文件")
+                    val pkg = FullCsvCodec.decode(data)
+                    val t = pkg.tables
+                    val summary = "账户 " + (t[FullCsvCodec.ACCOUNTS]?.size ?: 0) +
+                        " · 分类 " + (t[FullCsvCodec.CATEGORIES]?.size ?: 0) +
+                        " · 流水 " + (t[FullCsvCodec.RECORDS]?.size ?: 0) +
+                        " · 标签 " + (t[FullCsvCodec.TAGS]?.size ?: 0) +
+                        " · 预算 " + (t[FullCsvCodec.BUDGETS]?.size ?: 0) +
+                        " · 模板 " + (t[FullCsvCodec.TEMPLATES]?.size ?: 0) +
+                        " · 周期规则 " + (t[FullCsvCodec.RECURRING_RULES]?.size ?: 0)
+                    data to summary
+                }
+                _state.update { st -> st.copy(
+                    busy = false,
+                    fullCsvPendingBytes = pair.first,
+                    fullCsvSummary = pair.second
+                ) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "全量 CSV 包校验失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    fun cancelFullCsvRebuild() {
+        _state.update { st -> st.copy(
+            fullCsvPendingBytes = null, fullCsvSummary = ""
+        ) }
+    }
+
+    /** 确认后单事务全量替换；失败整体回滚（Repository 内保证）。 */
+    fun confirmFullCsvRebuild() {
+        val bytes = _state.value.fullCsvPendingBytes ?: return
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repository.rebuildFromFullCsvPackage(bytes)
+                }
+                DataRefreshBus.notifyChanged()
+                _state.update { st -> st.copy(
+                    busy = false,
+                    fullCsvPendingBytes = null,
+                    fullCsvSummary = "",
+                    message = "全量 CSV 包重建完成：账户 " + outcome.accounts +
+                        " · 分类 " + outcome.categories + " · 流水 " + outcome.records +
+                        " · 标签 " + outcome.tags + " · 预算 " + outcome.budgets +
+                        " · 模板 " + outcome.templates + " · 周期规则 " + outcome.recurringRules +
+                        " · 别名 " + outcome.aliases + "；主表 id 从 1 连续，余额已重算。" +
+                        "规则 / 回收站 / 分期计划 / 偏好未迁移，请手工补。"
+                ) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "重建失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
 }

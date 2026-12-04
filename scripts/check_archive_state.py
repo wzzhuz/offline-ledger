@@ -25,11 +25,24 @@ NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
 def main():
     e = []
 
-    # ---- 1. 活跃 change 必须为 0 ----
+    # ---- 1. 归档后只允许「当期新建」的活跃 change（第 142 批翻转） ----
+    # 第 141 批归档完成那一刻活跃必须为 0；但此后新开批次当然要新建活跃 change，
+    # 把「0」写成永久断言会把正常开发流程判成回归（第 141 批 design 登记的
+    # 「活跃期 vs 归档期语义相反」教训）。守护改为：只允许白名单当期批次，
+    # 且四件套齐全；历史 17 个 change 回流一律报错。
+    CURRENT_ACTIVE = {"full-csv-roundtrip": "第 142 批当期"}
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
-    if active:
-        e.append("仍有活跃 change 未归档：%s" % active)
+    for n in active:
+        if n not in CURRENT_ACTIVE:
+            e.append("非当期活跃 change 未归档：%s" % n)
+            continue
+        d = CH / n
+        for f in ["proposal.md", "design.md", "tasks.md"]:
+            if not (d / f).is_file():
+                e.append("当期活跃 change 缺 %s：%s" % (f, n))
+        if not (d / "specs").is_dir():
+            e.append("当期活跃 change 缺 specs/：%s" % n)
 
     # ---- 2. 17 个归档目录四件套齐 ----
     for n in NAMES:
@@ -83,7 +96,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃 0 / 归档 17 / 主 spec 零重复标题 / "
+    print("check_archive_state: PASS（活跃仅当期 / 归档 17 / 主 spec 零重复标题 / "
           "脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 

@@ -114,6 +114,7 @@ jobs:
           python3 scripts/check_record_source.py
           python3 scripts/check_extra_amount.py
           python3 scripts/check_complete_backup_payload.py
+          python3 scripts/check_full_csv.py
           python3 scripts/check_settings_tag_ia.py
           python3 scripts/check_backup_folder_shortcut.py
           python3 scripts/check_version_single_source.py

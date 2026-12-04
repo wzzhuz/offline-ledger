@@ -43,7 +43,9 @@ WRITE_METHODS = [
     # 第 35 批：自有 CSV 重建专用写路径
     'rebuildFromOwnCsv',
     # 第 121 批：老库显式补种预制分类（单事务 + 二次校验 id）
-    'importPresetCategories'
+    'importPresetCategories',
+    # 第 142 批：全量 CSV 包重建（复用 importBackup，外层仍是 withTransaction）
+    'rebuildFromFullCsvPackage'
 ]
 
 TEMPLATE_SQL_COLS = [
