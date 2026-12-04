@@ -96,3 +96,47 @@ DB 单事务提交成功后 SHALL 才把 PNG 写进 `filesDir`，再按实际落
 
 **理由**：DTO 新增的是全部带默认值的可选字段，旧备份解析不受影响；
 信封一旦改动会破坏 v1 起的所有兼容测试。
+
+
+---
+
+## 第 135 批 delta：目录里多份备份 MUST 由用户选择
+
+### Requirement: 恢复前 MUST 列出目录备份并让用户明确选择
+
+从文件夹恢复时，系统 SHALL 先列出该目录全部 `.olbk` 备份：
+
+- **0 个**：SHALL 明确提示「没有找到 .olbk；自动快照是 .ledgerbak」，
+  并 SHALL 提供前往自动快照页的出口；MUST NOT 把 `.ledgerbak` 混入本入口。
+- **1 个**：SHALL 直接进入口令确认（零新增步骤），但口令弹窗
+  SHALL 显示「将恢复：文件名」。
+- **≥2 个**：SHALL 弹选择清单，每行含文件名 / 大小 / 修改时间 /
+  是否带配套图标包，按 `COLUMN_LAST_MODIFIED` 倒序；provider 不提供时间时
+  SHALL 退回文件名倒序。MUST NOT 静默选固定名、MUST NOT 按字典序默认取第一个。
+
+选中后 SHALL 精确按该名字取文件与派生图标包；恢复结果 SHALL 写明
+「恢复自 文件名」。取消选择 SHALL NOT 触发任何写操作。
+
+第 134 批 `findBackup` 的「固定名一票否决 + 字典序倒序取第一个」正式翻转。
+
+##### Scenario: 两份备份选旧档
+
+- **GIVEN** 目录里有 `offline-ledger-backup.olbk`（旧）与 `备份-12月.olbk`（新），
+  两者各有配套图标包
+- **WHEN** 点「从文件夹恢复」并选中 `offline-ledger-backup.olbk`
+- **THEN** 弹窗显示「将恢复：offline-ledger-backup.olbk」
+- **AND** 恢复的是旧档数据、用的是旧档派生的图标包
+- **AND** 结果摘要写明「恢复自 offline-ledger-backup.olbk」
+
+##### Scenario: 目录里没有数据备份
+
+- **GIVEN** 目录里只有自动快照 `.ledgerbak`
+- **WHEN** 点「从文件夹恢复」
+- **THEN** 提示去自动快照页，账本零改动，MUST NOT 报「解密失败」之类误导性错误
+
+### 不变契约（留痕）
+
+导出 SHALL 仍是同名覆盖 `offline-ledger-backup.olbk`，
+**MUST NOT** 改成时间戳留历史（要历史请用自动快照，保留 7 份）。
+备份 `CURRENT` SHALL 保持 13、信封四头与加密编解码 SHALL 不改、
+表结构 SHALL 不改。本批是 UI 层决策，不是备份格式变更。

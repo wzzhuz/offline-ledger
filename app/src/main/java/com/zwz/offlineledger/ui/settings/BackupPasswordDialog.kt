@@ -33,6 +33,8 @@ enum class PasswordMode { EXPORT, IMPORT }
 fun BackupPasswordDialog(
     mode: PasswordMode,
     initialPassphrase: CharArray? = null,
+    /** 第 135 批：IMPORT 时显示用户选中的文件名，不再盲恢复。 */
+    targetName: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (CharArray, Boolean) -> Unit
 ) {
@@ -49,6 +51,13 @@ fun BackupPasswordDialog(
         title = { Text(if (isImport) "从加密备份恢复" else "导出加密备份") },
         text = {
             Column {
+                if (isImport && !targetName.isNullOrBlank()) {
+                    Text(
+                        text = "将恢复：" + targetName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral
+                    )
+                }
                 if (isImport) {
                     Text(
                         text = "将全量替换现有全部数据。当前账本会被覆盖，此操作不可撤销。",

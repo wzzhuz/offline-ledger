@@ -30,6 +30,7 @@ import com.zwz.offlineledger.backup.csv.FireflyMapping
 import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.BackupImporter
 import com.zwz.offlineledger.backup.folder.BackupFolderIo
+import com.zwz.offlineledger.backup.folder.BackupFolderIo.BackupCandidate
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -103,7 +104,11 @@ data class SettingsState(
     val sortDraftChildIds: Map<Long, List<Long>> = emptyMap(),
     val sortDirty: Boolean = false,
     /** 第 55 批：分类选择页的同父级重名提示。 */
-    val pickerError: String = ""
+    val pickerError: String = "",
+    /** 第 135 批：null = 没在扫描；空表 = 目录里一份 .olbk 都没有。 */
+    val backupScan: List<BackupCandidate>? = null,
+    /** 第 135 批：用户明确选中的备份名；1 份时扫描即自动确定，≥2 份时点选。 */
+    val selectedBackupName: String? = null
 )
 
 class SettingsViewModel(
@@ -227,20 +232,55 @@ class SettingsViewModel(
         }
     }
 
-    /** 第 134 批：从**文件夹**恢复；uri 是目录 tree Uri。任一步失败都不写账本。 */
-    fun importFrom(context: Context, uri: Uri, passphrase: CharArray) {
+    /** 第 135 批：选完目录先列候选；0 / 1 / ≥2 三种分支由 UI 收口。 */
+    fun scanBackups(context: Context, treeUri: Uri) {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                BackupFolderIo.listBackups(context, treeUri)
+            }
+            _state.update { st -> st.copy(
+                backupScan = list,
+                // 只有唯一一份时才自动确定；多份 MUST 留给用户点，不静默默认。
+                selectedBackupName = if (list.size == 1) list[0].name else null
+            ) }
+        }
+    }
+
+    fun pickBackup(name: String) {
+        _state.update { st -> st.copy(
+            backupScan = null, selectedBackupName = name
+        ) }
+    }
+
+    fun clearBackupScan() {
+        _state.update { st -> st.copy(backupScan = null) }
+    }
+
+    fun cancelBackupChoice() {
+        _state.update { st -> st.copy(
+            backupScan = null, selectedBackupName = null
+        ) }
+    }
+
+    /** 读当前值，避免 Composable 回调捕获过期 composition 的 state。 */
+    fun currentSelectedBackupName(): String? = _state.value.selectedBackupName
+
+    /** 第 134/135 批：从**文件夹**恢复用户明确选中的那一份；任一步失败都不写账本。 */
+    fun importFrom(context: Context, uri: Uri, backupName: String, passphrase: CharArray) {
         viewModelScope.launch {
             _state.update { st -> st.copy(busy = true, message = "", error = "") }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val (name, backupUri) = BackupFolderIo.findBackup(context, uri)
-                        ?: throw IllegalStateException("所选文件夹里没有找到 .olbk 备份文件")
-                    // 图标是可选增强：先扫描同目录，找不到 / 损坏都只降级，不阻断数据。
-                    val icons = BackupFolderIo.readIconPack(context, uri, name)
+                    val backupUri = BackupFolderIo.backupUriByName(context, uri, backupName)
+                        ?: throw IllegalStateException("所选文件夹里找不到：$backupName")
+                    // 图标按**选中那份**的实际文件名派生；找不到 / 损坏都只降级。
+                    val icons = BackupFolderIo.readIconPack(context, uri, backupName)
                     val blob = context.contentResolver.openInputStream(backupUri)?.use {
                         it.readBytes()
                     } ?: throw IllegalStateException("无法读取备份文件")
-                    BackupFolderIo.restore(context, repository, blob, passphrase, icons)
+                    BackupFolderIo.restore(
+                        context, repository, blob, passphrase, icons, backupName
+                    )
                 }
                 DataRefreshBus.notifyChanged()
                 loadCategories()

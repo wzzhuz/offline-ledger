@@ -3530,3 +3530,39 @@ spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 
 - **真机验收仍留 `[ ]`**：`complete-backup-payload` §5 九项；
   v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
   第 128 批五项按约定全部不动。
+
+
+## 第 135 批（v0.2.114）：目录里多份备份不再静默挑
+
+**触发**：使用者看到 v0.2.113 新包后问「备份目录下有多个备份文件，
+恢复时候也没让选择恢复哪个，会怎么选择」。
+
+**第 134 批实况**：`BackupFolderIo.findBackup()` 有
+`offline-ledger-backup.olbk` 就永远选它，否则按**文件名字典序倒序**取第一个；
+页面不显示选了哪份、结果不写文件名。目录里多份通常来自手动复制/重命名、
+或升级前旧版单文件导出攒下的 `.olbk`。把自动快照目录当备份目录选时反而
+报「没找到」——因为快照是 `.ledgerbak`，过滤不认。
+
+**使用者拍板**：Q1 = A（多个才列清单）、Q2 按修改时间倒序、
+Q3 明确提示去自动快照页、Q4 照旧出包。
+
+| 份数 | 行为 |
+|---|---|
+| 0 | 提示「没有 .olbk；自动快照是 .ledgerbak」+「去自动快照」按钮 |
+| 1 | 直接进密码弹窗，显示「将恢复：xxx.olbk」 |
+| ≥2 | `BackupChoiceDialog`：文件名 / 大小 / 修改时间 / 是否带图标包，按 `COLUMN_LAST_MODIFIED` 倒序（取不到退回文件名倒序），点选才恢复 |
+
+新增 `BackupCandidate` / `listBackups()` / `backupUriByName()` /
+`describeCandidate()`；删除 `findBackup`。
+`SettingsViewModel` 加 `scanBackups / pickBackup / clearBackupScan /
+cancelBackupChoice / currentSelectedBackupName`；`selectedBackupName` 放 state
+而非 `remember`，避免密码弹窗 `onConfirm` 捕获过期 composition。
+恢复结果补「恢复自 xxx」，快照恢复同款传名。
+
+**零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+加密编解码 / 图标包格式 / 导出同名覆盖语义 / 统计口径全部不动；
+v0.2.113 可直接覆盖 v0.2.114。新断言加进已挂双 workflow 的
+`check_complete_backup_payload.py`，**不插 workflow 行**（避开第 131 批缩进事故）。
+
+四件套追加第 135 批段落、`backup-restore` 主 spec 修订段落、活文档
+§7.116 记「全量替换类操作 MUST NOT 静默默认；单份也要显示文件名」。

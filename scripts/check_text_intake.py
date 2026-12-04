@@ -144,8 +144,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.113"' not in gd_raw:
-        e.append("版本号未升 0.2.113")
+    if 'defaultVersionName = "0.2.114"' not in gd_raw:
+        e.append("版本号未升 0.2.114")
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -468,8 +468,8 @@ def main():
                        ("openspec/changes/add-discount-and-fee/tasks.md", "真机回填（2026-12-03）")]:
         if k130 not in C(p130):
             e.append("文档未登记第 130 批：" + p130)
-    if 'defaultVersionName = "0.2.113"' not in C("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.113")
+    if 'defaultVersionName = "0.2.114"' not in C("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.114")
 
     if e:
         print("check_text_intake: FAIL")

@@ -95,8 +95,8 @@ def main():
         if "python3 scripts/check_balance_adjustment.py" not in C(wf):
             e.append("双 workflow 未挂新脚本：" + wf)
     gd = C("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.113"' not in gd:
-        e.append("版本号未升 0.2.113")
+    if 'defaultVersionName = "0.2.114"' not in gd:
+        e.append("版本号未升 0.2.114")
     db = C(str(MAIN / "data/local/AppDatabase.kt"))
     # 第 131 批是零改表；第 132 批 Q1=D 明确改表（使用者：还是测试数据、不考虑升级）。
     if "version = 13," not in db:

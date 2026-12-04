@@ -164,7 +164,10 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
                     val icons = if (tree != null && name != null) {
                         BackupFolderIo.readIconPack(context, tree, name)
                     } else null
-                    BackupFolderIo.restore(context, repository, blob, pass, icons)
+                    BackupFolderIo.restore(
+                        context, repository, blob, pass, icons,
+                        name ?: "快照"
+                    )
                 }
                 DataRefreshBus.notifyChanged()
                 _state.update { st -> st.copy(busy = false, message = text) }

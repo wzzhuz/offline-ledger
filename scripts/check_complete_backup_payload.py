@@ -110,7 +110,7 @@ def main():
         e.append("OpenDocumentTree MUST 以 null 起始目录启动")
     svm = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
     for k in ["BackupFolderIo.captureExtras", "repository.exportSnapshot(extras)",
-              "BackupFolderIo.findBackup", "BackupFolderIo.readIconPack",
+              "BackupFolderIo.backupUriByName", "BackupFolderIo.readIconPack",
               "BackupFolderIo.restore"]:
         if k not in svm:
             e.append("SettingsViewModel 缺目录化要素：" + k)
@@ -158,13 +158,63 @@ def main():
         if k not in C(p):
             e.append("文档未登记：" + p)
 
+    # ---- 第 135 批：多份备份 MUST 列清单，MUST NOT 静默挑 ----
+    svm2 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
+    pages2 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
+    io2 = C("app/src/main/java/com/zwz/offlineledger/backup/folder/BackupFolderIo.kt")
+    for k in ["data class BackupCandidate", "fun listBackups(",
+              "fun backupUriByName(", "describeCandidate(",
+              "COLUMN_LAST_MODIFIED", "hasIconPack"]:
+        if k not in io2:
+            e.append("BackupFolderIo 缺候选清单要素：" + k)
+    if "fun findBackup(" in io2 or "BackupFolderIo.findBackup" in svm2:
+        e.append("第 134 批静默挑选 MUST 删除：findBackup")
+    if "rows.sortedByDescending { it.name }" not in io2:
+        e.append("provider 不给修改时间时 MUST 退回文件名倒序")
+    for k in ["fun scanBackups(", "fun pickBackup(", "fun cancelBackupChoice(",
+              "selectedBackupName = if (list.size == 1)",
+              "fun importFrom(context: Context, uri: Uri, backupName: String"]:
+        if k not in svm2:
+            e.append("SettingsViewModel 缺第 135 批要素：" + k)
+    if "list.size == 1" not in svm2 or "list.size >= 2" in svm2:
+        e.append("扫描只应在唯一一份时自动确定，多份 MUST 留 UI")
+    for k in ["vm.scanBackups(context, uri)", "state.backupScan?.let",
+              "scan.isEmpty()", "scan.size >= 2", "BackupChoiceDialog(",
+              "此文件夹没有备份", "自动快照", "将恢复",
+              "vm.currentSelectedBackupName()"]:
+        # 「将恢复」在弹窗文件里，单独查
+        target = C("app/src/main/java/com/zwz/offlineledger/ui/settings/BackupPasswordDialog.kt") if k == "将恢复" else pages2
+        if k not in target:
+            e.append("SettingsPages / 弹窗缺第 135 批要素：" + k)
+    if "onCancel = { vm.cancelBackupChoice(); pendingUri = null }" not in pages2:
+        e.append("取消选择 MUST NOT 触发写操作")
+    if "BackupFolderIo.restore(context, repository, blob, pass, icons)" in C(
+        "app/src/main/java/com/zwz/offlineledger/ui/settings/SnapshotSettingsScreen.kt"
+    ):
+        e.append("快照恢复 MUST 传文件名")
+    if 'append(" 恢复自 ").append(backupName)' not in io2:
+        e.append("恢复结果 MUST 写明恢复自哪一份")
+    # 导出覆盖语义与零改表没被本批带偏
+    if "const val BACKUP_NAME = \"offline-ledger-backup.olbk\"" not in io2:
+        e.append("导出 MUST 仍是同名覆盖，不改成时间戳留历史")
+    if "const val CURRENT: Int = 13" not in env:
+        e.append("本批 MUST NOT 动备份格式版本")
+    for p, k in [
+        ("openspec/changes/complete-backup-payload/design.md", "第 135 批"),
+        ("openspec/specs/backup-restore/spec.md", "第 135 批修订"),
+        ("openspec/project.md", "第 135 批"),
+        ("docs/页面优化经验与避坑指南.md", "§7.116"),
+    ]:
+        if k not in C(p):
+            e.append("文档未登记第 135 批：" + p)
+
     if e:
         for x in e:
             print("  FAIL", x)
         print("check_complete_backup_payload: %d 项失败" % len(e))
         return 1
     print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
-          "目录化 / 可选明文图标包 / 零改表 / 0.2.113）")
+          "目录化 / 可选明文图标包 / 零改表 / 0.2.114）")
     return 0
 
 

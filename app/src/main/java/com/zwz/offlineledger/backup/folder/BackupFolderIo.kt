@@ -1,6 +1,10 @@
 package com.zwz.offlineledger.backup.folder
 
 import android.content.Context
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.zwz.offlineledger.backup.BackupImporter
@@ -120,12 +124,68 @@ object BackupFolderIo {
         return displayNameOf(context, uri) ?: BACKUP_NAME
     }
 
-    /** 找主备份：优先固定名，否则取按名倒序的第一个 .olbk。 */
-    fun findBackup(context: Context, treeUri: Uri): Pair<String, Uri>? {
-        val all = list(context, treeUri)
-        all[BACKUP_NAME]?.let { return BACKUP_NAME to it }
-        return all.filterKeys { it.endsWith(BACKUP_EXT) }
-            .toList().sortedByDescending { it.first }.firstOrNull()
+    /**
+     * 第 135 批：目录里的一份可选备份。
+     * 翻转第 134 批「固定名一票否决 / 字典序静默挑一个」——恢复是全项目
+     * 破坏性最大的操作，MUST NOT 替用户挑；≥2 个时由 UI 列清单让用户点。
+     */
+    data class BackupCandidate(
+        val name: String,
+        val uri: Uri,
+        val sizeBytes: Long,
+        val lastModified: Long,
+        val hasIconPack: Boolean
+    )
+
+    /** 列出目录全部 .olbk：按修改时间倒序；provider 不给时间时退回文件名倒序。 */
+    fun listBackups(context: Context, treeUri: Uri): List<BackupCandidate> {
+        val names = list(context, treeUri)
+        val resolver = context.contentResolver
+        val children = childrenUri(treeUri)
+        val rows = mutableListOf<BackupCandidate>()
+        resolver.query(
+            children,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            ),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: continue
+                if (!name.endsWith(BACKUP_EXT)) continue
+                rows += BackupCandidate(
+                    name = name,
+                    uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
+                    sizeBytes = c.getLong(2),
+                    lastModified = c.getLong(3),
+                    hasIconPack = names.containsKey(IconPackCodec.iconsNameFor(name))
+                )
+            }
+        }
+        return if (rows.all { it.lastModified <= 0L }) {
+            rows.sortedByDescending { it.name }
+        } else {
+            rows.sortedWith(
+                compareByDescending<BackupCandidate> { it.lastModified }
+                    .thenByDescending { it.name }
+            )
+        }
+    }
+
+    /** 精确按用户选中的名字取 Uri；MUST NOT 再按固定名或字典序兜底。 */
+    fun backupUriByName(context: Context, treeUri: Uri, name: String): Uri? =
+        list(context, treeUri)[name]
+
+    fun describeCandidate(c: BackupCandidate): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT)
+        fmt.timeZone = TimeZone.getTimeZone("Asia/Shanghai")
+        val size = if (c.sizeBytes > 0L) "${c.sizeBytes / 1024} KB" else "大小未知"
+        val time = if (c.lastModified > 0L) fmt.format(Date(c.lastModified)) else "时间未知"
+        return "$size · $time" + if (c.hasIconPack) " · 带图标包" else ""
     }
 
     // --------------------------------------------------------------- 图标包
@@ -208,7 +268,7 @@ object BackupFolderIo {
         blob: ByteArray,
         passphrase: CharArray,
         iconEntries: List<IconPackCodec.IconEntry>?,
-        extrasTreeUri: Uri? = null
+        backupName: String
     ): String {
         val json = SecureBackupCodec.decode(blob, passphrase)
         val file = BackupImporter.decode(json)
@@ -233,7 +293,7 @@ object BackupFolderIo {
             if (dropped > 0) append(" ").append(dropped).append(" 个图标关联已降级。")
             if (file.payload.preferences != null) append(" 已恢复记账配置偏好。")
             if (file.payload.virtualBooks != null) append(" 已恢复虚拟账本定义。")
-            if (extrasTreeUri != null) append(" （图标包与虚拟账本均从同一目录读取）")
+            append(" 恢复自 ").append(backupName).append("。")
         }
     }
 }

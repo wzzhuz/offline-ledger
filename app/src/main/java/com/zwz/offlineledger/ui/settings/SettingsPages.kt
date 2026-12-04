@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -181,7 +182,8 @@ fun BackupSettingsScreen(
     ) { uri ->
         if (uri != null) {
             pendingUri = uri
-            passwordMode = PasswordMode.IMPORT
+            // 第 135 批：先列目录里的备份，不再静默挑一份。
+            vm.scanBackups(context, uri)
         }
     }
     val csvExportLauncher = rememberLauncherForActivityResult(
@@ -380,12 +382,62 @@ fun BackupSettingsScreen(
         )
     }
 
+    // ---------------------------------------------------------- 第 135 批：备份选择
+    state.backupScan?.let { scan ->
+        when {
+            scan.isEmpty() -> {
+                // Q3：0 份时说清「这里只认 .olbk」，并给出去自动快照页的出口。
+                AlertDialog(
+                    onDismissRequest = { vm.cancelBackupChoice(); pendingUri = null },
+                    title = { Text("此文件夹没有备份") },
+                    text = {
+                        Text(
+                            "没有找到 .olbk 备份文件。自动快照是 .ledgerbak，" +
+                                "请到「自动快照」页选择恢复。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.cancelBackupChoice(); pendingUri = null; onOpenSnapshots()
+                        }) { Text("去自动快照") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            vm.cancelBackupChoice(); pendingUri = null
+                        }) { Text("取消") }
+                    }
+                )
+            }
+            scan.size >= 2 -> {
+                BackupChoiceDialog(
+                    candidates = scan,
+                    onPick = { name ->
+                        vm.pickBackup(name)
+                        passwordMode = PasswordMode.IMPORT
+                    },
+                    onCancel = { vm.cancelBackupChoice(); pendingUri = null }
+                )
+            }
+            else -> {
+                // 唯一一份：零打扰直接进密码弹窗，名字已由 scanBackups 确定。
+                LaunchedEffect(scan) {
+                    vm.clearBackupScan()
+                    passwordMode = PasswordMode.IMPORT
+                }
+            }
+        }
+    }
+
     passwordMode?.let { mode ->
         BackupPasswordDialog(
             mode = mode,
+            targetName = if (mode == PasswordMode.IMPORT) state.selectedBackupName else null,
             initialPassphrase = com.zwz.offlineledger.backup.snapshot
                 .SnapshotPrefs.loadPassphrase(context),
-            onDismiss = { passwordMode = null; pendingUri = null },
+            onDismiss = {
+                passwordMode = null; pendingUri = null; vm.cancelBackupChoice()
+            },
             onConfirm = { pass, rememberOnDevice ->
                 val uri = pendingUri
                 if (uri != null) {
@@ -394,7 +446,10 @@ fun BackupSettingsScreen(
                             .SnapshotPrefs.savePassphrase(context, pass)
                     }
                     if (mode == PasswordMode.EXPORT) vm.exportTo(context, uri, pass)
-                    else vm.importFrom(context, uri, pass)
+                    else {
+                        val name = vm.currentSelectedBackupName()
+                        if (name != null) vm.importFrom(context, uri, name, pass)
+                    }
                 }
                 passwordMode = null
                 pendingUri = null
@@ -615,4 +670,43 @@ fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             "本机导入图标 · 查看引用 / 清理未使用 · 预制 26 个随 APK 内置"
         ) { onOpen("account-icons") }
     }
+}
+
+
+/**
+ * 第 135 批：目录里 ≥2 份 .olbk 时的选择清单。
+ * 按修改时间倒序（BackupFolderIo 已排好），每行带大小 / 时间 / 是否带图标包；
+ * 点选后才进密码弹窗，取消 MUST NOT 触发任何写操作。
+ */
+@Composable
+private fun BackupChoiceDialog(
+    candidates: List<com.zwz.offlineledger.backup.folder.BackupFolderIo.BackupCandidate>,
+    onPick: (String) -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("选择要恢复的备份") },
+        text = {
+            LazyColumn {
+                items(candidates) { c ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(c.name) }
+                            .padding(vertical = 10.dp)
+                    ) {
+                        Text(c.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(
+                            com.zwz.offlineledger.backup.folder.BackupFolderIo
+                                .describeCandidate(c),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onCancel) { Text("取消") } }
+    )
 }

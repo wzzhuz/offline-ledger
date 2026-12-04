@@ -54,3 +54,30 @@
 > push CI `47235834295` 全绿（单次提交、无修复）→ release `47236523999` 全绿 →
 > tag `v0.2.113` / 附件 `offline-ledger-v0.2.113-release-6d3f8939.apk`
 > 3,739,280 B / 坚果云 success。**零改表，v0.2.112 可直接覆盖**。
+
+
+---
+
+## 第 135 批追加任务（v0.2.114）：多份备份选择
+
+- [x] 6.1 `BackupCandidate`（名字 / Uri / 大小 / 修改时间 / 是否带图标包）+ `listBackups()`
+- [x] 6.2 `backupUriByName()` 精确取名，删除第 134 批 `findBackup` 静默挑选
+- [x] 6.3 `SettingsViewModel.scanBackups / pickBackup / clearBackupScan / cancelBackupChoice / currentSelectedBackupName`
+- [x] 6.4 `SettingsPages` 0 份提示（含「去自动快照」）/ 1 份直进 / ≥2 份 `BackupChoiceDialog`
+- [x] 6.5 `BackupPasswordDialog` 加 `targetName`，IMPORT 显示「将恢复：xxx」
+- [x] 6.6 `importFrom` 接选中名；`restore` 结果补「恢复自 xxx」；快照恢复同款
+- [x] 6.7 `check_complete_backup_payload.py` 加第 135 批断言、翻转 `findBackup` 断言
+- [x] 6.8 delta / 主 spec / `project.md` / 活文档 §7.116；版本号 `0.2.113 → 0.2.114`
+- [x] 6.9 零改表：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 / 导出覆盖语义不动
+
+> **第 135 批真机待验（全部 `[ ]`）**：
+> - [ ] 7.1 目录 0 份 → 提示准确，点「去自动快照」能跳到快照页
+> - [ ] 7.2 目录 1 份 → 不弹清单直接进密码框，且显示「将恢复：xxx.olbk」
+> - [ ] 7.3 目录 2 份 → 弹清单、按修改时间倒序、大小/时间/图标包标注正确
+> - [ ] 7.4 选旧档恢复 → 数据确是旧档，结果摘要「恢复自」与选择一致
+> - [ ] 7.5 取消选择 / 关闭弹窗 → 账本零改动
+> - [ ] 7.6 选中档有配套图标包时关联恢复、无包时降级
+> - [ ] 7.7 v13 旧档导入零回归
+>
+> 历史真机项按约定全部不动：第 134 批九项 / v0.2.112 四项 /
+> v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项。

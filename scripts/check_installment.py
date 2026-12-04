@@ -243,9 +243,9 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.113"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.113")
-    if 'defaultVersionName = "0.2.113"' not in read("scripts/check_record_layout.py"):
+    if 'defaultVersionName = "0.2.114"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.114")
+    if 'defaultVersionName = "0.2.114"' not in read("scripts/check_record_layout.py"):
         e.append("check_record_layout.py 版本断言未同步")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
@@ -269,7 +269,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.113）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.114）")
     return 0
 
 

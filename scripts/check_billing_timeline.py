@@ -117,7 +117,7 @@ def main():
               "override_changes_only_dates_and_disables_cutoff",
               "codec_round_trips_and_drops_dirty_rows"]:
         if k not in test: e.append("缺 JVM 单测: " + k)
-    if 'defaultVersionName = "0.2.113"' not in gradle: e.append("版本号未升 0.2.113")
+    if 'defaultVersionName = "0.2.114"' not in gradle: e.append("版本号未升 0.2.114")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_timeline.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -134,7 +134,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_timeline: %d 项失败" % len(e)); return 1
-    print("check_billing_timeline: PASS（1A按账单月分段+跨段连续+逐期覆盖 / 纯JVM控制字符编解码 / 2A改表version12+备份v11+独立DAO / 3A独立管理页+显式添加不自动封存 / 零回归全字段相等 / 8单测 / 0.2.113）")
+    print("check_billing_timeline: PASS（1A按账单月分段+跨段连续+逐期覆盖 / 纯JVM控制字符编解码 / 2A改表version12+备份v11+独立DAO / 3A独立管理页+显式添加不自动封存 / 零回归全字段相等 / 8单测 / 0.2.114）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())
