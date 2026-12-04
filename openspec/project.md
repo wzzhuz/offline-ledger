@@ -3498,3 +3498,35 @@ spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 
 `IconPackCodec.kt` / `BackupFolderIo.kt` / `BackupExtras.kt` 与
 `IconPackCodecTest`（6 单测），新增 `check_complete_backup_payload.py` 挂双 workflow，
 活文档 §7.115 记「DTO 与 Entity 是两套字段表、手工构造是漏带高发区」。
+
+
+### 第 134 批实测回填（2026-12-04）
+
+- 实现提交 `6d3f8939`（parent `d1e27c719`，**55 个文件、9 新增**：
+  `IconPackCodec.kt` / `BackupFolderIo.kt` / `BackupExtras.kt` /
+  `IconPackCodecTest.kt` / `check_complete_backup_payload.py` + 四件套 +
+  `backup-restore` delta）。
+- push CI `47235834295` **全绿**（**单次提交、无修复**：Kotlin 编译 /
+  Room 注解处理 / 全量静态检查 / JVM 单测（含新增 `IconPackCodecTest` 6 项）/
+  Debug 编译全部通过）。
+- release `47236523999` **success**（head `6d3f8939`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传 全部 success）。
+- tag `v0.2.113`，附件
+  `offline-ledger-v0.2.113-release-6d3f8939.apk` **3,739,280 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.113
+- **零改表**：`AppDatabase.version = 13` / `Migrations.ALL` / 信封四头 /
+  CSV 列 / 统计与余额真相源全部保持 v0.2.112 行为。
+  **v0.2.112 可直接覆盖 v0.2.113**；更早版本覆盖仍因第 132 批 `version 13`
+  开库失败，按「还是测试数据」口径卸载重装最干净。
+- **实现期如实登记**（两处，均在本地自查阶段修掉、未进 CI）：
+  1. 全量静态检查首跑 **8 个 FAIL**，全部是备份 `CURRENT 12 → 13` 与
+     图标旧文案断言（IA / balance_adjustment / billing_cutoff / billing_cycle /
+     billing_timeline / installment / account_icon_import / assets_header_ia），
+     逐一同步后含未挂载脚本全量全绿；
+  2. 一处字符串替换把 `exportSnapshot()` 的 trash 段写出**三行重复残留**
+     （多了一个 `)` 与 `}`），本地括号自查报 `braces 279/280` 后定位删除，
+     再跑全 Kotlin 文件括号自查 `BAD=0`。这印证了活文档 §7.115 的
+     「手工构造 DTO 是漏带高发区」，也说明**改完必须做结构自查再推**。
+- **真机验收仍留 `[ ]`**：`complete-backup-payload` §5 九项；
+  v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
+  第 128 批五项按约定全部不动。
