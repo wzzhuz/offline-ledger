@@ -1025,7 +1025,7 @@ class SettingsViewModel(
     }
 
     /** 确认后单事务全量替换；图标在 DB 事务成功后才落盘。 */
-    fun confirmFullCsvRebuild() {
+    fun confirmFullCsvRebuild(context: Context) {
         val bytes = _state.value.fullCsvPendingBytes ?: return
         val icons = _state.value.fullCsvIcons
         viewModelScope.launch {

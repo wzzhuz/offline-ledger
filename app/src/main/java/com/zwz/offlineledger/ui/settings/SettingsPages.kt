@@ -318,7 +318,7 @@ fun BackupSettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { vm.confirmFullCsvRebuild() }) { Text("确认重建") }
+                TextButton(onClick = { vm.confirmFullCsvRebuild(context) }) { Text("确认重建") }
             },
             dismissButton = {
                 TextButton(onClick = { vm.cancelFullCsvRebuild() }) { Text("取消") }
