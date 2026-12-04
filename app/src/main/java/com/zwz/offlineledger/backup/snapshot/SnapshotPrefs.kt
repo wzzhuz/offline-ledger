@@ -25,6 +25,11 @@ object SnapshotPrefs {
     private const val KEY_AUTO = "auto_enabled"
     private const val KEY_CIPHER = "pass_cipher"
     private const val KEY_IV = "pass_iv"
+    /** 第 136 批：调度状态。只是本机观察量，MUST NOT 进加密备份 payload。 */
+    private const val KEY_LAST_SUCCESS = "last_success_at"
+    private const val KEY_LAST_FAILURE = "last_failure_at"
+    private const val KEY_LAST_FAILURE_TEXT = "last_failure_text"
+    private const val KEY_NEXT_SCHEDULED = "next_scheduled_at"
     private const val TAG_BITS = 128
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -45,6 +50,35 @@ object SnapshotPrefs {
     }
 
     fun hasPassphrase(c: Context): Boolean = prefs(c).getString(KEY_CIPHER, null) != null
+
+    fun lastSuccessAt(c: Context): Long = prefs(c).getLong(KEY_LAST_SUCCESS, 0L)
+    fun lastFailureAt(c: Context): Long = prefs(c).getLong(KEY_LAST_FAILURE, 0L)
+    fun lastFailureText(c: Context): String? = prefs(c).getString(KEY_LAST_FAILURE_TEXT, null)
+    fun nextScheduledAt(c: Context): Long = prefs(c).getLong(KEY_NEXT_SCHEDULED, 0L)
+
+    fun setNextScheduledAt(c: Context, at: Long) {
+        prefs(c).edit().putLong(KEY_NEXT_SCHEDULED, at).apply()
+    }
+
+    /** 成功即清掉上一次失败，页面只显示当前状态。 */
+    fun markSuccess(c: Context, at: Long) {
+        prefs(c).edit()
+            .putLong(KEY_LAST_SUCCESS, at)
+            .remove(KEY_LAST_FAILURE)
+            .remove(KEY_LAST_FAILURE_TEXT)
+            .apply()
+    }
+
+    fun markFailure(c: Context, at: Long, text: String) {
+        prefs(c).edit()
+            .putLong(KEY_LAST_FAILURE, at)
+            .putString(KEY_LAST_FAILURE_TEXT, text)
+            .apply()
+    }
+
+    fun clearSchedule(c: Context) {
+        prefs(c).edit().remove(KEY_NEXT_SCHEDULED).apply()
+    }
 
     private fun secretKey(): java.security.Key {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

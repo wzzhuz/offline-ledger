@@ -87,8 +87,8 @@ def main():
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_preset_category_sync.py' not in read(wf):
             e.append(wf + ' 未接入新静态检查')
-    if 'defaultVersionName = "0.2.114"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.114')
+    if 'defaultVersionName = "0.2.115"' not in read('app/build.gradle.kts'):
+        e.append('版本号未升 0.2.115')
 
     if e:
         print('check_preset_category_sync: FAIL')

@@ -1,0 +1,26 @@
+# 任务：fix-auto-snapshot-schedule（第 136 批）
+
+- [x] 1.1 `SnapshotPrefs` 加 `lastSuccessAt / lastFailureAt / lastFailureText / nextScheduledAt` + `markSuccess / markFailure / clearSchedule`
+- [x] 1.2 `SnapshotScheduler` 改 `RTC_WAKEUP` + `nextMidnight / todayStart / scheduleNext`，删除 `setInexactRepeating` 与 `ELAPSED_REALTIME_WAKEUP`
+- [x] 1.3 `SnapshotReceiver` 触发先重排、前置失败写 prefs、`goAsync` 交给共用写入口
+- [x] 1.4 `runSnapshot` 用 `AtomicBoolean` 防重入，成功 / 失败都落 prefs
+- [x] 1.5 `ensure()`：闹钟过期重排 + 本自然日无成功则补写
+- [x] 1.6 `MainActivity.onResume` 与快照页 `refresh` 各调一次 `ensure`
+- [x] 1.7 快照页三行状态 + 开关标签「每日 0 点自动快照」+ 一句补写说明
+- [x] 1.8 `enable` 不再推「开机 + 24h」；`disable` 清计划时间
+- [x] 1.9 新 `scripts/check_auto_snapshot_schedule.py` 挂进 build / release 双 workflow（严格 10 空格，本地 `yaml.safe_load` 验证）
+- [x] 1.10 `backup-restore` 主 spec 新增触发时机 Requirement + 3 个 Scenario
+- [x] 1.11 `project.md` 第 136 批 / 活文档 §7.118；版本号 `0.2.114 → 0.2.115`
+- [x] 1.12 零改表：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 / 快照加密与保留策略不动
+
+> **第 136 批真机待验（全部 `[ ]`）**：
+> - [ ] 2.1 开关打开后页面显示「下次预计：次日 00:00」
+> - [ ] 2.2 当天尚无快照时打开 App 生成恰好 1 份；同日反复打开不重复生成
+> - [ ] 2.3 重启设备后再打开 App → 计划时间恢复，不会「显示开却不跑」
+> - [ ] 2.4 手动「立即生成快照」后页面「上次成功」更新、失败行清空
+> - [ ] 2.5 把快照口令弄失效（清除 Keystore）→ 页面显示「口令解密失败」而非静默
+> - [ ] 2.6 关闭开关后目录不再新增文件，重开不重复写
+> - [ ] 2.7 v0.2.114 旧快照仍可恢复，7 份保留策略零回归
+>
+> 历史真机项按约定全部不动：第 135 批七项 / 第 134 批九项 /
+> v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项。

@@ -35,6 +35,12 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
+    /** 第 136 批：进程内 ensure 幂等，冷/热启动都补回调度与当日快照。 */
+    override fun onResume() {
+        super.onResume()
+        com.zwz.offlineledger.backup.snapshot.SnapshotScheduler.ensure(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = LedgerPrefs(this)

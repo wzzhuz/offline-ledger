@@ -62,7 +62,11 @@ data class SnapshotUiState(
     val treeReady: Boolean = false,
     val auto: Boolean = false,
     val hasPass: Boolean = false,
-    val snapshots: List<Pair<String, Uri>> = emptyList()
+    val snapshots: List<Pair<String, Uri>> = emptyList(),
+    /** 第 136 批：调度状态三行，短句，不堆大段说明。 */
+    val statusLine: String = "",
+    val nextLine: String = "",
+    val failureLine: String = ""
 )
 
 class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() {
@@ -71,11 +75,25 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
     val state: StateFlow<SnapshotUiState> = _state.asStateFlow()
 
     fun refresh(context: Context) {
+        // 第 136 批：进页面也 ensure 一次（重启后闹钟恢复 / 当天漏了就补）。
+        SnapshotScheduler.ensure(context)
+        val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT)
+        val ok = SnapshotPrefs.lastSuccessAt(context)
+        val fail = SnapshotPrefs.lastFailureAt(context)
+        val next = SnapshotPrefs.nextScheduledAt(context)
+        val auto = SnapshotPrefs.autoEnabled(context)
         _state.update { st -> st.copy(
             treeReady = SnapshotPrefs.treeUri(context) != null,
-            auto = SnapshotPrefs.autoEnabled(context),
+            auto = auto,
             hasPass = SnapshotPrefs.hasPassphrase(context),
-            snapshots = runCatching { SnapshotWriter.list(context) }.getOrDefault(emptyList())
+            snapshots = runCatching { SnapshotWriter.list(context) }.getOrDefault(emptyList()),
+            statusLine = if (ok > 0L) "上次成功：" + fmt.format(java.util.Date(ok))
+                         else "尚未成功生成过快照",
+            nextLine = if (auto && next > 0L)
+                "下次预计：" + fmt.format(java.util.Date(next)) else "",
+            failureLine = if (fail > 0L)
+                "上次失败：" + fmt.format(java.util.Date(fail)) + " · " +
+                    (SnapshotPrefs.lastFailureText(context) ?: "") else ""
         ) }
     }
 
@@ -113,6 +131,7 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
     }
 
     fun setAuto(context: Context, on: Boolean) {
+        // 第 136 批：开 = 排到次日 0 点；关 = 取消闹钟并清计划时间。
         if (on && (!SnapshotPrefs.hasPassphrase(context) || SnapshotPrefs.treeUri(context) == null)) {
             _state.update { st -> st.copy(error = "请先选择目录并设置口令") }
             return
@@ -130,7 +149,10 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
                 val result = withContext(Dispatchers.IO) {
                     val pass = SnapshotPrefs.loadPassphrase(context)
                         ?: error("请先设置自动快照口令")
-                    SnapshotWriter.write(context, repository, pass)
+                    val r = SnapshotWriter.write(context, repository, pass)
+                    // 第 136 批：手动生成也要记成功，否则 refresh→ensure 会再补一份。
+                    SnapshotPrefs.markSuccess(context, System.currentTimeMillis())
+                    r
                 }
                 refresh(context)
                 _state.update { st -> st.copy(
@@ -140,9 +162,11 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
                         result.pruned + " 个）。"
                 ) }
             } catch (e: Exception) {
+                val reason = e.message ?: e.javaClass.simpleName
+                SnapshotPrefs.markFailure(context, System.currentTimeMillis(), reason)
                 _state.update { st -> st.copy(
                     busy = false,
-                    error = "快照生成失败：" + (e.message ?: e.javaClass.simpleName)
+                    error = "快照生成失败：" + reason
                 ) }
             }
         }
@@ -238,7 +262,7 @@ fun SnapshotSettingsScreen(onBack: () -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "每日自动快照",
+                text = "每日 0 点自动快照",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
@@ -248,6 +272,23 @@ fun SnapshotSettingsScreen(onBack: () -> Unit) {
                 enabled = state.hasPass && state.treeReady
             )
         }
+        if (state.statusLine.isNotBlank()) {
+            Text(state.statusLine, style = MaterialTheme.typography.bodySmall,
+                color = LedgerColors.Neutral)
+        }
+        if (state.nextLine.isNotBlank()) {
+            Text(state.nextLine, style = MaterialTheme.typography.bodySmall,
+                color = LedgerColors.Neutral)
+        }
+        if (state.failureLine.isNotBlank()) {
+            Text(state.failureLine, style = MaterialTheme.typography.bodySmall,
+                color = LedgerColors.ExpenseRed)
+        }
+        Text(
+            text = "打开应用时若当天还没成功快照，会补一份；每天最多一份。",
+            style = MaterialTheme.typography.bodySmall,
+            color = LedgerColors.Neutral
+        )
         if (state.message.isNotBlank()) {
             Text(text = state.message, style = MaterialTheme.typography.bodySmall)
         }

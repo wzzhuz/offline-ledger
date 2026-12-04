@@ -3603,3 +3603,47 @@ v0.2.113 可直接覆盖 v0.2.114。新断言加进已挂双 workflow 的
 **真机验收仍留 `[ ]`**：第 135 批 §7 七项；第 134 批九项 /
 v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
 第 128 批五项按约定全部不动。
+
+
+## 第 136 批（v0.2.115）：自动快照改成每天 0 点 + 打开补写
+
+**触发**：使用者问「自动备份开关打开，是什么时候会自动备份？每次应用打开吗？
+实测应用打开没有自动备份」。查下来不是坏了：
+
+| 现状 | 实际 |
+|---|---|
+| 打开开关 | 只注册 `setInexactRepeating(ELAPSED_REALTIME_WAKEUP, 开机时长+1天, 1天)` |
+| 打开 App / 记一笔 | 完全不触发 |
+| 首次触发 | 开关后约 24h，随开机时刻漂移 |
+| **重启 / 强停** | 闹钟不持久但 `auto_enabled` 仍在 → **开关显示「开」却再也不触发** |
+| 失败 | receiver 静默 return / 只 `Log.w`，页面看不到 |
+
+**使用者拍板**：Q1 = P0 全做（重启重注册 / 打开补写 / 失败可见 / enable 不重置）；
+Q2 Q3 按推荐；**Q4 改成每天 0 点固定触发 + 每次打开检查到漏了就补**，
+理由「时间比较固定，也方便从恢复时间之后开始补录」。
+
+**对 Q4 的一处收紧（已留痕）**：字面「超 24h 就补」与固定 0 点会一天两份
+（补写后紧接 0 点又写），7 份保留只覆盖 3.5 天。改为
+**「本自然日尚无成功快照」**：0 点没触发时当天首次打开就补、补完当天不再重复，
+**每天最多一份**、7 份 = 7 个完整自然日，边界固定在 0 点。
+
+落地：
+
+- `SnapshotScheduler` 全量重写：`RTC_WAKEUP` + `setWindow(nextMidnight, 30min)`，
+  `todayStart / nextMidnight / scheduleNext / prerequisite / ensure / runSnapshot`；
+  receiver 触发先重排再检查，`AtomicBoolean` 防定时与打开补写并发
+- `SnapshotPrefs` 加 `lastSuccessAt / lastFailureAt / lastFailureText / nextScheduledAt`
+  与 `markSuccess / markFailure / clearSchedule`；**只存本机偏好，不进备份 payload**
+- `MainActivity.onResume` 与快照页 `refresh` 各调 `ensure`（零新增 `BOOT_COMPLETED` 权限）
+- 快照页三行短句「上次成功 / 下次预计 / 上次失败」+ 开关标签「每日 0 点自动快照」
+  + 一句「打开应用时若当天还没成功快照，会补一份；每天最多一份。」
+
+**不改 / 限制**：快照加密 / SHA-256 / 保留 7 份 / `.tmp→回读→rename` /
+目录授权 / 恢复流程 / `CURRENT 13` / `AppDatabase.version 13` 全部不动；
+`goAsync()` 约 10s 窗口对超大账本仍可能被掐，但打开补写走普通协程且会记失败原因，
+形成兜底（design §5 登记，本批不修）。
+
+新建 change `fix-auto-snapshot-schedule` 与静态脚本
+`check_auto_snapshot_schedule.py`，挂进 build / release 双 workflow
+（严格 10 空格插入、本地 `yaml.safe_load` 两文件验证，避开第 131 批缩进事故）。
+主 spec 新增「自动快照触发时机」Requirement + 3 个 Scenario，活文档 §7.118。
