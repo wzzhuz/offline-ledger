@@ -235,7 +235,8 @@ fun SnapshotSettingsScreen(onBack: () -> Unit) {
             color = LedgerColors.Neutral
         )
         Button(
-            onClick = { treeLauncher.launch(null) },
+            // 第 138 批：落到上次授权的快照目录，不再每次从根起步。
+            onClick = { treeLauncher.launch(SnapshotPrefs.initialUri(context)) },
             enabled = !state.busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (state.treeReady) "更换快照目录" else "选择快照目录") }

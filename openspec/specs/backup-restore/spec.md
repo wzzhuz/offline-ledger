@@ -323,12 +323,22 @@ SHALL 抛出明确异常，且系统 MUST NOT 调用 `importBackup()`、原账�
 
 ### Requirement: SAF 导出导入且零存储权限
 
-导出 SHALL 通过 `ActivityResultContracts.CreateDocument` 由用户选择位置，
-导入 SHALL 通过 `OpenDocument` 选择文件，二者 SHALL 用
+导出与恢复 SHALL 通过 `ActivityResultContracts.OpenDocumentTree` 由用户选择
+**文件夹**（第 134 批为支持同目录可选图标伴随包而翻转，旧
+`CreateDocument` / `OpenDocument` 单文件契约正式作废），二者 SHALL 用
 `ContentResolver.openOutputStream` / `openInputStream` 读写 URI。
 系统 MUST NOT 申请 `READ/WRITE_EXTERNAL_STORAGE`，
 MUST NOT 用 `File(path)` 写公共目录。
 设置页 MUST NOT 再提供「导出明文 JSON」入口。
+
+系统 DocumentsUI 内部的返回键逐层退父目录是 Android 原生行为，
+应用 MUST NOT 尝试拦截或在其上叠自定义取消按钮。
+应用 SHALL 通过 `takePersistableUriPermission` 记住上次使用的文件夹，
+SHALL 以该 Uri 作为 `EXTRA_INITIAL_URI` 传给 `OpenDocumentTree.launch()`，
+并 SHALL 提供「直接用此目录」入口使常规导出 / 恢复完全不进系统选择器。
+持久化权限失效时 SHALL 回退到从根起步并提示重新选择，MUST NOT 崩溃。
+该文件夹 Uri 是本机授权，MUST NOT 进加密备份 payload；
+与自动快照目录是两个独立偏好，MUST NOT 混用。
 
 #### Scenario: 导出备份
 
@@ -346,8 +356,24 @@ MUST NOT 用 `File(path)` 写公共目录。
 - **AND** 取消则不写任何数据
 - **AND** 确认后走既有单事务 `importBackup()` 并自动重算余额
 
+#### Scenario: 放弃选择不再逐层退（第 138 批）
+
+- **GIVEN** 用户此前已选过某坚果云子目录并完成过一次导出
+- **WHEN** 再次点「导出加密备份」并选「直接用此目录导出」
+- **THEN** 不打开系统目录选择器，直接进口令框且显示目标文件夹名
+- **AND** 按一次返回即退回 App 界面，不写任何数据
+
+#### Scenario: 目录授权失效
+
+- **GIVEN** 用户在系统设置里撤销了目录授权，或该目录已被删除
+- **WHEN** 打开数据与备份页
+- **THEN** 显示「上次目录授权已失效」提示，卡片点击从根目录起步
+- **AND** 不抛异常、不残留半可用 Uri、不跳过恢复的二次确认勾选
+
 **理由**：Android 官方明确 SAF 由用户参与选择、无需任何存储权限；
-覆盖导入是最危险的操作，二次确认不能省。
+覆盖导入是最危险的操作，二次确认不能省。第 134 批把手动路径改成选目录
+后，系统选择器的逐层返回成为常态摩擦；本批不试图改变系统行为，
+只把「进系统选择器」从每次必经降为偶尔才需要。
 
 ### Requirement: 备份 schemaVersion 升至 2 且兼容 v1
 

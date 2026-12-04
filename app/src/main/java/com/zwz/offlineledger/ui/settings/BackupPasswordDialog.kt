@@ -35,6 +35,8 @@ fun BackupPasswordDialog(
     initialPassphrase: CharArray? = null,
     /** 第 135 批：IMPORT 时显示用户选中的文件名，不再盲恢复。 */
     targetName: String? = null,
+    /** 第 138 批：显示上次目录名，跳过系统选择器时也能确认写/读到哪。 */
+    folderLabel: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (CharArray, Boolean) -> Unit
 ) {
@@ -51,6 +53,13 @@ fun BackupPasswordDialog(
         title = { Text(if (isImport) "从加密备份恢复" else "导出加密备份") },
         text = {
             Column {
+                if (!folderLabel.isNullOrBlank()) {
+                    Text(
+                        text = "目标文件夹：" + folderLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral
+                    )
+                }
                 if (isImport && !targetName.isNullOrBlank()) {
                     Text(
                         text = "将恢复：" + targetName,

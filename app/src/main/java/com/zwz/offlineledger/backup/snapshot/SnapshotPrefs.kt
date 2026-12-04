@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.backup.snapshot
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -35,6 +36,17 @@ object SnapshotPrefs {
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun treeUri(c: Context): String? = prefs(c).getString(KEY_TREE, null)
+
+    /** 第 138 批：`OpenDocumentTree.launch()` 入参（EXTRA_INITIAL_URI）。
+     *  已存目录但持久化权限失效时返回 null，系统选择器从根起步，不崩。 */
+    fun initialUri(c: Context): Uri? {
+        val raw = treeUri(c) ?: return null
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        return if (c.contentResolver.persistedUriPermissions.any { p ->
+                p.uri.toString() == uri.toString() &&
+                    p.isReadPermission && p.isWritePermission
+            }) uri else null
+    }
 
     fun setTreeUri(c: Context, uri: String?) {
         prefs(c).edit().apply {

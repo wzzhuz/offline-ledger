@@ -106,8 +106,16 @@ def main():
         e.append("导出 / 恢复 MUST 都改成选目录")
     if 'ActivityResultContracts.CreateDocument("application/octet-stream")' in pages:
         e.append("MUST NOT 残留单文件 CreateDocument")
-    if "exportLauncher.launch(null)" not in pages or "importLauncher.launch(null)" not in pages:
-        e.append("OpenDocumentTree MUST 以 null 起始目录启动")
+    # 第 138 批翻转：不再写死 null 从根起步（每次放弃要逐层退，体感差）。
+    # 改为记住上次目录并以 EXTRA_INITIAL_URI 落到那一层 + 快捷直接复用。
+    for k in ["BackupFolderPrefs.initialUri(context)",
+              "BackupFolderPrefs.save(context, uri)",
+              "BackupFolderPrefs.stale(context)",
+              "直接用此目录导出", "直接用此目录恢复"]:
+        if k not in pages:
+            e.append("第 138 批目录快捷复用缺要素：" + k)
+    if "exportLauncher.launch(null)" in pages or "importLauncher.launch(null)" in pages:
+        e.append("MUST NOT 再写死 launch(null)（第 138 批已翻转）")
     svm = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
     for k in ["BackupFolderIo.captureExtras", "repository.exportSnapshot(extras)",
               "BackupFolderIo.backupUriByName", "BackupFolderIo.readIconPack",
@@ -214,7 +222,7 @@ def main():
         print("check_complete_backup_payload: %d 项失败" % len(e))
         return 1
     print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
-          "目录化 / 可选明文图标包 / 零改表 / 0.2.116）")
+          "目录化 / 可选明文图标包 / 零改表 / 0.2.117）")
     return 0
 
 

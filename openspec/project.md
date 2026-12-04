@@ -3768,3 +3768,63 @@ Q8 新建 change + `v0.2.116` 全流程。
 **真机验收仍留 `[ ]`**：第 137 批 §2 九项；第 136 批七项 /
 第 135 批七项 / 第 134 批九项 / v0.2.112 四项 / v0.2.111 七项 /
 v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。
+
+
+## 第 138 批（v0.2.117）：目录选择摩擦收口
+
+**使用者反馈**：「导出加密备份和从文件夹恢复，如果要放弃操作，用系统的返回
+手势是一层层目录往上退，推到顶层才返回 app 界面，是之前一直这样没发现还是
+引入的问题，感觉使用不方便。」
+
+**定性（分两层，别混）**：
+
+- **系统层改不了**：`ACTION_OPEN_DOCUMENT_TREE` 打开的是 Android 自己的
+  DocumentsUI，不是 App 页面；返回键逐层退父目录、到根再按一次才 finish，
+  应用无法拦截、也无法在系统界面上盖自定义取消按钮。所有用系统选目录的 App
+  都一样。
+- **我们这边有责任**：第 134 批之前导出走 `CreateDocument`、恢复走
+  `OpenDocument`，基本不用往深层目录钻。使用者拍板「图标包独立文件 + 恢复时
+  扫描同目录」后改成 `OpenDocumentTree`，**这才把人放进那棵需要一层层进、
+  再一层层退的树**；且代码写死 `launch(null)` 每次从根起步，静态脚本甚至
+  断言「MUST 以 null 起始目录启动」。第 135 批多份清单、第 137 批换卡片
+  都没动 launcher。**不是一直没发现，是改版引入、之后没回头看。**
+
+**使用者拍板**：P0 三步全做 / 导出直接用上次目录即进口令框并显示目录名 /
+快照页一起收口 / 主 spec 旧 Requirement 正文修正 + 静态断言翻转留痕 /
+追加进 `complete-backup-payload` + `v0.2.117`。
+
+落地：
+
+- 新建 `BackupFolderPrefs`（独立 SharedPreferences
+  `offline_ledger_backup_folder`）：`save()` 做
+  `takePersistableUriPermission(READ or WRITE)` 并取目录显示名；
+  `current()` 用 `persistedUriPermissions` 校验读写权限都在，否则返回 null
+  （**绝不返回半可用 Uri**）；`initialUri()` 供 `EXTRA_INITIAL_URI`；
+  `stale()` 供失效提示。**MUST NOT 进加密备份 payload**（Uri 权限是本机
+  授权，换机后本就失效），与 `SnapshotPrefs.treeUri` 两个独立偏好刻意不复用。
+- `SettingsPages`：两个 launcher 回调持久化 + 刷新 `lastFolder`；两张卡点击
+  改 `launch(BackupFolderPrefs.initialUri(context))`；各插一行
+  `BackupFolderShortcut`（上次目录名 + 直接用此目录 + 更换）。
+  **直接用**完全不进系统界面：导出直接进口令框、恢复直接
+  `vm.scanBackups` 走既有 0/1/≥2 分支；恢复的二次确认勾选零回归。
+  首次使用整行不显示，行为与旧版一致。
+- `BackupPasswordDialog` 加 `folderLabel`，两模式显示「目标文件夹：xxx」，
+  跳过系统选择器时仍能确认写到哪 / 读到哪。
+- `SnapshotPrefs.initialUri` + 快照页 tree launcher 同步收口，避免
+  「备份页记住了、快照页还从根起步」的新不一致。
+- **两层书面漂移正式修正**：主 spec 第 324 条 Requirement 正文至今仍写
+  「导出 SHALL 通过 `CreateDocument`、导入通过 `OpenDocument`」——
+  第 134 批实现翻转时只在末尾加修订说明、没改正文，归档会把旧契约写回主
+  spec。本批改写正文 + 加 2 个 Scenario；`check_complete_backup_payload.py`
+  的 `launch(null)` 断言翻转成「MUST NOT 再写死」，改查新契约并留痕。
+  与第 137 批处理活跃 delta 冲突同一套做法：**当场修订活跃结论 + 留痕，
+  新能力用新标题 ADDED**。
+
+新建 `check_backup_folder_shortcut.py` 挂 build / release 双 workflow
+（严格 10 空格 + 本地 `yaml.safe_load`）。活文档 §7.120 记
+「系统界面行为不可改时怎么绕」「改版引入的摩擦要回头看」「实现翻转后
+主 spec Requirement 正文必须同步改」三条。
+
+**不改**：系统选择器内部返回行为、单文件契约、备份 payload /
+`CURRENT 13`、表结构 `version 13`、加密编解码、统计口径、既有 route。
+**零改表 → v0.2.116 可直接覆盖 v0.2.117。**

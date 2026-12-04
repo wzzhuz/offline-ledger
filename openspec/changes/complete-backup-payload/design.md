@@ -179,3 +179,71 @@ release `47243636346` 全绿，tag `v0.2.114`，附件 3,739,280 B，坚果云 s
 **本批没改 workflow 行**：新断言加进已挂双流程的
 `check_complete_backup_payload.py` 并翻转 `findBackup` 断言，
 正是为了避开第 131 批的 YAML 缩进事故。
+
+
+---
+
+## 第 138 批设计：记住目录 / 落到那层 / 跳过选择器
+
+### 新 `BackupFolderPrefs`
+
+`backup/folder/BackupFolderPrefs.kt`：独立 SharedPreferences
+`offline_ledger_backup_folder`，只存 `tree_uri` + `tree_label`。
+`save()` 里 `takePersistableUriPermission(READ or WRITE)`，再查
+`COLUMN_DISPLAY_NAME` 取一次目录名（用
+`buildDocumentUriUsingTree(treeUri, getTreeDocumentId(treeUri))`，比直接查
+tree Uri 可靠）。
+`current()` 用 `contentResolver.persistedUriPermissions` 逐项比对 Uri 字符串，
+要求读写权限都在，否则返回 `null`——**绝不返回半可用 Uri**。
+`stale()` = 存过但权限失效，供 UI 提示重选。
+
+**MUST NOT 进加密备份 payload**：Uri 权限是本机授权，换机后本就失效，
+带过去只会指向一个没有权限的路径。与 `SnapshotPrefs.treeUri`
+是两个独立偏好（快照是自动写、备份是手动选），刻意不复用。
+
+### `SettingsPages` 三处改动
+
+1. 两个 launcher 回调里 `BackupFolderPrefs.save(context, uri)` 并刷新
+   `lastFolder`；卡片点击改成
+   `launch(BackupFolderPrefs.initialUri(context))`。
+   `OpenDocumentTree()` 的 `launch(Uri?)` 入参就是 `EXTRA_INITIAL_URI`，
+   minSdk 26 原生支持，不需要新依赖。
+2. 两张卡下各插一行 `BackupFolderShortcut`：「上次目录：xxx」+
+   「直接用此目录导出 / 恢复」+「更换」。**直接用**完全不进系统界面：
+   导出直接 `passwordMode = EXPORT`，恢复直接 `vm.scanBackups(...)` 走
+   既有 0 / 1 / ≥2 分支。恢复原本的二次确认勾选仍在
+   `BackupPasswordDialog` 里，不跳过。
+   首次使用（`lastFolder == null`）整行不显示，卡片点击 `launch(null)`
+   从根起步，与旧行为一致。
+3. `BackupPasswordDialog` 加 `folderLabel: String?`，两种模式都在标题下
+   显示「目标文件夹：xxx」。跳过系统选择器时用户仍能确认写到哪 / 读到哪。
+
+权限失效时 `folderStale` 显示一行小灰字，卡片自然从根起步，不崩。
+
+### 快照页同步收口
+
+`SnapshotPrefs` 加 `initialUri(c)`（同样的 `persistedUriPermissions` 校验），
+`SnapshotSettingsScreen` 的 tree launcher 改成
+`launch(SnapshotPrefs.initialUri(context))`。快照页 `setTree()` 本来就
+`takePersistableUriPermission`，本批只补「落回那一层」，两处不看齐会造成
+「备份页记住了、快照页每次还从根起步」的新不一致。
+
+### 两层书面漂移修正
+
+| 位置 | 旧结论 | 本批处理 |
+|---|---|---|
+| 主 spec 第 324 条 Requirement 正文 | 「导出 SHALL 通过 `CreateDocument`、导入通过 `OpenDocument`」 | 第 134 批实现翻转时只在末尾加修订说明、**没改正文**。本批正式改写正文 + 加 2 个 Scenario，否则归档会把旧契约写回主 spec |
+| `check_complete_backup_payload.py` | 断言 `exportLauncher.launch(null)` / `importLauncher.launch(null)` 必须存在 | 翻转成「MUST NOT 再写死 launch(null)」，改查 `BackupFolderPrefs.initialUri` / `save` / `stale` / 快捷入口，并留痕 |
+
+这与第 137 批处理「活跃 delta 撞同一 Requirement」是同一套做法：
+**当场修订活跃结论 + 留痕，新能力用新标题 ADDED**，不让两层 delta 打架。
+
+### 考虑过的其他方案
+
+| 方案 | 否决理由 |
+|---|---|
+| 拦截系统返回键 / 在系统界面上盖取消按钮 | DocumentsUI 不是我们的 Activity，做不到 |
+| 改回单文件 `CreateDocument` / `OpenDocument` | 推翻图标伴随包 + 同目录扫描 + 多份备份清单 |
+| 自建 App 内目录浏览页 | 首次授权仍必须走系统选择器，范围大收益小 |
+| 把 tree Uri 塞进加密备份 payload | 换机后权限本就失效，只会留下死路径 |
+| 复用 `SnapshotPrefs` 的 treeUri | 快照是自动写、备份是手动选，两个独立偏好混用会互相覆盖 |

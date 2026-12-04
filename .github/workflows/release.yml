@@ -115,6 +115,7 @@ jobs:
           python3 scripts/check_extra_amount.py
           python3 scripts/check_complete_backup_payload.py
           python3 scripts/check_settings_tag_ia.py
+          python3 scripts/check_backup_folder_shortcut.py
           python3 scripts/check_auto_snapshot_schedule.py
           python3 scripts/check_firefly_mapping.py
 

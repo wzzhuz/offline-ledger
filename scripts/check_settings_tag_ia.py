@@ -111,8 +111,8 @@ def main():
         e.append('AppDatabase.version 13 MUST 不动')
     if 'const val CURRENT: Int = 13' not in env:
         e.append('备份 CURRENT 13 MUST 不动')
-    if 'defaultVersionName = "0.2.116"' not in gradle:
-        e.append('版本号应为 0.2.116')
+    if 'defaultVersionName = "0.2.117"' not in gradle:
+        e.append('版本号应为 0.2.117')
     if 'reorderable:3.1.0' not in gradle:
         e.append('reorderable 依赖被改动')
 
