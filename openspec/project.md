@@ -3647,3 +3647,39 @@ Q2 Q3 按推荐；**Q4 改成每天 0 点固定触发 + 每次打开检查到漏
 `check_auto_snapshot_schedule.py`，挂进 build / release 双 workflow
 （严格 10 空格插入、本地 `yaml.safe_load` 两文件验证，避开第 131 批缩进事故）。
 主 spec 新增「自动快照触发时机」Requirement + 3 个 Scenario，活文档 §7.118。
+
+
+### 第 136 批实测回填（2026-12-04）
+
+- 实现提交 `b9887573`（parent `07e19df10`，**39 个文件 / 5 个新增**：
+  `SnapshotScheduler` 全量重写、`SnapshotPrefs`、`SnapshotSettingsScreen`、
+  `MainActivity`、双 workflow + 新建 change 四件套 + 新静态脚本）。
+- push CI `47251062419` **全绿**（**单次提交、无修复**：Kotlin 编译 /
+  Compose / Room 注解处理 / 全量静态检查 / JVM 单测 / Debug 编译全过）。
+- release `47251764366` **全绿**（head `b9887573`；静态检查 / 单测 /
+  R8 混淆 / 签名核对 / tag / Release / **坚果云上传 step 21 success**）。
+- tag `v0.2.115`，附件
+  `offline-ledger-v0.2.115-release-b9887573.apk` **3,739,280 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.115
+- **零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+  快照加密与保留 7 份 / 统计与余额真相源全部保持 v0.2.114 行为。
+  **v0.2.114 可直接覆盖 v0.2.115**。
+
+**实现期四处修正（全部在本地自查阶段修掉，未浪费 CI）**：
+
+| # | 问题 | 处理 |
+|---|---|---|
+| 1 | 快照页开关行锚点缩进写成 17 空格（实际 16），实现脚本预检失败 | 改 16 空格后重跑，PRECHECK OK (8 anchors) |
+| 2 | 新静态脚本用了未定义的 `CHG` 常量 → `NameError` | 补常量定义，全量静态检查全绿 |
+| 3 | `SnapshotScheduler` 类注释里字面写了旧实现禁用串，会被自己的静态断言误报 | 注释改成中文描述「开机时长基准的不精确重复闹钟」；**先剥注释再检查**的教训沿用 `check_workflow_syntax.py` 口径 |
+| 4 | **真 bug**：`writeNow()` 手动生成走独立路径，成功后只 `refresh()` 不记 `markSuccess`；而本批 `refresh()` 会 `ensure()` → `lastSuccessAt = 0 < todayStart` → **立刻又补一份** | `writeNow` 成功 `markSuccess`、失败 `markFailure`，静态脚本加断言锁住。教训已写进 design §7：新增「按状态补写」逻辑时，MUST 把所有成功写入口收敛到同一个状态标记，与第 128 批「来源字段只丢在普通编辑路径」同类 |
+
+**结构自查照旧全过**：全 Kotlin 文件括号平衡 `BAD = 0`、
+脚本语法用不落盘 `compile()` 自查（**无新 `.pyc`**，避开第 135 批误推事故）、
+双 workflow `yaml.safe_load` OK、旧调度字面串
+（`setInexactRepeating` / `ELAPSED_REALTIME_WAKEUP` / `SystemClock.elapsedRealtime()`）
+残留扫描全 clean、含未挂载脚本全量静态检查全绿。
+
+**真机验收仍留 `[ ]`**：第 136 批 §2 七项；第 135 批七项 / 第 134 批九项 /
+v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
+第 128 批五项按约定全部不动。
