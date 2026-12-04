@@ -79,6 +79,7 @@ jobs:
           python3 scripts/check_backup_folder_shortcut.py
           python3 scripts/check_version_single_source.py
           python3 scripts/check_static_contract_hygiene.py
+          python3 scripts/check_archive_state.py
           python3 scripts/check_auto_snapshot_schedule.py
       - name: 校验固定签名密钥存在
         run: |

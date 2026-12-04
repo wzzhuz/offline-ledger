@@ -162,7 +162,7 @@ def main():
         ("openspec/specs/backup-restore/spec.md", "第 134 批修订"),
         ("openspec/project.md", "第 134 批"),
         ("docs/页面优化经验与避坑指南.md", "§7.115"),
-        ("openspec/changes/complete-backup-payload/proposal.md", "P2-B"),
+        ("openspec/changes/archive/2026-12-04-complete-backup-payload/proposal.md", "P2-B"),
     ]:
         if k not in C(p):
             e.append("文档未登记：" + p)
@@ -209,7 +209,7 @@ def main():
     if "const val CURRENT: Int = 13" not in env:
         e.append("本批 MUST NOT 动备份格式版本")
     for p, k in [
-        ("openspec/changes/complete-backup-payload/design.md", "第 135 批"),
+        ("openspec/changes/archive/2026-12-04-complete-backup-payload/design.md", "第 135 批"),
         ("openspec/specs/backup-restore/spec.md", "第 135 批修订"),
         ("openspec/project.md", "第 135 批"),
         ("docs/页面优化经验与避坑指南.md", "§7.116"),

@@ -312,3 +312,42 @@ MUST NOT 回写任何金额、MUST NOT 参与统计求和、MUST NOT 引入浮�
 - **GIVEN** 最大支出 100000 分
 - **WHEN** 生成竖轴刻度
 - **THEN** 返回 5 个元字符串且账本金额一分不变
+
+
+---
+## 第 141 批归档补入（2026-12-04）
+
+> 本节由 17 个活跃 change 的 delta 归档合入。**主 spec 原有的 Requirement 全部保留、零覆盖**：同名条目普遍含更晚批次的修订段落，
+> 用 delta 整块替换会把旧正文写回去。以下仅补入「主 spec 既无同名标题、正文特征句也未出现」的原创需求。
+> 每条标注来源 change；完整 delta 原文见 `openspec/changes/archive/2026-12-04-<change>/specs/`。
+
+<!-- 归档来源: add-discount-and-fee -->
+### Requirement: 附加金额沿用整数分且不引入浮点
+`discountCents` / `feeCents` SHALL 为 `Long` 分（可空），
+与 `amountCents` 同一精度体系。系统 MUST NOT 让 `Float` / `Double`
+参与附加金额的存储、求和、比较或校验；原价推导 SHALL 为整数加法。
+CSV 导出 SHALL 由 `Long` 分经 `BigDecimal` 换算成元两位小数，
+导入 SHALL 经 `Cents.fromYuan` 转回分。
+
+#### Scenario: 分币优惠
+
+- **GIVEN** 优惠 0.30 元
+- **WHEN** 落库并导出 CSV
+- **THEN** `discountCents=30`、CSV 为 `0.30`，往返不产生尾差
+
+#### Scenario: 原价不带第二真相源
+
+- **WHEN** 编辑一条带优惠的流水
+- **THEN** 原价输入框由 `amount + discount` 推导回填
+- **AND** 保存时只写 `amountCents` 与 `discountCents`，MUST NOT 写原价列
+
+
+#### Scenario: 优惠大于实付不产生第二真相源（第 129 批）
+
+- **GIVEN** 实付 5.00、优惠 10.00
+- **WHEN** 保存并回读
+- **THEN** `amountCents=500`、`discountCents=1000` 两列各自独立，
+  账单金额 1500 由整数加法推导，MUST NOT 落第三列
+- **AND** 所有求和仍只取 `amountCents`，优惠不参与统计
+
+---

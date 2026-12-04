@@ -136,8 +136,8 @@ def main():
     for p, k in [("openspec/project.md", "第 129 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.110"),
                  ("openspec/specs/ledger-transactions/spec.md", "第 129 批"),
-                 ("openspec/changes/add-discount-and-fee/proposal.md", "第 129 批翻转"),
-                 ("openspec/changes/add-discount-and-fee/design.md", "第 129 批")]:
+                 ("openspec/changes/archive/2026-12-04-add-discount-and-fee/proposal.md", "第 129 批翻转"),
+                 ("openspec/changes/archive/2026-12-04-add-discount-and-fee/design.md", "第 129 批")]:
         if k not in rootread(p):
             errors.append("文档未登记: " + p + " / " + k)
     if not gradle_matches():

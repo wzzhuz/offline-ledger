@@ -71,8 +71,8 @@ def main():
             e.append("提示词文档未同步: " + k)
     for f, k in [("openspec/project.md", "第 107 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.87"),
-                 ("openspec/changes/text-intake-diagnosis/tasks.md", "第 107 批"),
-                 ("openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md", "结构化")]:
+                 ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/tasks.md", "第 107 批"),
+                 ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/specs/reporting-ui/spec.md", "结构化")]:
         if k not in read(f):
             e.append("文档未登记: " + f)
 

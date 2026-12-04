@@ -4039,3 +4039,78 @@ v0.2.109 六项 / 第 128 批五项按约定全部不动。
 （186 带编号 + 36 无编号复核）。教训写进活文档 §7.122：
 **勾 `[x]` 前先确认清单里有没有引用块 / 缩进变体**，
 否则「全勾了」是假象。
+
+
+## 第 141 批（2026-12-04）：17 个活跃 change 全部归档
+
+使用者指令：「**归档**」。承接第 140 批「本轮只回填，下轮归档，不需要出包」。
+**活跃 change 从 17 → 0**，`openspec/changes/` 下只剩 `archive/`。
+**不升版本、不出包**（仍 `v0.2.118`）。
+
+### 合并策略：保守，不覆盖（关键决策）
+
+侦察发现主 spec 是**每批落地时直接维护的累积真相**：
+`category-stats/预置分类清单可替换且支持启用开关` 主 spec 687 字含
+第 52/90 批修订，而两份 delta 只有 403 / 276 字、最晚到第 51 批；
+`ledger-transactions/预置数据来源与数据库版本` 的三份文本分别写着
+`version 5`（主 spec）/ `8` / `5`，实际早已是 13。
+
+若按 openspec 常规做法「MODIFIED delta 整块替换主 spec 同标题块」，
+**会把旧正文写回去** —— 第 137/138 批连撞两次的坑。故定死：
+
+| 情况 | 处理 |
+|---|---|
+| delta 标题已在主 spec | 保留主 spec 原文，**零覆盖** |
+| 标题不在、正文特征句已在主 spec 出现 | 跳过 |
+| 其余原创新能力 Requirement | 追加到主 spec 末尾「第 141 批归档补入」章节 |
+
+结果：**追加 61 条 / 同名跳过 46 条 / 内容已存在跳过 7 条**；
+9 份主 spec 追加后零重复 Requirement 标题。
+非标准格式 `## ADDED Requirement:`（`fix-auto-snapshot-schedule`）与
+`##### Scenario:` 归一化后追加。
+
+### 其余动作
+
+- **C 5.4 契约补齐**：`category-stats` 新增 Requirement
+  「标签维度在无命中流水时不渲染」+ 2 个 Scenario，把第 140 批真机复验
+  的触发条件写成明示契约。
+- **17 个目录移入** `archive/2026-12-04-<name>/`，四件套与 delta 全文完整保留。
+- **静态脚本路径迁移**：`openspec/changes/<name>/` →
+  `openspec/changes/archive/2026-12-04-<name>/`，含无尾斜杠形式。
+  刻意不动 `check_record_layout.py` / `check_stats_merge.py` 的 `_ACTIVE`
+  fallback（指向更早归档的 change，本就是兼容写法）。
+- 新增 `check_archive_state.py` 守护（活跃数 0 / 四件套齐 / 主 spec
+  零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）。
+- `docs/归档报告-第141批.md`：逐模块合并明细 + 跳过明细折叠 + 已知文档债。
+
+### 已知文档债（登记，不擅自重写）
+
+`ledger-transactions/预置数据来源与数据库版本` 主 spec 仍写死
+`AppDatabase.version SHALL 为 5`（第 51 批），实际已是 13。
+它是历史批次的事实陈述，改数值会抹掉留痕；若后续要改，
+应单独一批把措辞换成「以构建脚本为准」。本批只登记。
+
+### 两项漂移按 C 保持登记
+
+`Calculator` / `LedgerSpacing` 是「spec 说有、实现没接上」的漂移。
+使用者本轮只说「归档」，未指定 A 接回实现 / B 改 spec / C 保持登记，
+故按最保守的 **C：零改 spec、零改代码**，决策点转移到归档报告，
+等明确指令再动。
+
+### 明确不做
+
+不覆盖任何主 spec 原有 Requirement、不改业务代码、不改表结构
+`version 13` / 备份 `CURRENT 13` / 统计口径、不升版本号、不新建 change、
+不触发 release workflow、不建 tag、不上传坚果云。
+只推一个归档 commit，push CI 全绿即止。
+
+
+**实现期一处修正（本地自查阶段）**：归档后全量静态检查报 9 个 FAIL ——
+`check_filter_chips.py` / `check_record_tags.py` 仍用活跃期语义
+「ADDED 标题 MUST NOT 出现在主 spec 基线」（`in base` 即报「ADDED 冲突」），
+而本批刚把这些 ADDED 合进主 spec，语义正好反转。改成
+`not in base` 报「ADDED 未合入主 spec」并各加一行注释，全量转绿。
+`check_record_layout.py:40` 有同款旧断言但刻意不动（它读的是更早归档的
+`rethink-record-entry-layout`，其 ADDED 标题本就不在主 spec，翻转会假红）。
+教训写进归档报告与活文档：**归档时除了改路径，还要翻转「活跃期 vs 归档期」
+语义相反的断言**，否则 delta 合进主 spec 的那一刻就是 CI 假红。

@@ -9,7 +9,7 @@ import os, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 MAIN = 'app/src/main/java/com/zwz/offlineledger/'
-CHG = 'openspec/changes/complete-backup-payload/'
+CHG = 'openspec/changes/archive/2026-12-04-complete-backup-payload/'
 
 
 def C(rel):

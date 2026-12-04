@@ -7,7 +7,7 @@ import os, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 MAIN = 'app/src/main/java/com/zwz/offlineledger/'
-CHG = 'openspec/changes/fix-auto-snapshot-schedule/'
+CHG = 'openspec/changes/archive/2026-12-04-fix-auto-snapshot-schedule/'
 
 
 def C(rel):

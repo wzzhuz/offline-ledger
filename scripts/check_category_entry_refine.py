@@ -101,7 +101,7 @@ def main():
     for k in ['固定两行非等宽 chips', '分类 chip', '浅底为一级']:
         if k not in rui:
             e.append('reporting-ui 主 spec 缺: ' + k)
-    ch = 'openspec/changes/refine-category-entry-in-record/'
+    ch = 'openspec/changes/archive/2026-12-04-refine-category-entry-in-record/'
     for f in ['proposal.md', 'design.md', 'tasks.md',
               'specs/reporting-ui/spec.md', 'specs/category-stats/spec.md']:
         if not os.path.isfile(os.path.join(BASE, ch + f)):

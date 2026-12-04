@@ -15,7 +15,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "app/src/main/java/com/zwz/offlineledger"
 BASE = ROOT / "openspec/specs"
-DELTA = ROOT / "openspec/changes/refine-firefly-mapping/specs"
+DELTA = ROOT / "openspec/changes/archive/2026-12-04-refine-firefly-mapping/specs"
 
 
 def main():

@@ -9,7 +9,7 @@ import os, re, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 MAIN = 'app/src/main/java/com/zwz/offlineledger/'
-CHG = 'openspec/changes/polish-settings-tag-ia/'
+CHG = 'openspec/changes/archive/2026-12-04-polish-settings-tag-ia/'
 
 
 def C(rel):
@@ -123,7 +123,7 @@ def main():
         (CHG + 'design.md', '第 137 批'),
         (CHG + 'specs/reporting-ui/spec.md', '筛选标签专用底部选择器'),
         ('openspec/specs/reporting-ui/spec.md', '第 137 批'),
-        ('openspec/changes/refine-tag-filter-chips/specs/reporting-ui/spec.md', '第 137 批'),
+        ('openspec/changes/archive/2026-12-04-refine-tag-filter-chips/specs/reporting-ui/spec.md', '第 137 批'),
         ('openspec/project.md', '第 137 批'),
         ('docs/页面优化经验与避坑指南.md', '§7.119'),
     ]:

@@ -7,7 +7,7 @@
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CH = ROOT / "openspec/changes/add-record-tags"
+CH = ROOT / "openspec/changes/archive/2026-12-04-add-record-tags"
 BASE = ROOT / "openspec/specs"
 APP = ROOT / "app/src/main/java/com/zwz/offlineledger"
 
@@ -44,7 +44,8 @@ def main():
         for m in re.finditer(r"^### Requirement: (.+)$", f.read_text(), re.M):
             base.add(m.group(1).strip())
     for r in rs:
-        if r["s"] == "ADDED" and r["t"] in base: errs.append("ADDED 冲突基线: " + r["t"])
+        # 第 141 批归档翻转：change 已归档，ADDED 需求 MUST 已合入主 spec。
+        if r["s"] == "ADDED" and r["t"] not in base: errs.append("ADDED 未合入主 spec: " + r["t"])
         if r["s"] == "MODIFIED" and r["t"] not in base: errs.append("MODIFIED 未命中基线: " + r["t"])
         if r["sc"] < 1 or not r["rfc"]: errs.append("条目缺 Scenario / RFC2119: " + r["t"])
     if len(rs) != 9: errs.append("应为 9 条 Requirement，实际 %d" % len(rs))

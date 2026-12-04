@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""第 141 批：归档状态守护。
+
+防的是「归档完又悄悄冒出活跃 change」「脚本路径改漏」「主 spec 重复标题」
+这三类回归。历史批次号子串由各业务脚本自己守，这里不重复。
+"""
+import os, re, sys, glob
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[1]
+CH = BASE / "openspec/changes"
+DATE = "2026-12-04"
+NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
+         "complete-backup-payload", "detail-filter-and-transfer-edit",
+         "detail-scope-and-record-page", "ff3-description-field",
+         "fix-auto-snapshot-schedule", "polish-settings-tag-ia",
+         "record-category-picker-and-root-select",
+         "refine-balance-adjustment-records", "refine-category-entry-in-record",
+         "refine-firefly-mapping", "refine-stats-page-ia",
+         "refine-tag-filter-chips", "restructure-preset-categories",
+         "text-intake-diagnosis"]
+
+
+def main():
+    e = []
+
+    # ---- 1. 活跃 change 必须为 0 ----
+    active = sorted([d.name for d in CH.iterdir()
+                     if d.is_dir() and d.name != "archive"])
+    if active:
+        e.append("仍有活跃 change 未归档：%s" % active)
+
+    # ---- 2. 17 个归档目录四件套齐 ----
+    for n in NAMES:
+        d = CH / "archive" / (DATE + "-" + n)
+        if not d.is_dir():
+            e.append("缺归档目录：" + d.name)
+            continue
+        for f in ["proposal.md", "design.md", "tasks.md"]:
+            if not (d / f).is_file():
+                e.append("归档目录缺 %s：%s" % (f, d.name))
+        if not (d / "specs").is_dir():
+            e.append("归档目录缺 specs/：" + d.name)
+
+    # ---- 3. 主 spec 无重复 Requirement 标题 ----
+    import collections
+    for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
+        ts = re.findall(r"^### Requirement:\s*(.+?)\s*$",
+                        p.read_text(encoding="utf-8"), re.M)
+        dup = [k for k, v in collections.Counter(ts).items() if v > 1]
+        if dup:
+            e.append("%s 重复 Requirement 标题：%s" % (p.parent.name, dup))
+
+    # ---- 4. 脚本不得残留活跃路径 ----
+    # 豁免：`check_record_layout.py` / `check_stats_merge.py` 的 `_ACTIVE`
+    # 指向更早归档的 `rethink-record-entry-layout` / `polish-stats-like-yiyu`，
+    # 是「活跃不存在 → 回退 archive」的兼容写法，不是本批 17 个 change，
+    # 也不该被改成新路径。这里只查 NAMES 里的 17 个。
+    for p in sorted((BASE / "scripts").glob("*.py")):
+        s = p.read_text(encoding="utf-8")
+        for n in NAMES:
+            bad = "openspec/changes/" + n
+            # 只查非 archive 形式
+            if bad in s and "openspec/changes/archive/" + DATE + "-" + n not in s:
+                e.append("%s 残留活跃路径 %s" % (p.name, bad))
+            for q in ['"', "'"]:
+                if bad + q in s:
+                    e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
+
+    # ---- 5. 关键契约在主 spec ----
+    cs = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
+    if "标签维度在无命中流水时不渲染" not in cs:
+        e.append("category-stats 缺 C 5.4 零数据渲染契约")
+
+    # ---- 6. 双 workflow 挂载 ----
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_archive_state.py" not in (BASE / wf).read_text(encoding="utf-8"):
+            e.append("workflow 未挂守护脚本：" + wf)
+
+    if e:
+        print("check_archive_state: FAIL")
+        for x in e:
+            print("  - " + x)
+        return 1
+    print("check_archive_state: PASS（活跃 0 / 归档 17 / 主 spec 零重复标题 / "
+          "脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

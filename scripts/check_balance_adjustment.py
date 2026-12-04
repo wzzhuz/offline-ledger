@@ -78,11 +78,11 @@ def main():
     for k in ["第 131 批", "二次确认", "yyyy-MM-dd HH:mm", "彻底删除"]:
         if k not in spec:
             e.append("主 spec 未登记：" + k)
-    delta = C("openspec/changes/refine-balance-adjustment-records/specs/reconciliation/spec.md")
+    delta = C("openspec/changes/archive/2026-12-04-refine-balance-adjustment-records/specs/reconciliation/spec.md")
     for k in ["MODIFIED Requirements", "账户详情展示校准记录并支持撤销", "余额调整术语统一"]:
         if k not in delta:
             e.append("delta spec 缺：" + k)
-    chg = "openspec/changes/refine-balance-adjustment-records/"
+    chg = "openspec/changes/archive/2026-12-04-refine-balance-adjustment-records/"
     for f, k in [("proposal.md", "不新建独立入口"), ("design.md", "锚点"),
                  ("tasks.md", "第 131 批真机待验")]:
         if k not in C(chg + f):

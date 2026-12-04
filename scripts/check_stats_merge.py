@@ -252,7 +252,7 @@ def main():
     if "4 枚趋势指标 chip SHALL 保持第二行" in _req_body(
             BASE, "统计图表可辨与趋势粒度"):
         errors.append("reporting-ui 主 spec 未翻转第 125 批「保持第二行」")
-    ru_delta = ROOT / "openspec/changes/refine-stats-page-ia/specs/reporting-ui/spec.md"
+    ru_delta = ROOT / "openspec/changes/archive/2026-12-04-refine-stats-page-ia/specs/reporting-ui/spec.md"
     if "4 枚趋势指标 chip SHALL 保持第二行" in ru_delta.read_text(encoding="utf-8"):
         errors.append("delta 未翻转第 125 批「保持第二行」")
     if "第 126 批翻转" not in _req_body(BASE, "统计图表可辨与趋势粒度"):

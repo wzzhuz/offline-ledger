@@ -1295,3 +1295,345 @@ SHALL 保持原样。额度、符号与校验细节以活跃 change
 `原价 = 实付 + 优惠` 恒等式。落库 SHALL 仍过 `ExtraAmountRules.validate`，
 所有 `SUM(amountCents)` 统计 / 预算 / 图表 / 余额联动 SHALL 零改动。
 细则以活跃 change `text-intake-diagnosis` 的 `reporting-ui` delta 为准。
+
+
+---
+## 第 141 批归档补入（2026-12-04）
+
+> 本节由 17 个活跃 change 的 delta 归档合入。**主 spec 原有的 Requirement 全部保留、零覆盖**：同名条目普遍含更晚批次的修订段落，
+> 用 delta 整块替换会把旧正文写回去。以下仅补入「主 spec 既无同名标题、正文特征句也未出现」的原创需求。
+> 每条标注来源 change；完整 delta 原文见 `openspec/changes/archive/2026-12-04-<change>/specs/`。
+
+<!-- 归档来源: ff3-description-field -->
+### Requirement: 交易描述独立字段
+流水 SHALL 以独立可空 `description` 列保存「这笔干嘛的」，MUST NOT 拼进备注、MUST NOT 覆盖交易对方。
+
+#### Scenario: Firefly III 导入三值分离
+
+- **WHEN** 导入一行 FF3 交易，其 `description` 为「牛奶鸡蛋」、`notes` 为「另有信息」、对方为「虚拟-不记录」
+- **THEN** 落库后 description / note / counterparty 三者各在各的，导入结果不静默丢弃 description
+
+#### Scenario: 描述为空时主标题回退
+
+- **WHEN** 明细列表渲染一条 description 为空、交易对方为「肯德基」的流水
+- **THEN** 主标题显示「肯德基」，不显示空描述占位；description 有值时主标题改用描述，对方与分类退到副行
+
+#### Scenario: 描述可空且可联想
+
+- **WHEN** 使用者在记一笔不填描述、或在筛选/规则中输入描述关键词
+- **THEN** 不强制填写；筛选与规则 MUST 支持「描述包含 / 为空 / 不为空」并给出限量联想
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 交易记录查看与编辑入口
+点击一条记录 MUST 直接进入只读详情页；详情页 MUST 提供进入编辑、删除、报销 / 退款的一步入口，
+删除与报销 MUST 保留二次确认与末尾重算。编辑态 MUST 把本记录引用的账户与交易对方置于候选最前，
+且 MUST NOT 因排序改变选中项或静默改写账户。
+
+#### Scenario: 查看并编辑
+- **WHEN** 用户点击记录后点右上锁图标
+- **THEN** 进入编辑态，字段按 id 精确回填，转出 / 转入账户显示在候选最前
+
+#### Scenario: 不改直接保存
+- **WHEN** 用户进入转账编辑、不修改任何字段并保存
+- **THEN** 转出 / 转入账户与保存前完全一致
+
+---
+
+<!-- 归档来源: add-discount-and-fee -->
+### Requirement: 优惠校验不把实付列当上界（第 129 批）
+`ExtraAmountRules.validate` SHALL 对 EXPENSE / INCOME 的 `discountCents`
+只校验 `d > 0`，MUST NOT 校验 `d <= amountCents`，MUST NOT 返回
+「优惠金额不能超过账单金额」。系统 SHALL 以
+`originalCents(amountCents, discountCents) = amountCents + discountCents`
+推导账单金额（原价），该值 SHALL 大于或等于实付。
+MUST NOT 因此改写 `SUM(amountCents)` 统计口径、预算、图表、余额联动、
+CSV 列定义或 `duplicateKey()`；自动记账的「原价 = 实付 + 优惠」算术护栏
+SHALL 保持原样。转账 `abs(fee) < amount` SHALL 不受本条影响。
+
+---
+
+<!-- 归档来源: add-discount-and-fee -->
+### Requirement: 信用卡还款优惠以转账优惠表达
+信用卡还款优惠 SHALL 以 `TRANSFER` + 负 `feeCents`（转账优惠）表达，
+MUST NOT 给 `SETTLEMENT` 附加金额、MUST NOT 自动补一笔独立冲减流水。
+口径依据一羽记账官方资产管理手册「还款相当于转账」与 CSV 手册
+「手续费填写负数金额表示转账优惠」。
+`SETTLEMENT` SHALL 保持退款 / 报销收回款的原语义不变。
+系统 SHALL 在 UI 明示「转账金额填账单全额、优惠填差额」，
+使转出实扣 = 账单全额 − 优惠、转入 = 账单全额、欠款归零。
+该笔 MUST NOT 进收入概览与趋势双线（`TRANSFER` 天然不进 `StatRules`）。
+
+#### Scenario: 还款优惠平账
+
+- **WHEN** 账单 500.00、还款优惠 29.99，按「金额 500.00 / 转账优惠 29.99」记账
+- **THEN** 转出账户减少 470.01、信用账户增加 500.00、欠款归零
+- **AND** 收支统计不出现 29.99 的「收入」
+
+#### Scenario: SETTLEMENT 不受污染
+
+- **WHEN** 一笔退款 / 报销收回款带附加金额
+- **THEN** `ExtraAmountRules.validate` 拒绝保存
+- **AND** `linkedRecordId` 仍只指向原支出流水
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 切换月份或年份时列表默认刷新
+切换查看周期 MUST 触发列表重新取数，标题与列表范围 MUST 同步；
+系统 MUST NOT 用「记录尚未加载，继续下滑后再点一次」之类的提示把刷新责任转嫁给用户。
+在全部时间模式下，月份仍 MUST 只作定位锚点、MUST NOT 注入月份过滤。
+切月 MUST NOT 清空任何已设置的筛选条件。
+
+#### Scenario: 月粒度切月
+- **WHEN** 无筛选、月粒度下点左 / 右箭头或从年月选择器跳到另一月
+- **THEN** 标题与列表立即变为该月，无需用户再点一次或先下滑
+
+#### Scenario: 全部时间模式切月
+- **WHEN** 有筛选且未设时间段时切月
+- **THEN** 列表仍是全部时间的命中记录，并定位到目标月首条附近
+
+#### Scenario: 目标月无记录
+- **WHEN** 切到的月份没有任何命中记录
+- **THEN** 列表为空且标题显示该月，MUST NOT 提示「尚未加载」
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 周期粒度切换不独占一行
+「月 / 年」粒度切换 MUST 与月份 / 年份标题处于同一行，MUST NOT 独立占据第二行；
+标题 MUST 单行显示，MUST NOT 因挤压与相邻控件重叠。
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 明细页单一周期源
+明细页的表头周期、年月选择器、左右箭头基准、锚点与顶部概览隐藏判断 MUST 由 `RecordFilter`
+派生出的单一周期（`displayYearMonth()` / `displayPeriodLabel()` / `displayGranularity()`）决定，
+MUST NOT 再从 `_overview.yearMonth` 另存一份独立月份。
+统计页下钻 MUST 覆盖月 / 年 / 多年三类周期，进入后表头与列表 MUST 显示同一周期；
+下钻态切月 MUST 把时间范围换成目标月闭区间、保留其余筛选条件、并把「来自统计」转为普通筛选结果。
+清空筛选 MUST 回到默认当前月窄视图并递增 `revision` 触发 Pager 重建，MUST NOT 留下下钻月份。
+系统 MUST NOT 为修此问题新增按范围聚合查询或改动统计口径唯一出口。
+
+#### Scenario: 统计页看 10 月跳转
+- **WHEN** 明细页停在 11 月、统计页查看 10 月并下钻进入明细
+- **THEN** 表头、年月选择器与列表同为 2026-10，顶部不出现 11 月数字
+
+#### Scenario: 下钻态直接翻月
+- **WHEN** 在统计下钻结果里点选 9 月
+- **THEN** 列表变为 9 月、其余筛选条件仍在、来源标记转为「筛选结果」
+
+#### Scenario: 清空筛选
+- **WHEN** 用户点 ✕ 清空全部筛选条件
+- **THEN** 表头与列表一起回到当前月默认窄视图，不再保留 10 月结果
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 明细页默认时间范围语义
+无任何筛选条件时，系统 MUST 按用户选择的周期粒度（月 / 年）只显示当前月 / 当前年，
+且顶部标题 MUST 与列表范围一致；存在任意筛选条件且未设置时间段时，系统 MUST 显示全部时间的命中记录；
+显式时间段与统计页下钻带入的周期 MUST 优先于默认粒度。
+周期粒度切换 MUST NOT 清空其它筛选条件；月份条 MUST 仅作定位锚点、MUST NOT 注入月份过滤。
+
+#### Scenario: 刚进入明细页
+- **WHEN** 用户首次进入明细页或清空筛选
+- **THEN** 标题显示当前月（或当前年），列表只包含该周期的记录
+
+#### Scenario: 有筛选但无时间段
+- **WHEN** 用户设置了分类 / 账户 / 对方等筛选、时间范围留空
+- **THEN** 列表显示全部时间的命中记录，摘要明示「全部记录」与命中数
+
+#### Scenario: 统计下钻
+- **WHEN** 用户从统计页按分类 / 对方 / 账户下钻
+- **THEN** 明细页沿用下钻瞬间的月 / 年 / 多年周期，不受默认粒度影响
+
+---
+
+<!-- 归档来源: add-record-tags -->
+### Requirement: 组合筛选支持按标签且不改既有聚合 SQL
+`FilterValues` / `RecordFilter` SHALL 增加标签条件，
+`RecordDao.pagedFiltered` SHALL 用 `EXISTS` 子查询按 `record_tags` 过滤，
+MUST NOT 用 `LIKE` 模糊匹配标签，MUST NOT 修改既有 `SUM(amountCents)` 聚合 SQL
+与统计口径唯一出口。无标签条件时 SHALL 与现在行为完全一致。
+明细行、详情页与统计下钻 sheet SHALL 显示该笔的标签 chips，
+MUST NOT 挤压金额与账户显示名。
+
+#### Scenario: 按标签筛选
+
+- **GIVEN** 「家用」标签下 8 笔流水分散在餐饮 / 居住 / 人情社交
+- **WHEN** 筛选选「家用」
+- **THEN** 列表恰为这 8 笔，跨分类都出现
+
+#### Scenario: 名字相近不误命中
+
+- **GIVEN** 存在标签「家用」与「家用支出」
+- **WHEN** 只筛「家用」
+- **THEN** MUST NOT 出现只挂「家用支出」的流水
+
+---
+
+<!-- 归档来源: detail-filter-and-transfer-edit -->
+### Requirement: 统计下钻携带查看周期
+从统计页带筛选跳转明细 SHALL 按下钻瞬间的统计粒度注入时间范围，
+MUST NOT 沿用「不带时间 = 全部记录」的明细页默认语义。
+
+#### Scenario: 月度视图下钻
+
+- **WHEN** 统计页按月查看 2026-11，点分类扇区 / 图例或排行任意一维
+- **THEN** 明细筛选带 20261101~20261130，chip 显示「时间：2026-11（来自统计）」
+
+#### Scenario: 年度与多年视图下钻
+
+- **WHEN** 统计页按年查看 2026、或按多年查看近 5 年
+- **THEN** 明细分别带该年 1/1~12/31，或近 5 年整段；无界视图不带时间
+
+#### Scenario: 覆盖全部下钻入口且可清空
+
+- **WHEN** 从分类一级 / 二级、饼图扇区 / 图例、排行分类 / 收款方 / 账户跳转
+- **THEN** 七类入口共用同一跳转出口与同一周期快照；进明细后清空时间即回全部记录，
+  切月与已有筛选条件不丢失
+
+---
+
+<!-- 归档来源: detail-filter-and-transfer-edit -->
+### Requirement: 编辑态账户按 id 精确回填
+转账记录编辑 SHALL 按记录里的账户 id 精确显示转出 / 转入账户，
+MUST NOT 因常用排序或归档状态静默替换账户。
+
+#### Scenario: 冷门或归档账户仍可见
+
+- **WHEN** 编辑一笔转账，其转出或转入账户是冷门账户或已归档账户
+- **THEN** 该账户出现在可见候选里并标为选中；归档项附「（已归档）」标注
+
+#### Scenario: 原账户已删除
+
+- **WHEN** 记录引用的账户已被删除
+- **THEN** 编辑页提示「原账户已删除，请重新指定」，保存前拦截，
+  MUST NOT 静默兜底成常用账户
+
+#### Scenario: 不改直接保存零变化
+
+- **WHEN** 进入转账编辑后不改任何字段直接保存
+- **THEN** 转出 / 转入账户字段与进入前完全一致
+
+---
+
+<!-- 归档来源: add-record-tags -->
+### Requirement: 记一笔支持多选标签并回填编辑态
+记一笔 SHALL 提供多选标签入口，一次可选多个标签并允许在弹层内新建标签；
+编辑已有流水时 SHALL 回填该流水的标签，保存后 SHALL 整体替换关联
+（`TagDao.replaceForRecord`），MUST NOT 追加导致重复。
+新建时 SHALL 复用 `insertRecord` 已返回的 `Long` 作为 recordId，
+MUST NOT 为此改动 `insertRecord` 签名或 `RecordEntity` 既有列。
+标签弹层 MUST NOT 复用 `CategorySelectDialog`（该组件按收支类型过滤、
+按分类 id 映射，与标签的全账本级 / 按名匹配契约不同）。
+
+#### Scenario: 新建多标签
+
+- **WHEN** 新建支出并选 3 个标签后保存
+- **THEN** `record_tags` 恰有 3 行，重试保存不会变成 6 行
+
+#### Scenario: 编辑回填
+
+- **GIVEN** 一笔已有 2 个标签的流水
+- **WHEN** 打开编辑
+- **THEN** 两个标签处于选中态，取消一个再保存后只剩 1 行关联
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 详情页消费系统返回手势
+详情页打开时，系统返回（含全面屏左滑返回）MUST 被内部页消费并回到明细列表，
+MUST NOT 直接退出应用；顶部关闭图标与「返回列表」按钮 MUST 走同一返回出口。
+系统返回 MUST NOT 接管返回动画、MUST NOT 拦截 predictive back 预览。
+
+#### Scenario: 全面屏左滑返回
+- **WHEN** 用户在只读详情页从左边缘右滑 / 触发系统返回
+- **THEN** 回到明细列表，应用保持在前台
+
+---
+
+<!-- 归档来源: add-record-tags -->
+### Requirement: 账单标签采用关联表多对多模型
+系统 SHALL 建立 `tags` 定义表与 `record_tags` 关联表，`record_tags` 以
+`(recordId, tagId)` 为复合主键，两个外键 SHALL 指向 `records.id` 与 `tags.id`
+且均为 `ON DELETE CASCADE`，并 SHALL 建 `tagId` 索引。
+一笔流水 SHALL 可挂多个标签，一个标签 SHALL 可挂多笔流水；标签为全账本级，
+MUST NOT 按收支类型隔离，MUST NOT 影响分类的两级互斥模型与 `rootCategoryId`。
+标签名 SHALL 唯一，MUST NOT 含逗号（CSV / Firefly / 回收站快照均以逗号分隔），
+新建、改名与导入时 SHALL 统一校验并拒绝含逗号的名字，MUST NOT 静默截断。
+删除流水 SHALL 由级联清掉关联；标签管理页默认 SHALL 用归档而非物理删除。
+
+#### Scenario: 一笔流水挂多个标签
+
+- **GIVEN** 一笔「人情社交」支出
+- **WHEN** 记一笔时选了「给老婆」与「家用」
+- **THEN** `record_tags` 有两条关联，分类仍只有一个
+- **AND** 两个标签都能在各自的标签筛选里查到这笔
+
+#### Scenario: 转账也能挂标签
+
+- **GIVEN** 一笔转账无分类
+- **WHEN** 打上「给老婆」标签
+- **THEN** 关联正常写入，转账仍不进分类统计
+
+#### Scenario: 标签名含逗号被拒
+
+- **WHEN** 新建或导入名为「家用,旅行」的标签
+- **THEN** 报错并列入导入报告，MUST NOT 被拆成两个、MUST NOT 静默截断
+
+#### Scenario: 改名不产生重复
+
+- **GIVEN** 标签「家用」已挂在 12 笔流水上
+- **WHEN** 在管理页改名为「家庭」
+- **THEN** 12 笔流水全部显示「家庭」，`tags` 表仍只有一行
+
+---
+
+<!-- 归档来源: add-discount-and-fee -->
+### Requirement: 转账手续费参与余额且不进收支
+TRANSFER 流水 SHALL 以「转出扣 `amount + fee`、转入收 `amount`」
+参与账户余额；手续费 MUST NOT 产生对应入账、MUST NOT 进收支统计。
+`RecordDao.aggregateAccountDeltas` 与 `LedgerEngine.deltasFrom`
+SHALL 同步该规则，MUST NOT 只改一处。`feeCents` 为负时 SHALL 表示
+「转账优惠」并在 UI 明示。EXPENSE / INCOME / SETTLEMENT 的净变动规则
+SHALL 保持 `from -amount` / `to +amount` 零改动。
+
+#### Scenario: 转账带手续费
+
+- **GIVEN** A 转 B 1000.00、手续费 5.00
+- **WHEN** 重算余额
+- **THEN** A 减少 1005.00、B 增加 1000.00
+- **AND** 收支统计不含 5.00，UI 明示「手续费不计入收支」
+
+#### Scenario: 负 fee 为转账优惠
+
+- **WHEN** `feeCents = -300`（转账优惠 3.00）
+- **THEN** 转出少扣 3.00，文案显示「转账优惠」而非「手续费」
+
+---
+
+<!-- 归档来源: detail-scope-and-record-page -->
+### Requirement: 顶部月概览显示语义
+明细页顶部「支出 / 收入 / 结余」月概览 MUST 仅在「无任何筛选条件、月粒度、单月窄视图」时显示；
+年粒度、全部时间、显式时间段、统计下钻或任意筛选条件下，系统 MUST NOT 显示该组数字，
+MUST 只保留 timeSummary() 的范围说明与筛选入口。
+系统 MUST NOT 为隐藏态新增按范围的聚合查询，MUST NOT 把统计页数字并列搬入，
+隐藏后 MUST NOT 留下空白占位；日头合计在跨范围态 MUST NOT 显示错月或 0 值。
+
+#### Scenario: 统计下钻到别的月份
+- **WHEN** 明细页停在 11 月、统计页查看 10 月并下钻进入明细
+- **THEN** 列表为 10 月记录，顶部不出现 11 月的支出 / 结余数字，范围说明写明「时间：2026-10（来自统计）」
+
+#### Scenario: 有筛选无时间段
+- **WHEN** 用户设置筛选条件、时间范围留空
+- **THEN** 顶部不显示月概览数字，范围说明明示「全部记录」与命中数
+
+#### Scenario: 清空筛选
+- **WHEN** 用户清空全部筛选回到默认月粒度
+- **THEN** 顶部恢复显示当前月的支出 / 收入 / 结余
+
+---

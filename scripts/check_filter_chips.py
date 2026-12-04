@@ -3,7 +3,7 @@
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CH = ROOT / "openspec/changes/refine-tag-filter-chips"
+CH = ROOT / "openspec/changes/archive/2026-12-04-refine-tag-filter-chips"
 BASE = ROOT / "openspec/specs"
 APP = ROOT / "app/src/main/java/com/zwz/offlineledger"
 
@@ -35,7 +35,9 @@ def main():
         for m in re.finditer(r"^### Requirement: (.+)$", f.read_text(), re.M):
             base.add(m.group(1).strip())
     for r in rs:
-        if r["s"] == "ADDED" and r["t"] in base: errs.append("ADDED 冲突: " + r["t"])
+        # 第 141 批归档翻转：change 已归档，ADDED 需求 MUST 已合入主 spec。
+        # 活跃期这里是「不得与基线冲突」（not in base 才对），归档后语义反转。
+        if r["s"] == "ADDED" and r["t"] not in base: errs.append("ADDED 未合入主 spec: " + r["t"])
         if r["s"] == "MODIFIED" and r["t"] not in base: errs.append("MODIFIED 未命中基线: " + r["t"])
         if r["sc"] < 1 or not r["rfc"]: errs.append("缺 Scenario/RFC2119: " + r["t"])
     if len(rs) != 4: errs.append("应为 4 条 Requirement，实际 %d" % len(rs))

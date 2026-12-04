@@ -96,8 +96,8 @@ def main():
     # --- 文档与版本 ---
     for p, k in [('openspec/specs/ledger-transactions/spec.md', '第 128 批'),
                  ('openspec/specs/reporting-ui/spec.md', '第 128 批'),
-                 ('openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md', '第 128 批翻转'),
-                 ('openspec/changes/refine-category-entry-in-record/specs/reporting-ui/spec.md', '第 128 批'),
+                 ('openspec/changes/archive/2026-12-04-text-intake-diagnosis/specs/reporting-ui/spec.md', '第 128 批翻转'),
+                 ('openspec/changes/archive/2026-12-04-refine-category-entry-in-record/specs/reporting-ui/spec.md', '第 128 批'),
                  ('openspec/project.md', '第 128 批'),
                  ('docs/页面优化经验与避坑指南.md', '§7.109')]:
         if k not in read(p):

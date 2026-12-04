@@ -1636,3 +1636,126 @@ SHALL 因默认值保持零回归。搜索结果一级 / 二级混排时 SHALL �
 **理由**：右侧在「全部一级」与「选中某组」两种状态下都会出现一级，
 `CategoryTile` 原本没有 level 字段，一级与二级渲染完全一致；
 用最轻的视觉权重就能分层，不动共享网格的默认行为。
+
+
+---
+## 第 141 批归档补入（2026-12-04）
+
+> 本节由 17 个活跃 change 的 delta 归档合入。**主 spec 原有的 Requirement 全部保留、零覆盖**：同名条目普遍含更晚批次的修订段落，
+> 用 delta 整块替换会把旧正文写回去。以下仅补入「主 spec 既无同名标题、正文特征句也未出现」的原创需求。
+> 每条标注来源 change；完整 delta 原文见 `openspec/changes/archive/2026-12-04-<change>/specs/`。
+
+<!-- 归档来源: restructure-preset-categories -->
+### Requirement: 清单 v4 新增「日常 / 家用」为默认启用二级
+随包 `assets/default_categories.json` SHALL 为 version 6、115 行
+（一级 16 / 二级 99，启用 62 / 停用 53），
+并在「日常」(11) 下含 `id=11009`、`name=家用`、`type=EXPENSE`、`level=1`、
+`enabled=true`、`sortOrder=9`、`iconKey=heart-handshake` 一行。
+该行 SHALL 复用现有 Tabler key，MUST NOT 新增 drawable 或改动一级清单。
+「家用」语义 SHALL 为「转给配偶、用于家庭开支、资金已离开本账本」，
+记账 SHALL 用 `EXPENSE`，`TRANSFER` 口径 MUST NOT 改动。
+
+#### Scenario: 记一笔家庭开支
+
+- **GIVEN** 使用者转给配偶一笔钱用于家庭开支，资金已不在本账本账户内
+- **WHEN** 记一笔选「日常 / 家用」并保存
+- **THEN** 该流水 `type=EXPENSE`、`categoryId=11009`、`rootCategoryId=11`
+- **AND** 月报一级「日常」与二级「家用」的支出合计均包含该金额
+
+#### Scenario: 不与预置标签冲突
+
+- **GIVEN** `SeedCallback.onCreate` 已预置 `tags` 行「家用」
+- **WHEN** 清单 v4 种入 `categories` 行「家用」
+- **THEN** 两行分属不同表、互不覆盖，标签与分类各自可独立归档 / 停用
+
+**理由**：预制清单没有能表达「转出即家庭开支终点」的分类；
+`TRANSFER` 会被唯一统计口径排除，与「也是用于家庭开支」矛盾。
+
+---
+
+<!-- 归档来源: add-record-tags -->
+### Requirement: 统计页提供标签维度且不硬算百分比
+统计页 SHALL 提供标签维度，按当前周期与当前币种聚合每个标签的
+**命中金额与笔数**，SHALL 用相对条形体现大小，
+MUST NOT 硬算百分比或把标签金额加总成一个「总支出」
+（一笔可挂多个标签，合计会超过总支出，给了反而误导）。
+卡片 SHALL 明示「一笔可含多个标签，合计可能大于总支出」。
+`TagDao.tagStats` SHALL 走 `record_tags` 关联聚合，
+MUST NOT 修改既有 `SUM(amountCents)` 分类 / 收款方 / 账户聚合 SQL，
+MUST NOT 跨币种混算、MUST NOT 改变净支出切片口径。
+标签维度 SHALL 与分类占比卡彼此独立，MUST NOT 把两者合并到同一容器。
+
+#### Scenario: 多标签合计不误导
+
+- **GIVEN** 本月总支出 ¥1000，其中一笔 ¥200 同时挂「家用」与「给老婆」
+- **WHEN** 查看标签维度
+- **THEN** 两行各自显示命中金额与笔数、相对条形
+- **AND** 页面无百分比、无「标签合计 = 总支出」的表述
+
+#### Scenario: 与分类口径独立
+
+- **WHEN** 切换标签维度的选中项
+- **THEN** 分类占比卡的数字与扇区 MUST NOT 跟着变化
+
+#### Scenario: 按当前币种
+
+- **GIVEN** 账本含 CNY 与 HKD 流水
+- **WHEN** 币种切到 CNY
+- **THEN** 标签命中金额只统计 CNY，MUST NOT 混算
+
+---
+
+
+### Requirement: 标签维度在无命中流水时不渲染（第 141 批）
+
+统计页标签卡 SHALL 仅在「当前周期 + 当前币种」存在至少一条带**未归档标签**
+且参与统计的流水时渲染；查询为空时 SHALL 整卡不渲染，
+MUST NOT 显示空白卡片、零值行或「暂无数据」占位。
+标签维度 SHALL 与分类占比卡彼此独立，切换标签 MUST NOT 影响扇区数字。
+
+#### Scenario: 当期没有任何带标签流水
+
+- **GIVEN** 本月 CNY 有 20 笔流水，全部未挂标签
+- **WHEN** 打开统计页
+- **THEN** 页面不出现「标签」卡片，其余卡片与汇总数字零变化
+
+#### Scenario: 补记一笔带标签流水后
+
+- **GIVEN** 同上账本
+- **WHEN** 记一笔 EXPENSE 并挂一个未归档标签
+- **THEN** 「对方」卡下方出现「标签」卡，显示命中金额、笔数与相对条形
+- **AND** 无百分比、无「标签合计 = 总支出」表述
+
+**理由**：第 140 批真机验收 C 5.4 曾把「零数据整卡不渲染」误判为功能缺失。
+实现是 `TagRankCard` 的 `if (rows.isEmpty()) return`；
+把触发条件写成明示契约，消除「spec 说有、零数据可发现性为零」的漂移。
+
+<!-- 归档来源: restructure-preset-categories -->
+### Requirement: 预置两级中文分类（v3）
+随包 `assets/default_categories.json` SHALL 为 version 5 / 114 行
+（一级 16 = 支出 11 + 收入 5，二级 98，启用 61 / 停用 53）。
+新增支出一级「日常」(id=11, sortOrder=5) SHALL 默认启用；
+「居住」SHALL 只含绑在房子上的成本，话费 / 家具家电 / 保洁搬家 MUST NOT 再挂其下；
+「家具家电」(5009) SHALL 归「购物」；「宠物」(8) 与其 7 个二级 SHALL 默认启用。
+搬迁 MUST 换新 id 到新父段（`父ID×1000+序号`），旧 id `4007 / 4009 / 4011`
+MUST NOT 留在清单或 `CategoryIconKeys` 中。
+默认停用一级 SHALL 只剩「学习娱乐」(7) 与「人情社交」(9)。
+
+#### Scenario: 全新安装后的默认快捷栏
+
+- **GIVEN** 全新安装且不导入旧备份
+- **WHEN** 首次打开记一笔
+- **THEN** 「日常」「宠物」可见，「学习娱乐」「人情社交」不可见
+- **AND** 「购物」下「家具家电」与「家居家纺」是两条不同二级
+- **AND** 「居住」下不再有话费 / 家具家电 / 保洁搬家
+
+**理由**：v2 的「居住」边界与主 spec 自相矛盾；本次按「房子 / 人 / 实物」三段收口，
+并把宠物从停用改启用、补齐理发等最易漏记的日常生活服务。
+完整条款以 `openspec/specs/category-stats/spec.md`「第 90 批：预制分类清单 v3」为准。
+
+
+---
+
+## 第 121 批追加：清单 v4 计数与「日常 / 家用」
+
+---

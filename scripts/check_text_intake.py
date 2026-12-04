@@ -5,7 +5,7 @@ import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 C = lambda p: ROOT.joinpath(p).read_text(encoding='utf-8')
-CH = ROOT / "openspec/changes/text-intake-diagnosis"
+CH = ROOT / "openspec/changes/archive/2026-12-04-text-intake-diagnosis"
 
 
 def main():
@@ -154,7 +154,7 @@ def main():
         e.append("build.yml 未挂 check_text_intake.py")
     for p, k in [("docs/页面优化经验与避坑指南.md", "§7.71"),
                  ("openspec/project.md", "第 89 批"),
-                 ("openspec/changes/text-intake-diagnosis/proposal.md", "第 89 批修正")]:
+                 ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/proposal.md", "第 89 批修正")]:
         if k not in C(p):
             e.append("文档未登记: " + p)
 
@@ -259,7 +259,7 @@ def main():
             e.append("提示词文档未登记微信剪贴板口径：" + k)
     for p2, k2 in [("openspec/project.md", "第 100 批"),
                    ("docs/页面优化经验与避坑指南.md", "§7.80"),
-                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 100 批")]:
+                   ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/tasks.md", "第 100 批")]:
         if k2 not in C(p2):
             e.append("文档未登记：" + p2)
 
@@ -319,7 +319,7 @@ def main():
                 e.append("草稿选择器单测缺场景：" + k)
     for p3, k3 in [("openspec/project.md", "第 101 批"),
                    ("docs/页面优化经验与避坑指南.md", "§7.81"),
-                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 101 批")]:
+                   ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/tasks.md", "第 101 批")]:
         if k3 not in C(p3):
             e.append("文档未登记：" + p3)
 
@@ -406,7 +406,7 @@ def main():
               "车牌号", "文本分类 停车场 = 养车 > 停车", "独立桌面图标「剪贴板记账」"]:
         if k not in doc5:
             e.append("提示词文档未同步第 102 批：" + k)
-    spec5 = C("openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md")
+    spec5 = C("openspec/changes/archive/2026-12-04-text-intake-diagnosis/specs/reporting-ui/spec.md")
     for k in ["五种人读指令", "文本特征分类"]:
         if k not in spec5:
             e.append("delta spec 未同步第 102 批：" + k)
@@ -422,7 +422,7 @@ def main():
                 e.append("文本分类单测缺场景：" + k)
     for p5, k5 in [("openspec/project.md", "第 102 批"),
                    ("docs/页面优化经验与避坑指南.md", "§7.82"),
-                   ("openspec/changes/text-intake-diagnosis/tasks.md", "第 102 批")]:
+                   ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/tasks.md", "第 102 批")]:
         if k5 not in C(p5):
             e.append("文档未登记：" + p5)
 
@@ -459,14 +459,14 @@ def main():
         e.append("TextIntakeDraftPickerTest 未翻转第 100 批断言")
     if "assertNull(d.discountCents)" in wt130 or "assertNull(d.discountCents)" in dpt130.read_text(encoding="utf-8"):
         e.append("第 100 批 assertNull(d.discountCents) 仍残留")
-    spec130 = C("openspec/changes/text-intake-diagnosis/specs/reporting-ui/spec.md")
+    spec130 = C("openspec/changes/archive/2026-12-04-text-intake-diagnosis/specs/reporting-ui/spec.md")
     if "第 130 批" not in spec130 or "单向「清除优惠」" not in spec130:
         e.append("reporting-ui delta 未登记第 130 批")
     for p130, k130 in [("openspec/project.md", "第 130 批"),
                        ("docs/页面优化经验与避坑指南.md", "§7.111"),
                        ("docs/自动记账规则生成提示词.md", "第 130 批"),
-                       ("openspec/changes/text-intake-diagnosis/tasks.md", "第 130 批"),
-                       ("openspec/changes/add-discount-and-fee/tasks.md", "真机回填（2026-12-03）")]:
+                       ("openspec/changes/archive/2026-12-04-text-intake-diagnosis/tasks.md", "第 130 批"),
+                       ("openspec/changes/archive/2026-12-04-add-discount-and-fee/tasks.md", "真机回填（2026-12-03）")]:
         if k130 not in C(p130):
             e.append("文档未登记第 130 批：" + p130)
     if not gradle_matches():
