@@ -4,6 +4,8 @@ import com.zwz.offlineledger.data.local.CounterpartyNormalizer
 import androidx.room.withTransaction
 import com.zwz.offlineledger.backup.dto.BackupFile
 import com.zwz.offlineledger.backup.dto.BackupTag
+import com.zwz.offlineledger.backup.dto.BackupExtras
+import com.zwz.offlineledger.backup.dto.BackupRestoreOutcome
 import com.zwz.offlineledger.backup.dto.LedgerSnapshot
 import com.zwz.offlineledger.data.local.AppDatabase
 import com.zwz.offlineledger.data.local.SeedData
@@ -482,7 +484,11 @@ class LedgerRepository @Inject constructor(
         LedgerHealth(accounts.size, drift.size, driftCents)
     }
 
-    suspend fun exportSnapshot(): LedgerSnapshot = LedgerSnapshot(
+    /**
+     * 第 134 批：extras 由有 Context 的调用方采集（偏好白名单 + 虚拟账本定义）。
+     * 默认参数让 SnapshotWriter / 单测等旧调用零回归。
+     */
+    suspend fun exportSnapshot(extras: BackupExtras = BackupExtras()): LedgerSnapshot = LedgerSnapshot(
         accounts = accountDao.all().map { it.toDto() },
         categories = categoryDao.all().map { it.toDto() },
         records = recordDao.all().map {
@@ -525,7 +531,9 @@ class LedgerRepository @Inject constructor(
                 counterparty = it.counterparty,
                 importSource = it.importSource,
                 sourceId = it.sourceId,
-                tagNames = splitTagNames(it.tagNames)
+                tagNames = splitTagNames(it.tagNames),
+                description = it.description,
+                deletedAt = it.deletedAt
             )
         },
         installmentPlans = InstallmentCodec.decode(prefs.installmentPlansRaw)
@@ -533,7 +541,9 @@ class LedgerRepository @Inject constructor(
         installmentTrashPlans = InstallmentCodec.decode(prefs.installmentTrashRaw)
             .map { it.toDto() },
         exportedAtEpochMilli = System.currentTimeMillis(),
-        currencyCode = LedgerCurrency.DEFAULT
+        currencyCode = LedgerCurrency.DEFAULT,
+        preferences = extras.preferences,
+        virtualBooks = extras.virtualBooks
     )
 
     /**
@@ -547,7 +557,13 @@ class LedgerRepository @Inject constructor(
      * PRAGMA foreign_key_check 兜底。任一步抛错整个事务回滚，不留半截库。
      * 事务内写 PRAGMA foreign_keys=OFF 是 no-op，这里刻意不用。
      */
-    suspend fun importBackup(file: BackupFile) = db.withTransaction {
+    /**
+     * 第 134 批：返回值把「需要 Context 才能写回」的虚拟账本定义交给调用方；
+     * 用户配置类偏好在事务尾部直接用已有 prefs 写回（与第 103 批分期计划同款）。
+     * 自定义图标的降级在事务**之后**由 BackupFolderIo 调 retainCustomIcons 完成：
+     * PNG 写 filesDir 不在 Room 事务里，必须先确保 DB 提交成功，避免留下孤儿文件。
+     */
+    suspend fun importBackup(file: BackupFile): BackupRestoreOutcome = db.withTransaction {
         val handle = db.openHelper.writableDatabase
         handle.execSQL("PRAGMA defer_foreign_keys = ON")
         handle.execSQL("UPDATE categories SET parentId = NULL")
@@ -612,7 +628,8 @@ class LedgerRepository @Inject constructor(
         file.payload.trash.forEach {
             trashDao.insert(
                 it.toEntity().toTrash(
-                    System.currentTimeMillis(),
+                    // 第 134 批 Q5：保留原删除时间；v12 及更早备份缺键按恢复时刻兼容。
+                    it.deletedAt ?: System.currentTimeMillis(),
                     joinTagNames(it.tagNames)
                 )
             )
@@ -637,6 +654,47 @@ class LedgerRepository @Inject constructor(
         prefs.installmentTrashRaw = InstallmentCodec.encode(
             InstallmentCodec.normalize(file.payload.installmentTrashPlans.map { it.toPlan() })
         )
+        // 第 134 批 P0：用户配置类偏好白名单写回。安全类（PIN / 应用锁 /
+        // 防截屏 / 诊断日志 / 快照口令）刻意不在 BackupPreferences 里，MUST NOT 被覆盖。
+        file.payload.preferences?.let { p ->
+            prefs.reconcileThresholdCents = p.reconcileThresholdCents
+            prefs.reverseColors = p.reverseColors
+            prefs.defaultCurrency = p.defaultCurrency
+            prefs.hideAmounts = p.hideAmounts
+            prefs.textIntakeRulePatch = p.textIntakeRulePatch
+            prefs.textIntakeTextCategoryRules = p.textIntakeTextCategoryRules
+            prefs.textIntakeAutoCommitEnabled = p.textIntakeAutoCommitEnabled
+            prefs.accountPickerLayout = p.accountPickerLayout
+            // 默认账户 id MUST 校验存在性，指向已删账户时归零。
+            prefs.defaultAccountId = if (
+                p.defaultAccountId != 0L && accountDao.byId(p.defaultAccountId) != null
+            ) p.defaultAccountId else 0L
+        }
+        BackupRestoreOutcome(
+            BackupExtras(
+                preferences = file.payload.preferences,
+                virtualBooks = file.payload.virtualBooks
+            )
+        )
+    }
+
+    /**
+     * 第 134 批 Q2：恢复后把指向「本机无文件」的 custom 图标引用降级为 null。
+     * validIds = 本机已有 uuid ∪ 可选图标包成功落盘的 uuid。
+     * preset:<key> 与 auto 一律不动（预制图标随 APK 内置，不需要文件）。
+     */
+    suspend fun retainCustomIcons(validIds: Set<String>): Int = db.withTransaction {
+        var dropped = 0
+        accountDao.all().forEach { a ->
+            val ref = a.iconRef ?: return@forEach
+            if (ref.startsWith("custom:") &&
+                ref.removePrefix("custom:") !in validIds
+            ) {
+                accountDao.clearIconRef(ref)
+                dropped++
+            }
+        }
+        dropped
     }
 
 

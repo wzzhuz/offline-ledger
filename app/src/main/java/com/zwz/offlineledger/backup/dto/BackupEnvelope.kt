@@ -26,7 +26,12 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v10 及更早备份缺键按「无时间线」兼容。
     // 第 132 批：BackupAdjustment 增加锚点快照 3 项（全部带默认值），CURRENT 升 12；
     // MIN_SUPPORTED 仍为 1，v11 及更早备份缺键按「无快照」兼容（撤销时不动锚点）。
-    const val CURRENT: Int = 12
+    // 第 134 批：BackupAccount.iconRef / BackupRecord.deletedAt /
+    // BackupPreferences / BackupVirtualBooks（全部带默认值），CURRENT 升 13；
+    // MIN_SUPPORTED 仍为 1，v12 及更早备份缺键按「无关联 / 恢复时刻 / 不改本机偏好」兼容。
+    // 注意：这是备份格式版本，与 Room AppDatabase.version = 13 互相独立，同号纯属巧合。
+    // 自定义账户图标 PNG 不进本 DTO，走同目录可选的明文 .icons.zip 伴随包。
+    const val CURRENT: Int = 13
     const val MIN_SUPPORTED: Int = 1
 }
 

@@ -5,8 +5,10 @@ import android.content.Context
 /**
  * 第 91 批：虚拟账本定义与开关走 SharedPreferences，和 accountPickerLayout 同口径。
  *
- * 不进 Room / 不进备份 DTO / 不触发 Migration。换设备或清数据后视图列表回空，
- * 但流水上的「台账:」标签仍随加密备份往返，设置页重建同名视图即可恢复查看。
+ * 不进 Room / 不触发 Migration。
+ * 第 134 批翻转第 91 批结论：定义与 excludeByDefault **随加密备份往返**
+ * （BackupVirtualBooks，直接携带 VirtualBookCodec 原始串），换机不再需要按原名重建。
+ * 流水上的「台账:」标签仍随备份往返；v12 及更早备份缺该键时不改本机现状。
  */
 class VirtualBookStore(context: Context) {
 

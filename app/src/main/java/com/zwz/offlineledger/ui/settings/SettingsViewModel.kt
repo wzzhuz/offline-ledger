@@ -29,6 +29,7 @@ import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.backup.csv.FireflyMapping
 import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.BackupImporter
+import com.zwz.offlineledger.backup.folder.BackupFolderIo
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -200,22 +201,21 @@ class SettingsViewModel(
     }
 
     // ---------------------------------------------------------------
-    /** SAF 导出：JSON → Gzip → AES-GCM → 用户选择的 URI，全流式写出。 */
+    /** 第 134 批：SAF 导出到**文件夹**；uri 是目录 tree Uri。 */
     fun exportTo(context: Context, uri: Uri, passphrase: CharArray) {
         viewModelScope.launch {
             _state.update { st -> st.copy(busy = true, message = "", error = "") }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val snapshot = repository.exportSnapshot()
+                    val extras = BackupFolderIo.captureExtras(context, prefs)
+                    val snapshot = repository.exportSnapshot(extras)
                     val json = BackupExporter.encode(snapshot)
                     val blob = SecureBackupCodec.encode(json, passphrase)
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(blob)
-                        out.flush()
-                    } ?: throw IllegalStateException("无法打开所选位置的输出流")
+                    val name = BackupFolderIo.writeBackup(context, uri, blob)
+                    val iconCount = BackupFolderIo.writeIconPack(context, uri, name)
                     "已导出加密备份（${blob.size} 字节，${snapshot.records.size} 条流水）。" +
-                        "文件始终由口令加密；若勾选「在本机记住口令」，" +
-                        "口令仅经 Keystore 加密存于本机、卸载即失效，遗忘口令仍无法恢复。"
+                        "数据文件由口令加密；同目录图标包为可选增强，明文不加密" +
+                        (if (iconCount > 0) "，含 $iconCount 张自定义图标。" else "，本机的自定义图标为空，未生成。")
                 }
                 _state.update { st -> st.copy(busy = false, message = result) }
             } catch (e: Exception) {
@@ -227,24 +227,20 @@ class SettingsViewModel(
         }
     }
 
-    /** SAF 导入：解密 → 解析 → 单事务全量替换。任一步失败都不写账本。 */
+    /** 第 134 批：从**文件夹**恢复；uri 是目录 tree Uri。任一步失败都不写账本。 */
     fun importFrom(context: Context, uri: Uri, passphrase: CharArray) {
         viewModelScope.launch {
             _state.update { st -> st.copy(busy = true, message = "", error = "") }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val blob = context.contentResolver.openInputStream(uri)?.use {
+                    val (name, backupUri) = BackupFolderIo.findBackup(context, uri)
+                        ?: throw IllegalStateException("所选文件夹里没有找到 .olbk 备份文件")
+                    // 图标是可选增强：先扫描同目录，找不到 / 损坏都只降级，不阻断数据。
+                    val icons = BackupFolderIo.readIconPack(context, uri, name)
+                    val blob = context.contentResolver.openInputStream(backupUri)?.use {
                         it.readBytes()
-                    } ?: throw IllegalStateException("无法打开所选文件")
-                    val json = SecureBackupCodec.decode(blob, passphrase)
-                    val file = BackupImporter.decode(json)
-                    // 只有解析与版本校验都通过，才进入覆盖导入事务
-                    repository.importBackup(file)
-                    val health = repository.checkAndRepair()
-                    "恢复完成：${file.payload.accounts.size} 个账户、" +
-                        "${file.payload.categories.size} 个分类、" +
-                        "${file.payload.records.size} 条流水；" +
-                        "自检检查 ${health.checkedAccounts} 个账户，修复 ${health.repairedAccounts} 个。"
+                    } ?: throw IllegalStateException("无法读取备份文件")
+                    BackupFolderIo.restore(context, repository, blob, passphrase, icons)
                 }
                 DataRefreshBus.notifyChanged()
                 loadCategories()

@@ -33,8 +33,9 @@ def main():
         e.append("Room version MUST 为 11 / 12 / 13")
     if "Migrations.ALL" in db and "emptyArray()" in read(MAIN + "data/local/Migrations.kt"):
         pass  # 测试期卸载重装，ALL 仍空是预期
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12)):
-        e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12")
+    # 第 134 批：备份格式 CURRENT 12→13（零改表）。
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12, 13)):
+        e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12 / 13")
     for k in ['billingDay', 'repaymentMode', 'repaymentValue',
               'billingDayIncluded', 'billingCycleEnabled']:
         if k not in dto: e.append("BackupAccount 缺字段 " + k)
@@ -87,8 +88,8 @@ def main():
     if "账单周期与历史账单" not in facts: e.append("AppFacts 缺机制条目")
 
     # 版本与文档
-    if 'defaultVersionName = "0.2.112"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.112")
+    if 'defaultVersionName = "0.2.113"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.113")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cycle.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -106,7 +107,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cycle: %d 项失败" % len(e)); return 1
-    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / 0.2.112）")
+    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / 0.2.113）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

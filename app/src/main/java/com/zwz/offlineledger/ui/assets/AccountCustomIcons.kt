@@ -38,7 +38,9 @@ import java.util.UUID
  * 全程只用 `BitmapFactory` / `Canvas` / 文件流：
  * 零新增 Gradle 依赖、零网络、零运行时权限、零 Coil/Glide、零 SVG 解析库。
  *
- * 文件落在应用私有 `filesDir/account-icons/`，**不进备份、不随 APK 分发**。
+ * 文件落在应用私有 `filesDir/account-icons/`，不随 APK 分发。
+ * 第 134 批起：不进加密主备份 DTO，但导出到文件夹时可选打成同目录
+ * 同名 `.icons.zip` 明文伴随包；图标是可选增强，漏拷只降级关联、不阻断数据恢复。
  * 第 111 批新增 `listRefs` 与「移除本机图标」入口，换图标 / 删账户会同步清旧文件，
  * 也可以在「记账配置 → 账户图标」里集中查看引用并清理未使用文件。
  */

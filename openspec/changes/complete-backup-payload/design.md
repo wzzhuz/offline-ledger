@@ -1,0 +1,86 @@
+# 设计（第 134 批）
+
+## 为什么会漏这些字段
+
+备份 DTO 与 Room Entity 是**两套手工维护的字段表**：每加一列都要同时改
+Entity、DTO、`toDto()`、`toEntity()`、`exportSnapshot()`、`importBackup()`。
+第 82 批加 `iconRef` 时漏了后三处，于是「同设备覆盖导入也会丢」。
+本批把 `BackupAccount` / `BackupRecord` 与 Entity 的字段差集写进静态断言，
+以后再加列会直接撞红。
+
+`BackupRecord.description` 本来有，但 `exportSnapshot()` 里 trash 是**手工构造**
+`BackupRecord(...)` 而不是走 `toDto()`，漏传了 `description` 与 `deletedAt`；
+`importBackup()` 又写死 `System.currentTimeMillis()`。这类「手写构造」
+是字段漏带的高发区，静态脚本单独锁。
+
+## 偏好白名单为什么要挑
+
+`LedgerPrefs` 13 个 key 里，有些是**用户配置**（换机后期望还在），
+有些是**本机安全态 / 诊断态**（不该被一份旧备份覆盖）：
+
+| 类别 | 处理 |
+|---|---|
+| 文本分类规则、规则补丁、自动落库开关 | 进白名单。不进的话换机后自动记账等于配置清零 |
+| 尾差阈值、默认币种、默认账户、金额遮蔽、反色、选择器布局 | 进白名单 |
+| PIN hash/salt、应用锁、防截屏 | **排除**。旧备份不该改本机安全设置 |
+| 自动记账诊断日志 | 排除，属于本机临时态 |
+| 分期计划原始串 | 已在第 103/105 批单独备份，不重复 |
+| SnapshotPrefs（tree URI / Keystore 口令密文） | 排除，另一套机制、卸载即失效 |
+
+偏好写回放在 `importBackup` 事务**尾部**，与第 103 批分期计划同款：
+DB 校验全通过才写，失败整体回滚。虚拟账本需要 `Context`，Repository 没有，
+所以由 `importBackup` 返回 `BackupRestoreOutcome`，交给有 Context 的调用方写。
+
+## 为什么图标做成可选明文伴随包，而不是塞进加密 DTO
+
+使用者的判断：「图标是可选增强、体积不是 Tabler 矢量那种量级，
+重点应该是数据」。这个判断比「什么都打包」更对：
+
+- 主备份永远小、快、**一个文件就能换机**，数据自包含不受装饰影响。
+- 图标漏拷只丢装饰，绝不拖累数据恢复。
+- 明文 sidecar 不与加密数据混在一起，安全边界清楚；代价只是如实告知。
+
+被否决方案：
+
+| 方案 | 否决理由 |
+|---|---|
+| base64 内嵌进加密 payload | 图标膨胀主备份，且与「数据是重点」相反 |
+| 图标文件不打包、只保留「降级 null」 | 换机要逐个重新导入，可选增强变成必做功课 |
+| 图标包也加密 | 多一份口令协商 / 记住逻辑，没有新增收益 |
+| 保留单文件 Uri + 二次选图标包 | 做不到「自动扫描同目录」，且多一步交互 |
+
+## 为什么必须改「选目录」
+
+`CreateDocument` / `OpenDocument` 返回的是**逐文件 Uri 权限**，
+代码列不出同目录兄弟文件。自动快照早就有 `SnapshotPrefs.treeUri` +
+`takePersistableUriPermission` + `buildChildDocumentsUriUsingTree` 的成熟先例，
+手动路径改用 `OpenDocumentTree()` 即可复用同一套枚举逻辑。
+这也让「同名 stem 派生」有稳定依据。
+
+## 恢复顺序：DB 先提交，文件后落地
+
+PNG 写 `filesDir` 不在 Room 事务里，文件系统不可回滚。
+若先写文件而 DB 失败，会留下孤儿 PNG（第 111 批刚修过一次这类病）。
+所以：
+
+1. 扫描并**解码到内存**（校验都在这步做完）
+2. DB 单事务全量替换 + 偏好写回
+3. 事务提交成功后才把 PNG 落盘
+4. 按「本机已有 ∪ 实际落盘」集合调 `retainCustomIcons` 降级悬空 `custom:`
+
+图标写失败只汇总提示「N 张未恢复」，**不回滚账本**——数据比装饰重要。
+`preset:<key>` 与 `auto` 一律不动。
+
+## zip 安全
+
+`IconPackCodec.decode` 拒绝路径穿越 / 未知目录 / 非法文件名 / 条目过多 /
+单文件过大 / 非 PNG 头 / manifest 版本不符 / 清单与文件不一致。
+调用方 `runCatching` 后返回 null，**MUST NOT 中断数据恢复**。
+`java.util.zip` 是 JDK 自带，纯 JVM 单测直接覆盖恶意包。
+
+## 第 91 批翻转留痕
+
+`VirtualBookStore.kt` 原注释「不进备份 DTO，换机需按原名重建」、
+`VirtualBookSettingsScreen` 与 `AppFacts` 的「虚拟账本定义也不进备份」
+全部逐处改写，不是悄悄改。v12 及更早备份缺 `virtualBooks` 键时
+保持本机现状，向后兼容不破。

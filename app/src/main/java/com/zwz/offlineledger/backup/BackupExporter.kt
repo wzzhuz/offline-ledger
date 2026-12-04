@@ -52,7 +52,9 @@ object BackupExporter {
                     ruleGroups = snapshot.ruleGroups,
                     tags = snapshot.tags,
                     installmentPlans = snapshot.installmentPlans,
-                    installmentTrashPlans = snapshot.installmentTrashPlans
+                    installmentTrashPlans = snapshot.installmentTrashPlans,
+                    preferences = snapshot.preferences,
+                    virtualBooks = snapshot.virtualBooks
                 )
             )
         )

@@ -3456,3 +3456,45 @@ spec 还明写差额 0「账实相符」也推进锚点却不生成调整记录 
   第 132 批版本断言集体撞红三类坑。
 - **真机验收仍留 `[ ]`**：`refine-balance-adjustment-records` §6 四项；
   v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。
+
+
+## 第 134 批（v0.2.113）：备份内容补齐 + 图标可选伴随包
+
+**触发**：使用者实测「账户关联预制图标，备份恢复后关系丢失」，问「还有哪些会丢，是否补齐」。
+
+**盘点结论**（`exportSnapshot` / `importBackup` / `BackupPayload` 全量差集）：
+
+| 类别 | 会丢什么 | 本批 |
+|---|---|---|
+| 字段级 | `accounts.iconRef`、trash `description`、trash 原 `deletedAt` | 补齐 |
+| 偏好 | 文本分类规则 / 规则补丁 / 自动落库 / 尾差阈值 / 默认币种 / 默认账户 / 金额遮蔽 / 反色 / 选择器布局 | 白名单补齐 |
+| 偏好（刻意排除） | PIN hash+salt、应用锁、防截屏、诊断日志、快照 Keystore 口令 | 不补 |
+| 偏好 | 虚拟账本 `books` + `excludeByDefault` | P1 补齐，翻转第 91 批 |
+| 文件 | `filesDir/account-icons/*.png` | P2-B 可选明文伴随包 |
+
+**使用者拍板的产品判断**：「图标是可选增强、体积不是 Tabler 那种量级，
+重点应该是数据」。据此 P2 选 **B 独立不加密压缩包 + 改选目录**，
+否决把 PNG base64 塞进加密 payload 的 A 方案。
+
+| 项 | 落地 |
+|---|---|
+| 入口 | 手动导出 / 恢复改 `OpenDocumentTree`（单文件 Uri 拿不到兄弟文件枚举权限） |
+| 数据文件 | `offline-ledger-backup.olbk` 仍口令加密、单文件自包含 |
+| 图标包 | 同 stem `.icons.zip`，**明文不加密**，`manifest.txt` + `account-icons/<uuid>.png`；无自定义图标则不生成 |
+| 命名 | 从 SAF 返回的**实际** `COLUMN_DISPLAY_NAME` 派生，防 `(1)` 重名对不上 |
+| 恢复顺序 | 扫描解码到内存 → DB 单事务替换 → 提交后写 PNG → `retainCustomIcons` 降级悬空 `custom:` → 写回虚拟账本 → 自检 |
+| 失败语义 | 图标写失败只汇总提示、**不回滚账本**；DB 失败不留孤儿 PNG；损坏包忽略不阻断 |
+| 安全 | 文件名白名单 / 禁路径穿越 / 条目与单文件上限 / PNG 头 / manifest 一致性；`java.util.zip` 纯 JVM 可测 |
+
+**版本**：备份 `CURRENT 12 → 13`、`MIN_SUPPORTED` 仍 1；
+与 Room `AppDatabase.version = 13` 互相独立、同号巧合。
+**零改表** → v0.2.112 可直接覆盖 v0.2.113。
+
+**文案**：导出结果、密码弹窗、图标管理页、`AppFacts` 关于页均如实写明
+「同目录图标包明文不加密、可选」；虚拟账本「不进备份」四处旧结论逐处翻转。
+
+新建 change `complete-backup-payload`（四件套 + `backup-restore` 主 spec
+5 条 ADDED Requirement + 第 134 批修订段落），新增
+`IconPackCodec.kt` / `BackupFolderIo.kt` / `BackupExtras.kt` 与
+`IconPackCodecTest`（6 单测），新增 `check_complete_backup_payload.py` 挂双 workflow，
+活文档 §7.115 记「DTO 与 Entity 是两套字段表、手工构造是漏带高发区」。

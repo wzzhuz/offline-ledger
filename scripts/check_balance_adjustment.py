@@ -95,15 +95,16 @@ def main():
         if "python3 scripts/check_balance_adjustment.py" not in C(wf):
             e.append("双 workflow 未挂新脚本：" + wf)
     gd = C("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.112"' not in gd:
-        e.append("版本号未升 0.2.112")
+    if 'defaultVersionName = "0.2.113"' not in gd:
+        e.append("版本号未升 0.2.113")
     db = C(str(MAIN / "data/local/AppDatabase.kt"))
     # 第 131 批是零改表；第 132 批 Q1=D 明确改表（使用者：还是测试数据、不考虑升级）。
     if "version = 13," not in db:
         e.append("第 132 批 MUST 改表 version 13（锚点快照 3 列）")
     env = C(str(MAIN / "backup/dto/BackupEnvelope.kt"))
-    if "const val CURRENT: Int = 12" not in env:
-        e.append("备份 CURRENT MUST 升 12")
+    # 第 132 批升 12；第 134 批备份 DTO 补齐字段（零改表）→ 升 13。
+    if "const val CURRENT: Int = 13" not in env:
+        e.append("备份 CURRENT MUST 升 13")
     if "MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED MUST 仍为 1（旧备份兼容）")
     if "Migrations.ALL" in C(str(MAIN / "data/local/AppDatabase.kt")):

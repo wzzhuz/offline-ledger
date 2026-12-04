@@ -74,6 +74,7 @@ jobs:
           python3 scripts/check_record_source.py
           python3 scripts/check_extra_amount.py
 
+          python3 scripts/check_complete_backup_payload.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

@@ -166,8 +166,10 @@ fun BackupSettingsScreen(
     var passwordMode by remember { mutableStateOf<PasswordMode?>(null) }
     var showCsvHelp by remember { mutableStateOf(false) }
 
+    // 第 134 批 P2-B：改「选目录」。主备份仍是单文件，但同目录要能放可选的
+    // 明文图标伴随包；单文件 Uri 拿不到兄弟文件枚举权限，无法自动扫描。
     val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
+        ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             pendingUri = uri
@@ -175,7 +177,7 @@ fun BackupSettingsScreen(
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             pendingUri = uri
@@ -200,21 +202,21 @@ fun BackupSettingsScreen(
     ) {
         SettingsPageTopBar("数据与备份", onBack)
         Text(
-            text = "备份由你选择保存位置，口令加密后写出；应用不申请任何存储或网络权限。",
+            text = "选一个文件夹：数据写成口令加密的 .olbk；同目录可选放明文图标包。",
             style = MaterialTheme.typography.bodySmall,
             color = LedgerColors.Neutral
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { exportLauncher.launch("offline-ledger-backup.olbk") },
+                onClick = { exportLauncher.launch(null) },
                 enabled = !state.busy,
                 modifier = Modifier.weight(1f)
-            ) { Text("导出加密备份", maxLines = 1) }
+            ) { Text("导出备份到文件夹", maxLines = 1) }
             Button(
-                onClick = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+                onClick = { importLauncher.launch(null) },
                 enabled = !state.busy,
                 modifier = Modifier.weight(1f)
-            ) { Text("从备份恢复", maxLines = 1) }
+            ) { Text("从文件夹恢复", maxLines = 1) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(

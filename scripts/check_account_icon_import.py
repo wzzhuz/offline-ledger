@@ -83,7 +83,8 @@ def main():
         e.append("设置一级 6 张卡 + 关于 = 7 个入口，零回归")
 
     # ---- 规格单一真相 ----
-    for k in ['"自定义账户图标规格"', "保留原色", "别自带白圆底", "不进加密备份",
+    # 第 134 批：图标改「同目录可选明文伴随包」，旧「不进加密备份」结论翻转。
+    for k in ['"自定义账户图标规格"', "保留原色", "别自带白圆底", "导入图标不进加密主备份",
               "账户图标"]:
         if k not in facts:
             e.append("AppFacts 口径未同步: " + k)
@@ -94,8 +95,8 @@ def main():
         e.append("关于页 MUST 引用 MECHANISMS")
 
     # ---- 版本 / 文档 / workflow ----
-    if 'defaultVersionName = "0.2.112"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.112")
+    if 'defaultVersionName = "0.2.113"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.113")
     for f, k in [("openspec/project.md", "第 111 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.91"),
                  ("openspec/changes/archive/2026-12-02-account-icon-color-cleanup/proposal.md", "保留原色"),
@@ -110,7 +111,7 @@ def main():
         for x in e: print("  FAIL", x)
         print("check_account_icon_import: %d 项失败" % len(e))
         return 1
-    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.112）")
+    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / 0.2.113）")
     return 0
 
 if __name__ == "__main__":

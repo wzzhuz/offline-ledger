@@ -34,11 +34,13 @@ def main():
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
     # 第 132 批修订：锚点快照改表 → version 12→13、CURRENT 11→12；允许四者。
+    # 第 134 批修订：备份 DTO 补齐字段（零改表）→ CURRENT 12→13；允许五者。
+    # 注意：备份格式版本与 Room version 互相独立，同号纯属巧合。
     if not any(("version = %d," % v) in db for v in (10, 11, 12, 13)):
         e.append("Room version MUST 为 10 / 11 / 12 / 13")
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12)):
-        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12")
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12, 13)):
+        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12 / 13")
     # 完成判定唯一出口
     core = read(MAIN + "core/installment/InstallmentPlan.kt")
     if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:

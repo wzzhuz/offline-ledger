@@ -57,8 +57,8 @@ fun BackupPasswordDialog(
                     )
                 } else {
                     Text(
-                        text = "备份采用口令加密（PBKDF2 + AES-256/GCM）。" +
-                            "文件始终加密；不勾选记住时口令不落盘，遗忘后无法恢复。",
+                        text = "数据文件口令加密（PBKDF2 + AES-256/GCM）。" +
+                            "同目录图标包为可选增强，明文不加密。",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

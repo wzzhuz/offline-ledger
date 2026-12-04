@@ -38,6 +38,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.backup.BackupImporter
+import com.zwz.offlineledger.backup.folder.BackupFolderIo
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.backup.snapshot.SnapshotPrefs
 import com.zwz.offlineledger.backup.snapshot.SnapshotScheduler
@@ -157,14 +158,13 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
                     else (SnapshotPrefs.loadPassphrase(context) ?: error("请输入备份口令"))
                     val blob = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("无法读取快照文件")
-                    val json = SecureBackupCodec.decode(blob, pass)
-                    val file = BackupImporter.decode(json)
-                    repository.importBackup(file)
-                    val health = repository.checkAndRepair()
-                    "恢复完成：" + file.payload.accounts.size + " 个账户、" +
-                        file.payload.categories.size + " 个分类、" +
-                        file.payload.records.size + " 条流水；自检 " +
-                        health.checkedAccounts + " 个账户。"
+                    // 第 134 批：从授权目录扫描同名图标包；找不到就降级，不阻断数据。
+                    val tree = SnapshotPrefs.treeUri(context)?.let { Uri.parse(it) }
+                    val name = BackupFolderIo.displayNameOf(context, uri)
+                    val icons = if (tree != null && name != null) {
+                        BackupFolderIo.readIconPack(context, tree, name)
+                    } else null
+                    BackupFolderIo.restore(context, repository, blob, pass, icons)
                 }
                 DataRefreshBus.notifyChanged()
                 _state.update { st -> st.copy(busy = false, message = text) }

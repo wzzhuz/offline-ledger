@@ -85,8 +85,9 @@ def main():
         e.append("全局记一笔 FAB 被改动")
 
     # ---- 3A：图标规格写进 AppFacts，关于页引用 ----
+    # 第 134 批：图标改「同目录可选明文伴随包」，旧「不进加密备份」结论翻转。
     for k in ['"自定义账户图标规格"', '128×128', '透明底纯图形', '保留原色',
-              '不进加密备份']:
+              '导入图标不进加密主备份']:
         if k not in facts:
             e.append("AppFacts 缺图标规格: " + k)
     if 'AppFacts.MECHANISMS' not in about:
@@ -102,8 +103,8 @@ def main():
         e.append("第 111 批 2A 白圆底检测 MUST 在位")
 
     # ---- 版本与文档 ----
-    if 'defaultVersionName = "0.2.112"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.112")
+    if 'defaultVersionName = "0.2.113"' not in read("app/build.gradle.kts"):
+        e.append("版本号未升 0.2.113")
     for f, k in [("openspec/project.md", "第 110 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.90"),
                  ("openspec/specs/reporting-ui/spec.md", "资产页顶部信息层级"),
@@ -119,7 +120,7 @@ def main():
             print("  FAIL", x)
         print("check_assets_header_ia: %d 项失败" % len(e))
         return 1
-    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮收口 / 右下FAB / 图标规格单一真相 / 0.2.112）")
+    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮收口 / 右下FAB / 图标规格单一真相 / 0.2.113）")
     return 0
 
 

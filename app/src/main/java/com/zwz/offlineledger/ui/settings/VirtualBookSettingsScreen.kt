@@ -92,7 +92,7 @@ fun VirtualBookSettingsScreen(
         }
         Text(
             text = "虚拟账本只是按标签聚合的视图：流水仍在主账本明细可见，切换入口只切浏览范围，" +
-                "不会改变记一笔与自动记账的落库位置。定义存本机偏好，不随加密备份恢复。",
+                "不会改变记一笔与自动记账的落库位置。定义随加密备份恢复。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -27,7 +27,14 @@ data class BackupAccount(
     /** 第 116 批：账单日日切小时；v9 及更早备份缺键按 null（不启用）兼容。 */
     val billingCutoffHour: Int? = null,
     /** 第 117 批：账单规则时间线；v10 及更早备份缺键按「无时间线」兼容。 */
-    val billingCycleTimelineRaw: String? = null
+    val billingCycleTimelineRaw: String? = null,
+    /**
+     * 第 134 批 P0：账户显式图标关联。v12 及更早备份缺键按 null（按名自动推断）兼容，
+     * 这正是使用者实测「关联预制图标，备份恢复后关系丢失」的根因。
+     * `preset:<key>` 随 APK 内置资源生效；`custom:<uuid>` 需配合可选图标包，
+     * 文件缺失时恢复流程 MUST 降级为 null（见 BackupFolderIo）。
+     */
+    val iconRef: String? = null
 )
 
 @Serializable
@@ -60,7 +67,9 @@ data class BackupRecord(
     val discountCents: Long? = null,
     val feeCents: Long? = null,
     /** 第 75 批：标签名列表；旧备份缺键解析为空列表。 */
-    val tagNames: List<String> = emptyList()
+    val tagNames: List<String> = emptyList(),
+    /** 第 134 批 P0：回收站原删除时间；v12 及更早备份缺键按「恢复时刻」兼容。 */
+    val deletedAt: Long? = null
 )
 
 /** 第 75 批：标签定义随加密备份往返。 */
@@ -145,7 +154,11 @@ data class BackupPayload(
     /** 第 103 批：分期计划；旧备份缺键按空列表兼容。 */
     val installmentPlans: List<BackupInstallmentPlan> = emptyList(),
     /** 第 105 批 2C：回收站里流水配套的分期计划；v7 及更早备份缺键按空列表兼容。 */
-    val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList()
+    val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList(),
+    /** 第 134 批：用户配置类偏好；v12 及更早备份缺键按 null（不改本机现状）兼容。 */
+    val preferences: BackupPreferences? = null,
+    /** 第 134 批：虚拟账本定义；v12 及更早备份缺键按 null 兼容。 */
+    val virtualBooks: BackupVirtualBooks? = null
 )
 
 /** 顶层信封。BackupEnvelope 的四项头部字段一个字不改。 */
@@ -173,6 +186,9 @@ data class LedgerSnapshot(
     val installmentPlans: List<BackupInstallmentPlan> = emptyList(),
     /** 第 105 批 2C：回收站配套分期计划，随 trash 一起往返。 */
     val installmentTrashPlans: List<BackupInstallmentPlan> = emptyList(),
+    /** 第 134 批：导出时采集，写进 payload；纯 JVM 单测缺值按 null。 */
+    val preferences: BackupPreferences? = null,
+    val virtualBooks: BackupVirtualBooks? = null,
     val exportedAtEpochMilli: Long = 0L,
     val currencyCode: String = "HKD",
     val schemaVersion: Int = BackupSchema.CURRENT

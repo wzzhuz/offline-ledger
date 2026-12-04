@@ -776,3 +776,34 @@ MUST NOT 静默取同名第一张卡。新建账户 SHALL 写
 **理由**：`cardLast4` 列自第 30 批已存在，零改表即可补齐；
 `AccountCsvMatch` 的正则属自有 CSV 口径，扩它会破坏第 98 批零回归，
 故另建 FF3 专用出口并复用其 `parseAccountCell` / `resolveAccount`。
+
+
+---
+
+## 第 134 批修订（v0.2.113）：备份内容补齐 + 图标改为可选伴随包
+
+**触发**：使用者实测「账户关联预制图标，备份恢复后关系丢失」，要求盘点还有哪些会丢。
+
+**根因**：`AccountEntity.iconRef` 未进 `BackupAccount` DTO；回收站
+`exportSnapshot()` 是手工构造 `BackupRecord`，漏了 `description` / `deletedAt`；
+用户配置偏好除分期计划外全不进备份；虚拟账本定义按第 91 批结论不进备份。
+
+**补齐**：`iconRef` / `description` / 原 `deletedAt` /
+`BackupPreferences` 白名单 9 项 / `BackupVirtualBooks`，`CURRENT 12 → 13`
+（`MIN_SUPPORTED` 仍 1，信封四头不动，零改表）。
+安全类偏好（PIN / 应用锁 / 防截屏 / 日志 / 快照口令）刻意排除。
+
+**图标按使用者判断做成可选增强**：PNG 不进加密主 DTO，改为同目录
+明文 `.icons.zip` 伴随包；导出/恢复从单文件 Uri 改成**选目录**。
+漏拷图标包只丢装饰、数据完整，`custom:` 关联降级 null。
+恢复顺序为「DB 事务先提交 → PNG 后落盘 → 按实际落盘集合降级」，
+避免 DB 回滚留下孤儿文件。zip 有文件名白名单 / 路径穿越 / 体积 / PNG 头校验，
+损坏包忽略不阻断。自动快照同套规则。
+
+**翻转留痕**：第 91 批「虚拟账本定义不进备份 DTO、换机需按原名重建」
+正式翻转；`VirtualBookStore` 注释、`VirtualBookSettingsScreen`、`AppFacts`
+机制条目与 FAQ、图标管理页文案逐处同步。
+
+**不改**：表结构 / `AppDatabase.version = 13` / `Migrations.ALL` /
+全量替换语义 / 加密编解码与信封四头 / CSV 列 / 统计与余额真相源 /
+4 Tab / 三条铁律 / 零新增依赖与权限。

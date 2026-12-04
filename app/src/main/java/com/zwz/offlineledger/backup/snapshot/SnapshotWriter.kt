@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.zwz.offlineledger.backup.BackupExporter
+import com.zwz.offlineledger.backup.folder.BackupFolderIo
+import com.zwz.offlineledger.backup.icons.IconPackCodec
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.data.repository.LedgerRepository
 
@@ -36,7 +39,9 @@ object SnapshotWriter {
     ): SnapshotWriteResult {
         val tree = SnapshotPrefs.treeUri(context) ?: error("尚未选择快照目录")
         val treeUri = Uri.parse(tree)
-        val snapshot = repository.exportSnapshot()
+        val snapshot = repository.exportSnapshot(
+            BackupFolderIo.captureExtras(context, LedgerPrefs(context))
+        )
         val json = BackupExporter.encode(snapshot)
         val blob = SecureBackupCodec.encode(json, passphrase)
         val expected = SnapshotCodec.checksum(blob)
@@ -58,6 +63,9 @@ object SnapshotWriter {
             }
             DocumentsContract.renameDocument(resolver, tempUri, finalName)
                 ?: error("无法把临时文件改名为成品")
+            // 第 134 批：可选明文图标伴随包，与主快照同 stem。
+            // 图标写失败不算快照失败：它是可选增强，数据已经写好了。
+            runCatching { BackupFolderIo.writeIconPack(context, treeUri, finalName) }
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, tempUri) }
             throw e
@@ -116,9 +124,20 @@ object SnapshotWriter {
             }
         }
         var removed = 0
-        for (name in SnapshotCodec.pruneCandidates(names)) {
+        val doomed = SnapshotCodec.pruneCandidates(names)
+        for (name in doomed) {
             val uri = uris[name] ?: continue
             if (DocumentsContract.deleteDocument(resolver, uri)) removed++
+        }
+        // 第 134 批：图标伴随包与快照同生共死。保留的成品 stem 才留包，
+        // 临时文件 / 被清理的旧快照 / 孤立图标包一律删，不留孤儿。
+        val kept = names.filter {
+            it.endsWith(SnapshotCodec.EXTENSION) && it !in doomed
+        }.map { IconPackCodec.iconsNameFor(it) }.toSet()
+        for ((name, uri) in uris) {
+            if (name.endsWith(IconPackCodec.SUFFIX) && name !in kept) {
+                if (DocumentsContract.deleteDocument(resolver, uri)) removed++
+            }
         }
         return removed
     }

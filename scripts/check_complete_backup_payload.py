@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""第 134 批：备份内容补齐 / 目录化 / 可选图标包的静态契约。"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = ROOT / "app/src/main/java/com/zwz/offlineledger"
+
+
+def C(p):
+    return (ROOT / p).read_text(encoding="utf-8")
+
+
+def main():
+    e = []
+    dto = C("app/src/main/java/com/zwz/offlineledger/backup/dto/BackupPayload.kt")
+    extras = C("app/src/main/java/com/zwz/offlineledger/backup/dto/BackupExtras.kt")
+
+    # ---- P0：字段差集（第 82 批 iconRef 漏带的直接防护） ----
+    ent = C("app/src/main/java/com/zwz/offlineledger/data/local/entity/AccountEntity.kt")
+    m = re.search(r"data class AccountEntity\s*\((.*?)\n\)", ent, re.S)
+    entity_fields = set(re.findall(r"\b(?:val|var)\s+(\w+)\s*:", m.group(1))) if m else set()
+    ma = re.search(r"data class BackupAccount\s*\((.*?)\n\)", dto, re.S)
+    dto_fields = set(re.findall(r"\b(?:val|var)\s+(\w+)\s*:", ma.group(1))) if ma else set()
+    missing = sorted(entity_fields - dto_fields)
+    if missing:
+        e.append("BackupAccount 缺 Entity 字段：" + ", ".join(missing))
+    if "iconRef = iconRef" not in C(
+        "app/src/main/java/com/zwz/offlineledger/data/local/LedgerMappers.kt"
+    ):
+        e.append("LedgerMappers 未映射 iconRef")
+    lm = C("app/src/main/java/com/zwz/offlineledger/data/local/LedgerMappers.kt")
+    if lm.count("iconRef = iconRef") != 2:
+        e.append("iconRef MUST 双向映射（toDto / toEntity 各一处）")
+
+    for k in ["val deletedAt: Long? = null", "val description: String = \"\""]:
+        if k not in dto:
+            e.append("BackupRecord 缺：" + k)
+    repo = C("app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt")
+    for k in ["description = it.description", "deletedAt = it.deletedAt",
+              "it.deletedAt ?: System.currentTimeMillis()"]:
+        if k not in repo:
+            e.append("回收站导出/导入缺：" + k)
+
+    # ---- P0：偏好白名单与安全类排除 ----
+    for k in ["textIntakeTextCategoryRules", "textIntakeRulePatch",
+              "textIntakeAutoCommitEnabled", "reconcileThresholdCents",
+              "defaultAccountId", "accountPickerLayout", "hideAmounts",
+              "reverseColors", "defaultCurrency"]:
+        if k not in extras:
+            e.append("BackupPreferences 缺白名单项：" + k)
+    for bad in ["pinHash", "pinSalt", "appLockEnabled", "flagSecureEnabled",
+                "textIntakeLog", "installmentPlansRaw", "snapshotPassphrase"]:
+        if bad in extras:
+            e.append("安全类 / 诊断类偏好 MUST NOT 进白名单：" + bad)
+    if "accountDao.byId(p.defaultAccountId)" not in repo:
+        e.append("默认账户 id 恢复后 MUST 校验存在性")
+    if "prefs.textIntakeTextCategoryRules = p.textIntakeTextCategoryRules" not in repo:
+        e.append("偏好 MUST 在 importBackup 事务尾部写回")
+
+    # ---- P0：版本 ----
+    env = C("app/src/main/java/com/zwz/offlineledger/backup/dto/BackupEnvelope.kt")
+    if "const val CURRENT: Int = 13" not in env:
+        e.append("备份 CURRENT MUST 为 13")
+    if "const val MIN_SUPPORTED: Int = 1" not in env:
+        e.append("MIN_SUPPORTED MUST 仍为 1")
+    db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
+    if "version = 13," not in db:
+        e.append("本批零改表：DB version MUST 仍为 13")
+    mig = C("app/src/main/java/com/zwz/offlineledger/data/local/Migrations.kt")
+    if "emptyArray" not in mig:
+        e.append("稳定版前 MUST NOT 注册 Migration")
+    exporter = C("app/src/main/java/com/zwz/offlineledger/backup/BackupExporter.kt")
+    if "preferences = snapshot.preferences" not in exporter or \
+       "virtualBooks = snapshot.virtualBooks" not in exporter:
+        e.append("BackupExporter MUST 透传新增字段")
+    if "BackupRestoreOutcome" not in repo or "retainCustomIcons" not in repo:
+        e.append("缺少恢复结果 / custom 引用降级出口")
+    adao = C("app/src/main/java/com/zwz/offlineledger/data/local/dao/AccountDao.kt")
+    if "UPDATE accounts SET iconRef = NULL WHERE iconRef = :ref" not in adao:
+        e.append("AccountDao 缺 clearIconRef（MUST 只清 custom 引用）")
+
+    # ---- P1：虚拟账本翻转 ----
+    for k in ["data class BackupVirtualBooks", "booksRaw", "excludeByDefault"]:
+        if k not in extras:
+            e.append("BackupVirtualBooks 缺：" + k)
+    for p, bad in [
+        ("app/src/main/java/com/zwz/offlineledger/core/prefs/VirtualBookStore.kt",
+         "不进备份 DTO"),
+        ("app/src/main/java/com/zwz/offlineledger/ui/settings/VirtualBookSettingsScreen.kt",
+         "不随加密备份恢复"),
+        ("app/src/main/java/com/zwz/offlineledger/core/AppFacts.kt",
+         "虚拟账本定义也不进备份"),
+    ]:
+        if bad in C(p):
+            e.append("第 91 批旧结论未翻转：" + p.split("/")[-1])
+    facts = C("app/src/main/java/com/zwz/offlineledger/core/AppFacts.kt")
+    if "定义随加密备份往返" not in facts:
+        e.append("关于页 MUST 写明虚拟账本定义随备份往返")
+
+    # ---- P2-B：目录化 + 图标包 ----
+    pages = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
+    if pages.count("ActivityResultContracts.OpenDocumentTree()") < 2:
+        e.append("导出 / 恢复 MUST 都改成选目录")
+    if 'ActivityResultContracts.CreateDocument("application/octet-stream")' in pages:
+        e.append("MUST NOT 残留单文件 CreateDocument")
+    if "exportLauncher.launch(null)" not in pages or "importLauncher.launch(null)" not in pages:
+        e.append("OpenDocumentTree MUST 以 null 起始目录启动")
+    svm = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
+    for k in ["BackupFolderIo.captureExtras", "repository.exportSnapshot(extras)",
+              "BackupFolderIo.findBackup", "BackupFolderIo.readIconPack",
+              "BackupFolderIo.restore"]:
+        if k not in svm:
+            e.append("SettingsViewModel 缺目录化要素：" + k)
+    io = C("app/src/main/java/com/zwz/offlineledger/backup/folder/BackupFolderIo.kt")
+    for k in ["const val BACKUP_NAME = \"offline-ledger-backup.olbk\"",
+              "displayNameOf(context, uri)", "restore(", "installIcons(",
+              "applyExtras(", "retainCustomIcons("]:
+        if k not in io:
+            e.append("BackupFolderIo 缺：" + k)
+    # DB 先提交、文件后落盘
+    i_restore = io.index("suspend fun restore(")
+    seg = io[i_restore:]
+    if seg.index("repository.importBackup") > seg.index("installIcons"):
+        e.append("DB 事务 MUST 先于 PNG 落盘，避免 DB 失败留孤儿文件")
+    codec = C("app/src/main/java/com/zwz/offlineledger/backup/icons/IconPackCodec.kt")
+    for k in ["SUFFIX = \".icons.zip\"", "iconsNameFor(", "MAX_ENTRIES",
+              "MAX_ENTRY_BYTES", "hasPngHeader", "name.contains(\"..\")",
+              "isSafeFileName", "manifest"]:
+        if k not in codec:
+            e.append("IconPackCodec 缺安全 / 命名要素：" + k)
+    dlg = C("app/src/main/java/com/zwz/offlineledger/ui/settings/BackupPasswordDialog.kt")
+    if "明文不加密" not in dlg:
+        e.append("密码弹窗 MUST 如实告知图标包不加密")
+    if "明文不加密" not in svm:
+        e.append("导出结果 MUST 如实告知图标包不加密")
+    sw = C("app/src/main/java/com/zwz/offlineledger/backup/snapshot/SnapshotWriter.kt")
+    if "BackupFolderIo.writeIconPack" not in sw or "IconPackCodec.SUFFIX" not in sw:
+        e.append("自动快照 MUST 同套图标包与清理规则")
+
+    # ---- 单测 / 脚本 / 文档 ----
+    test = C("app/src/test/java/com/zwz/offlineledger/backup/IconPackCodecTest.kt")
+    if "class IconPackCodecTest" not in test or test.count("@Test") < 6:
+        e.append("IconPackCodec MUST 至少 6 个纯 JVM 单测且 @Test 在 class 内")
+    if "路径穿越" not in test:
+        e.append("单测 MUST 覆盖恶意 entry")
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_complete_backup_payload.py" not in C(wf):
+            e.append(wf + " 未挂第 134 批静态脚本")
+    for p, k in [
+        ("openspec/specs/backup-restore/spec.md", "第 134 批修订"),
+        ("openspec/project.md", "第 134 批"),
+        ("docs/页面优化经验与避坑指南.md", "§7.115"),
+        ("openspec/changes/complete-backup-payload/proposal.md", "P2-B"),
+    ]:
+        if k not in C(p):
+            e.append("文档未登记：" + p)
+
+    if e:
+        for x in e:
+            print("  FAIL", x)
+        print("check_complete_backup_payload: %d 项失败" % len(e))
+        return 1
+    print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
+          "目录化 / 可选明文图标包 / 零改表 / 0.2.113）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -74,6 +74,10 @@ interface AccountDao {
     @Query("UPDATE accounts SET currencyCode = :code")
     suspend fun updateAllCurrency(code: String)
 
+    /** 第 134 批：可选图标包缺失时清掉悬空 custom 引用（MUST NOT 动 preset）。 */
+    @Query("UPDATE accounts SET iconRef = NULL WHERE iconRef = :ref")
+    suspend fun clearIconRef(ref: String)
+
     /** 只归档不物理删：有流水的账户 MUST NOT 删除。 */
     @Query("UPDATE accounts SET isArchived = 1 WHERE id = :id")
     suspend fun archiveAccount(id: Long)
