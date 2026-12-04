@@ -3926,3 +3926,47 @@ v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项
 **零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
 payload / 加密编解码 / 统计口径 / 既有 route 全部保持 v0.2.117 行为。
 **v0.2.117 可直接覆盖 v0.2.118。**
+
+
+### 第 139 批实测回填（2026-12-04）
+
+- 实现提交 `5c21a385`（parent `97a7f420d`）：**54 个文件 / 5 新增**
+  （`version_contract.py`、`check_version_single_source.py`、
+  `check_static_contract_hygiene.py`、`docs/静态契约卫生规范.md`、
+  `docs/真机验收待确认清单.md`）。远端 blob 878 → 883，**无 pyc 混入**。
+- push CI 全绿（**单次提交、无修复**）：删 41 处未使用 import 后
+  Kotlin/Compose 编译一次通过；26 个脚本跨目录 `import version_contract`
+  在 CI 的 `python3 scripts/check_*.py` 下全部解析成功。
+- release `47288295653` **全绿**（head `5c21a385`；静态检查 / 单测 /
+  R8 混淆 / 签名核对 / tag / Release / **坚果云上传 step 21 success**）。
+- tag `v0.2.118`，附件
+  `offline-ledger-v0.2.118-release-5c21a385.apk` **3,755,668 B**。
+  比 v0.2.117 的 3,755,664 B 只差 4 B（zip/签名元数据），
+  **正好印证本批是纯脚本 / 文档卫生，业务代码产物未变**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.118
+- **零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+  payload / 加密编解码 / 统计与余额真相源 / 既有 route 全部保持 v0.2.117。
+  **v0.2.117 可直接覆盖 v0.2.118**。
+
+**实现期三处修正（都在本地自查阶段，未浪费 CI）**：
+
+1. 版本号字符串替换函数最初硬编码双引号拼接，遇到单引号串
+   `e.append('版本号未升 0.2.117')` 会生成未闭合字符串 → 改成用原引号
+   类型闭合（`q + a + q + " + EXPECTED_VERSION"`）。
+2. `check_installment.py` 那条「检查另一个脚本也同步了版本号」是两行结构，
+   替换 if 后旧 body 行残留造成 `IndentationError` → 改成单行完整 if +
+   吞掉下一行，并换成「检查它是否接入 version_contract」。
+3. `check_version_single_source.py` 初版把历史基线当残留误报
+   （`v0.2.95` / `>= 0.2.55` / 注释里的 `0.2.54`）→ 收敛为只禁
+   **当前版本号字面量**与**具体三段号等值断言**，动态版本正则与历史
+   基线放行。教训写进 `docs/静态契约卫生规范.md` 第 1 节。
+
+**结构自查全过**：含未挂载脚本全量静态检查全绿、全 Kotlin 括号平衡
+`BAD = 0`、脚本语法用不落盘 `compile()` 自查（**无新 `.pyc`**，
+`.gitignore` 已补 `__pycache__/`）、双 workflow `yaml.safe_load` OK。
+
+**本批不代勾、不归档**：`docs/真机验收待确认清单.md` 里 17 组
+（A~Q）186 个带编号未勾项全部原样保留，等使用者逐组确认后下一批回填。
+第 138 批八项 / 第 137 批九项 / 第 136 批七项 / 第 135 批七项 /
+第 134 批九项 / v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 /
+v0.2.109 六项 / 第 128 批五项按约定全部不动。
