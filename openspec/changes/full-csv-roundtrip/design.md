@@ -101,3 +101,22 @@ Planner 对预制行沿用该值，手工行从 100000 起连续。这保留了�
 
 - `IconPackCodec.iconsNameFor` 保留给旧伴随包兼容测试用，生产路径已不再调用（避免改动既有单测）。
 - `BackupPasswordDialog.folderLabel` 参数保留但调用方不再传（默认 null），避免改动弹窗其它 UI。
+
+
+## 第 143 批实现期自查（CI 暴露，本地无 Android SDK）
+
+首推 `cde2428f` 的 `:app:compileDebugKotlin` 报 4 条 `e:`，均由本批改动引入，
+本地只能跑静态脚本 / YAML / 括号启发式，编译必须靠 CI：
+
+1. `SnapshotWriter.kt` **重复 import `LedgerPrefs`**：原文件已有该 import（captureExtras
+   要用），替换 `IconPackCodec` import 时又加了一行 → `Conflicting import ... is ambiguous`。
+   改 import 前 MUST 先看该文件是否已有同名 import。
+2. `confirmFullCsvRebuild()` 函数体新增 `installIcons(context, ...)` /
+   `localIconIds(context)`，但签名没带 `context` → 编译器把 `context` 当成协程属性，
+   报 `Function invocation 'context(...)' expected`（2 处）。**改了函数体要同步改签名与所有调用点**。
+3. 全量静态脚本生成的 `scripts/__pycache__/version_contract.cpython-312.pyc` 被
+   `push_commit.py` 当新增文件推上远端（第 135 批同款坑）。已用显式删除白名单清掉；
+   此后自查统一带 `PYTHONDONTWRITEBYTECODE=1`，并在推送前 `find -name '*.pyc' -delete`。
+
+三条都写进活文档：编译错误只能靠 CI 暴露时，先把「签名 / import / 调用点」三处对齐自查一遍，
+再推。
