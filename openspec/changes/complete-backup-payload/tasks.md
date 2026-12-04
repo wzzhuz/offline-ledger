@@ -124,3 +124,15 @@
 > 历史真机项按约定全部不动：第 137 批九项 / 第 136 批七项 / 第 135 批七项 /
 > 第 134 批九项 / v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 /
 > v0.2.109 六项 / 第 128 批五项。
+
+
+> **第 138 批实测编号（已回填）**：实现 `cb88cfc8`（41 文件 / 2 新增）
+> → push CI 全绿（**单次提交、无修复**）→ release `47273437574` 全绿
+> （含坚果云 step 21 success）→ tag `v0.2.117` / 附件
+> `offline-ledger-v0.2.117-release-cb88cfc8.apk` 3,755,664 B。
+> **零改表，v0.2.116 可直接覆盖**。
+>
+> 实现期只修了一处静态脚本误报：新脚本误把 `SnapshotPrefs` 当成必须含
+> `FLAG_GRANT_READ_URI_PERMISSION`（实际权限在
+> `SnapshotSettingsScreen.setTree()` 里 take），改成校验
+> `p.isReadPermission && p.isWritePermission`。CI 本身一次全绿。

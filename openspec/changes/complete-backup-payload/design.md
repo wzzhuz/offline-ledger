@@ -247,3 +247,28 @@ tree Uri 可靠）。
 | 自建 App 内目录浏览页 | 首次授权仍必须走系统选择器，范围大收益小 |
 | 把 tree Uri 塞进加密备份 payload | 换机后权限本就失效，只会留下死路径 |
 | 复用 `SnapshotPrefs` 的 treeUri | 快照是自动写、备份是手动选，两个独立偏好混用会互相覆盖 |
+
+
+---
+
+## 第 138 批交付结果（12.4）
+
+实现 `cb88cfc8`（41 文件 / 2 新增），push CI 全绿（**单次提交、无修复**），
+release `47273437574` 全绿，tag `v0.2.117`，附件 3,755,664 B，
+坚果云上传 success。
+
+三个编译风险点都一次通过：
+
+- `BackupFolderPrefs` 用 `DocumentsContract.buildDocumentUriUsingTree` 取
+  目录显示名，整段包在 `runCatching` 里，provider 不给名字时回退「上次目录」
+- `SettingsPages` 跨包引 `BackupFolderPrefs.Folder` 作 composable 参数类型，
+  `onUse` / `onChange` 的 lambda 参数类型推断正常
+- `BackupPasswordDialog` 加的是带默认值的参数，唯一调用点显式传入，
+  没有第二处调用被破坏
+
+唯一一处实现期修正是**静态脚本误报**（不是业务代码问题）：新脚本误以为
+`SnapshotPrefs` 必须含 `FLAG_GRANT_READ_URI_PERMISSION`，实际该常量只在
+`SnapshotSettingsScreen.setTree()` 的 `takePersistableUriPermission` 里出现；
+改成校验 `persistedUriPermissions` 的读写标志后全绿。
+教训写进活文档 §7.120：**写静态断言前先确认能力落在哪一层**，
+别按「看起来应该在一起」猜。

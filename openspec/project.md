@@ -3828,3 +3828,35 @@ v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。
 **不改**：系统选择器内部返回行为、单文件契约、备份 payload /
 `CURRENT 13`、表结构 `version 13`、加密编解码、统计口径、既有 route。
 **零改表 → v0.2.116 可直接覆盖 v0.2.117。**
+
+
+### 第 138 批实测回填（2026-12-04）
+
+- 实现提交 `cb88cfc8`（parent `27ef5bd42`）：**41 个文件 / 2 新增**
+  （`BackupFolderPrefs.kt`、`check_backup_folder_shortcut.py`）。
+- push CI 全绿（**单次提交、无修复**）：新 `BackupFolderPrefs` 的
+  `DocumentsContract` / `persistedUriPermissions`、`SettingsPages` 跨包引用与
+  新 `BackupFolderShortcut` composable、`SnapshotPrefs.initialUri` 一次编译通过。
+- release `47273437574` **全绿**（head `cb88cfc8`；静态检查 / 单测 /
+  R8 混淆 / 签名核对 / tag / Release / **坚果云上传 step 21 success**）。
+- tag `v0.2.117`，附件
+  `offline-ledger-v0.2.117-release-cb88cfc8.apk` **3,755,664 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.117
+- **零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+  payload / 加密编解码 / 统计与余额真相源 / 既有 route 全部保持 v0.2.116 行为。
+  **v0.2.116 可直接覆盖 v0.2.117**。
+
+**实现期一处静态脚本误报（本地自查阶段修掉，未浪费 CI）**：新脚本把
+`SnapshotPrefs` 当成必须含 `FLAG_GRANT_READ_URI_PERMISSION`；实际
+`takePersistableUriPermission` 在 `SnapshotSettingsScreen.setTree()` 里，
+`SnapshotPrefs` 只负责用 `persistedUriPermissions` 校验。改成检查
+`p.isReadPermission && p.isWritePermission` 后，含未挂载脚本全量静态检查全绿。
+
+**结构自查照旧全过**：全 Kotlin 文件括号平衡 `BAD = 0`、
+脚本语法用不落盘 `compile()` 自查（**无新 `.pyc`**）、
+双 workflow `yaml.safe_load` OK。
+
+**真机验收仍留 `[ ]`**：第 138 批 §4 八项；第 137 批九项 /
+第 136 批七项 / 第 135 批七项 / 第 134 批九项 / v0.2.112 四项 /
+v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项
+按约定全部不动。
