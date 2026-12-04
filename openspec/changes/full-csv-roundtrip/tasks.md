@@ -35,3 +35,14 @@
 - [ ] 5.5 规则确实未迁移，页面提示可见，手工重建规则后命中正确
 - [ ] 5.6 旧 16 列 CSV 导出 / 导入账单 / 从 CSV 重建 / Firefly III 零回归
 - [ ] 5.7 取消二次确认后账本零改动；损坏包整包拒绝且不写库
+
+
+## 实测回填（第 142 批 · 回填 commit 只改文档）
+
+- 实现 commit：`23e8cc8b`（22 文件改动 / 10 新增 / 0 删除，远端回读 895 blob 一致）
+- push CI：`47373153154` 编译与校验 **success**（Kotlin 编译 / 单测 / 静态检查全过）；清理制品 `47373153064` success
+- release：`47374470969` **success**（R8 / 单测 / 静态检查 / 签名 / tag 与 Release / **上传到坚果云 step 21 success**）
+- tag：`v0.2.119` · 附件 `offline-ledger-v0.2.119-release-23e8cc8b.apk` **3,755,664 B**
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.119
+- 零改表，v0.2.118 可直接覆盖；包体与 v0.2.117 持平（R8 摇树正常）
+- 真机 5.1–5.7 仍留 `[ ]`，等使用者验完一并收尾
