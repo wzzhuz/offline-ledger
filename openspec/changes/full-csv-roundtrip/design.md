@@ -64,3 +64,40 @@ Planner 对预制行沿用该值，手工行从 100000 起连续。这保留了�
 
 另：`check_version_single_source.py` 拦下了守护脚本注释里顺手写的版本号字面量，
 再次验证第 139 批 P3-a 的单一真相确实在生效。
+
+
+## 第 143 批设计：单文件容器与「一个开关管三类导出」
+
+### 决策 6：容器而不是伴随包
+
+`BackupContainerCodec` 把 `data.olbk`（**原密文逐字节不变**）、可选 `icons.zip`（明文）、`manifest.txt` 装进一个 ZIP。文件名仍是 `.olbk` / `.ledgerbak`，解码器嗅探 `PK\x03\x04`：非 ZIP 一律当存量裸密文 → 坚果云与快照目录的旧文件零兼容成本。
+
+- 密文不重新加密、不套第二层格式，`SecureBackupCodec` 一行不动。
+- `icons.zip` 复用 `IconPackCodec`（文件名白名单 / PNG 头 / 大小上限）。
+- manifest 的 `icons=<n>` **只作提示、不强制校验**：使用者在桌面手工删掉 `icons.zip` 后仍能恢复数据（这正是使用者要的「图标可选增强」）。
+- 自动快照同名同目录、保留 7 份、`.tmp → 回读校验 → rename` 原子写全部不动，只把写进去的 bytes 从密文换成容器。
+
+### 决策 7：为什么这是第三次翻转 spec 324 条
+
+第 134 批 单文件 → 目录（为了同目录图标包）；第 138 批 目录细化（记住上次目录 + 快捷行）；本批 目录 → 单文件容器。旧文一字保留，追加第 143 批章节写清「前两次的前提是图标必须与主文件并列；把图标作为容器内条目后，前提消失」。五批翻三次恰好说明容器选错了，一次性定死比继续打补丁更防腐化。
+
+### 决策 8：旧 CSV 删到哪一层
+
+`CsvCodec.HEADER`（16 列）其实是「导入账单」的模板表头，`parseImport` / `findImportCandidates` / 8 个既有单测都靠它。删除的是**产品侧自有导出与回灌能力**，不是模板本身：
+
+| 删 | 留 |
+|---|---|
+| `exportCsvTo` / `readCsvPlan(rebuild=true)` / `confirmCsvImport` 的 rebuild 分支 | `parseImport` / `detectFormat` / `HEADER` |
+| `parseRebuild` / `CsvRebuildResolver` / `CsvRebuildOutcome` / `rebuildFromOwnCsv` | `CsvRow` / `CsvParseResult` / `ImportCandidate` |
+| 两张设置页卡片与说明文案 | `CsvCodec.export`（仅模板样本与单测） |
+
+读旧 16 列文件时给出明确提示「v0.2.120 起不再提供回灌，请改用全量 CSV 包」，不静默当成第三方账单。
+
+### 决策 9：一个开关，三处读
+
+`LedgerPrefs.includeIconsInExport`（默认 true）被加密备份导出、自动快照、全量 CSV 包导出共同读取。不进 `BackupPreferences` 白名单，避免动备份 `CURRENT`；它是「本机导出偏好」，恢复旧备份时不该被覆盖。
+
+### 实现期自查（本地，未浪费 CI）
+
+- `IconPackCodec.iconsNameFor` 保留给旧伴随包兼容测试用，生产路径已不再调用（避免改动既有单测）。
+- `BackupPasswordDialog.folderLabel` 参数保留但调用方不再传（默认 null），避免改动弹窗其它 UI。

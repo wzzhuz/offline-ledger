@@ -1,135 +1,75 @@
 #!/usr/bin/env python3
-"""第 138 批：目录选择摩擦收口静态契约。
+# -*- coding: utf-8 -*-
+"""第 143 批翻转：原守护「上次目录快捷行」，现守护「单文件容器 + 图标开关」。
 
-记住上次目录 / EXTRA_INITIAL_URI 落到那层 / 直接用此目录跳过系统选择器 /
-快照页同步 / 主 spec 旧契约修正 / 零改表。
+文件名保留以留痕（第 138 批能力已整体作废）；workflow 挂载点不动。
 """
-from version_contract import EXPECTED_VERSION, gradle_matches
-import os, sys
+from version_contract import gradle_matches
+import sys
+from pathlib import Path
 
-BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-MAIN = 'app/src/main/java/com/zwz/offlineledger/'
-CHG = 'openspec/changes/archive/2026-12-04-complete-backup-payload/'
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = ROOT / "app/src/main/java/com/zwz/offlineledger"
 
 
-def C(rel):
-    p = os.path.join(BASE, rel)
-    return open(p, encoding='utf-8').read() if os.path.isfile(p) else ''
+def C(p):
+    return (ROOT / p).read_text(encoding="utf-8")
 
 
 def main():
     e = []
-    prefs = C(MAIN + 'backup/folder/BackupFolderPrefs.kt')
-    pages = C(MAIN + 'ui/settings/SettingsPages.kt')
-    pwd = C(MAIN + 'ui/settings/BackupPasswordDialog.kt')
-    sprefs = C(MAIN + 'backup/snapshot/SnapshotPrefs.kt')
-    sscreen = C(MAIN + 'ui/settings/SnapshotSettingsScreen.kt')
-    spec = C('openspec/specs/backup-restore/spec.md')
-    delta = C(CHG + 'specs/backup-restore/spec.md')
-    oldcheck = C('scripts/check_complete_backup_payload.py')
-    gradle = C('app/build.gradle.kts')
-    db = C(MAIN + 'data/local/AppDatabase.kt')
-    env = C(MAIN + 'backup/dto/BackupEnvelope.kt')
-    extras = C(MAIN + 'backup/dto/BackupExtras.kt')
-    payload = C(MAIN + 'backup/dto/BackupPayload.kt')
+    pages = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
+    svm = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
+    io = C("app/src/main/java/com/zwz/offlineledger/backup/folder/BackupFolderIo.kt")
+    sw = C("app/src/main/java/com/zwz/offlineledger/backup/snapshot/SnapshotWriter.kt")
+    sscreen = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SnapshotSettingsScreen.kt")
+    spec = C("openspec/specs/backup-restore/spec.md")
 
-    # ---- 1. BackupFolderPrefs ----
-    for k in ['object BackupFolderPrefs', 'takePersistableUriPermission',
-              'persistedUriPermissions', 'fun save(c: Context, uri: Uri)',
-              'fun current(c: Context): Folder?', 'fun initialUri(c: Context): Uri?',
-              'fun stale(c: Context): Boolean',
-              'FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION',
-              'DocumentsContract.buildDocumentUriUsingTree',
-              'COLUMN_DISPLAY_NAME']:
-        if k not in prefs:
-            e.append('BackupFolderPrefs 缺要素：' + k[:65])
-    if 'MUST NOT 进加密备份 payload' not in prefs:
-        e.append('BackupFolderPrefs 未写明不进 payload 的理由')
-
-    # ---- 2. 数据页：持久化 / 落到那层 / 快捷入口 ----
-    if pages.count('BackupFolderPrefs.save(context, uri)') != 2:
-        e.append('两个 launcher 回调 MUST 都持久化目录')
-    if pages.count('BackupFolderPrefs.initialUri(context)') != 2:
-        e.append('两张卡 MUST 都以 initialUri 落到上次那层')
-    if 'exportLauncher.launch(null)' in pages or 'importLauncher.launch(null)' in pages:
-        e.append('MUST NOT 再写死 launch(null)（第 138 批翻转）')
-    for k in ['BackupFolderPrefs.current(context)',
-              'BackupFolderPrefs.stale(context)',
-              'private fun BackupFolderShortcut(',
-              '直接用此目录导出', '直接用此目录恢复',
-              'vm.scanBackups(context, f.uri)',
-              'folderLabel = lastFolder?.label',
-              'TextOverflow.Ellipsis']:
+    for k in ['ActivityResultContracts.CreateDocument("application/octet-stream")',
+              'ActivityResultContracts.OpenDocument()',
+              'SettingSwitchRow(', '导出时包含自定义图标',
+              'SettingGroupCard("从文件恢复"', 'SettingGroupCard("导出全量 CSV 包"']:
         if k not in pages:
-            e.append('数据页缺要素：' + k[:60])
-    if pages.count('BackupFolderShortcut(lastFolder,') != 2:
-        e.append('两张卡下 MUST 各有一行快捷入口')
-
-    # ---- 3. 口令框目标文件夹 ----
-    for k in ['folderLabel: String? = null', '目标文件夹：']:
-        if k not in pwd:
-            e.append('BackupPasswordDialog 未显示目标文件夹：' + k)
-    if '我明白将全量替换现有全部数据' not in pwd:
-        e.append('恢复二次确认勾选 MUST 零回归')
-
-    # ---- 4. 快照页同步 ----
-    # takePersistableUriPermission 在 SnapshotSettingsScreen.setTree 里；
-    # SnapshotPrefs 只负责校验 persistedUriPermissions，不含 FLAG 常量。
-    for k in ['fun initialUri(c: Context): Uri?', 'persistedUriPermissions',
-              'p.isReadPermission && p.isWritePermission']:
-        if k not in sprefs:
-            e.append('SnapshotPrefs 缺 initialUri 校验：' + k)
-    if 'treeLauncher.launch(SnapshotPrefs.initialUri(context))' not in sscreen:
-        e.append('快照页 tree launcher 未落到上次授权目录')
-
-    # ---- 5. 主 spec 旧契约正式修正 ----
-    if '导出 SHALL 通过 `ActivityResultContracts.CreateDocument`' in spec:
-        e.append('主 spec 第 324 条仍写旧 CreateDocument 契约')
-    if 'OpenDocumentTree' not in spec or 'EXTRA_INITIAL_URI' not in spec:
-        e.append('主 spec 未写明选目录与 EXTRA_INITIAL_URI')
-    if '放弃选择不再逐层退' not in spec or '目录授权失效' not in spec:
-        e.append('主 spec 缺第 138 批两个 Scenario')
-    if '备份目录记住与快捷复用' not in delta:
-        e.append('活跃 delta 未追加第 138 批 ADDED Requirement')
-    if 'MUST 以 null 起始目录启动' in oldcheck:
-        e.append('check_complete_backup_payload.py 的 launch(null) 断言未翻转')
-    if 'BackupFolderPrefs.initialUri' not in oldcheck:
-        e.append('check_complete_backup_payload.py 未改查新契约')
-
-    # ---- 6. 零改表 / payload 不夹带 ----
-    if 'version = 13,' not in db:
-        e.append('AppDatabase.version 13 MUST 不动')
-    if 'const val CURRENT: Int = 13' not in env:
-        e.append('备份 CURRENT 13 MUST 不动')
-    for p in [payload, extras]:
-        if 'tree_uri' in p or 'BackupFolderPrefs' in p:
-            e.append('目录 Uri MUST NOT 进加密备份 payload：' + p[:40])
+            e.append("数据页缺单文件 / 图标开关要素：" + k)
+    for bad in ["BackupFolderPrefs", "BackupFolderShortcut", "BackupChoiceDialog",
+                "ActivityResultContracts.OpenDocumentTree()", "vm.scanBackups",
+                "state.backupScan", "直接用此目录"]:
+        if bad in pages:
+            e.append("第 138 批目录快捷能力 MUST 已删除：" + bad)
+    for bad in ["fun scanBackups(", "fun pickBackup(", "fun cancelBackupChoice(",
+                "currentSelectedBackupName", "exportCsvTo("]:
+        if bad in svm:
+            e.append("SettingsViewModel 残留旧方法：" + bad)
+    for k in ["fun readContainer(", "fun writeBackup(", "BackupContainerCodec.encode",
+              "BackupContainerCodec.decode"]:
+        if k not in io:
+            e.append("BackupFolderIo 缺单文件容器读写：" + k)
+    for bad in ["fun listBackups(", "fun readIconPack(", "fun writeIconPack(",
+                "data class BackupCandidate", "iconsNameFor("]:
+        if bad in io:
+            e.append("BackupFolderIo 残留目录 / 伴随包代码：" + bad)
+    if "BackupContainerCodec.encode(blob, icons)" not in sw:
+        e.append("自动快照 MUST 写单文件容器")
+    if "BackupFolderIo.readContainer(context, uri)" not in sscreen:
+        e.append("快照恢复 MUST 读单文件容器")
+    if "writeIconPack" in sw or "iconsNameFor" in sw:
+        e.append("自动快照 MUST NOT 再写同目录图标伴随包")
+    # 主 spec：旧文保留留痕，但 MUST 有第 143 批翻转章节
+    if "第 143 批修订" not in spec or "单文件备份容器" not in spec:
+        e.append("主 spec 缺第 143 批修订 Requirement")
+    if "旧 16 列 CSV" not in spec:
+        e.append("主 spec 缺旧 CSV 移除留痕")
     if not gradle_matches():
-        e.append('版本号应为 ' + EXPECTED_VERSION)
-
-    # ---- 7. workflow / 文档 ----
-    for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
-        if 'check_backup_folder_shortcut.py' not in C(wf):
-            e.append('workflow 未挂脚本：' + wf)
-    for p, key in [
-        (CHG + 'proposal.md', '第 138 批'),
-        (CHG + 'design.md', '第 138 批'),
-        (CHG + 'tasks.md', '第 138 批'),
-        ('openspec/project.md', '第 138 批'),
-        ('docs/页面优化经验与避坑指南.md', '§7.120'),
-    ]:
-        if key not in C(p):
-            e.append('文档未登记第 138 批：' + p)
-
+        e.append("gradle 版本号与 version_contract.EXPECTED_VERSION 不一致")
     if e:
-        print('check_backup_folder_shortcut: FAIL')
+        print("check_backup_folder_shortcut: FAIL")
         for x in e:
-            print('  - ' + x)
+            print("  - " + x)
         return 1
-    print('check_backup_folder_shortcut: PASS（记住目录 / 落到那层 / '
-          '跳过选择器 / 快照同步 / 主 spec 正式翻转 / 零改表）')
+    print("check_backup_folder_shortcut: PASS（单文件容器 / 图标开关 / 目录逻辑净删 / "
+          "快照同容器 / 主 spec 第 143 批翻转）")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

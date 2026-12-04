@@ -47,3 +47,22 @@
 - 旧 8~16 列 CSV、`CsvCodec.HEADER`、导入账单 / 从 CSV 重建 / Firefly III 全部零回归。
 - 零改表：`AppDatabase.version` / `Migrations.ALL` / 备份 `CURRENT 13` /
   加密编解码 / 统计与余额真相源 / 4 Tab / 三条铁律全部不动，零新增依赖与权限。
+
+
+---
+
+## 第 143 批追加（v0.2.120）：三处收口
+
+使用者真机确认全量 CSV 包「已验证，暂未发现问题」，并提出三问，拍板：
+
+1. **rowKey / key**：确认只是包内句柄、旧 id 一律忽略不写回；**顺序令牌小修不做**（零收益，纯外观）。
+2. **旧 16 列 CSV 全部移除**：没有从旧 CSV 重建的诉求、不考虑兼容；旧导出只有日期没有精确时间，用于 Excel 核对也不好用；新全量包更齐全且同样可核对。**维护两套不如只保留一套**。删除产品侧「导出 CSV / 从 CSV 重建」入口、`parseRebuild`、`CsvRebuildResolver`、`rebuildFromOwnCsv`、`CsvRebuildOutcome` 及相关单测与静态断言。`CsvCodec.export` 保留为「导入账单」模板样本生成器（8 个既有单测依赖），但 MUST NOT 再暴露到 UI。
+3. **加密备份 / 自动快照也收成单文件容器**：使用者指出「打包成一个文件、图标不想要可以自己从压缩包删掉、也没有目录多次回退」——这比第 134 批的同目录伴随包更彻底。按推荐做，并加**「导出时包含自定义图标」开关（默认开）**；全量 CSV 包也读同一开关、把图标放成可删的 `icons.zip` 条目。
+
+### 本批净删
+
+选目录、逐层退、目录里多份选哪份、`BackupFolderPrefs`、`BackupFolderShortcut`、`BackupChoiceDialog`、图标伴随包读写与清理 = 第 134/135/138 批一整套补丁。
+
+### 零改表
+
+`AppDatabase.version 13` / `Migrations.ALL` / 备份 `CURRENT 13` / 信封四头 / `SecureBackupCodec` 密文口径 / 统计与余额真相源 / 4 Tab / 三条铁律全部不动，零新增依赖与权限。v0.2.119 可直接覆盖。

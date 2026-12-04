@@ -41,6 +41,11 @@ class LedgerPrefs(context: Context) {
         set(value) = sp.edit().putString(KEY_DEFAULT_CURRENCY, value).apply()
 
     /** 第 13 批：隐藏金额。只遮显示，不进 Room / 备份 DTO / 不触发 Migration。 */
+    /** 第 143 批：导出时是否带自定义图标，默认开；不进加密备份偏好白名单。 */
+    var includeIconsInExport: Boolean
+        get() = sp.getBoolean(KEY_INCLUDE_ICONS, true)
+        set(value) = sp.edit().putBoolean(KEY_INCLUDE_ICONS, value).apply()
+
     var hideAmounts: Boolean
         get() = sp.getBoolean(KEY_HIDE_AMOUNTS, false)
         set(value) = sp.edit().putBoolean(KEY_HIDE_AMOUNTS, value).apply()
@@ -154,6 +159,7 @@ var textIntakeAutoCommitEnabled: Boolean
         private const val KEY_DEFAULT_CURRENCY = "default_currency"
         private const val KEY_DEFAULT_ACCOUNT_ID = "default_account_id"
         private const val KEY_HIDE_AMOUNTS = "hide_amounts"
+        private const val KEY_INCLUDE_ICONS = "include_icons_in_export"
         private const val KEY_ACCOUNT_PICKER_LAYOUT = "account_picker_layout"
     private const val KEY_TEXT_INTAKE_RULE_PATCH = "text_intake_rule_patch"
     private const val KEY_TEXT_INTAKE_TEXT_CATEGORY_RULES = "text_intake_text_category_rules"

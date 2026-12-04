@@ -101,129 +101,85 @@ def main():
     if "定义随加密备份往返" not in facts:
         e.append("关于页 MUST 写明虚拟账本定义随备份往返")
 
-    # ---- P2-B：目录化 + 图标包 ----
+    # ---- 第 143 批：单文件容器（原第 134/135/138 批目录化断言整体作废） ----
     pages = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
-    if pages.count("ActivityResultContracts.OpenDocumentTree()") < 2:
-        e.append("导出 / 恢复 MUST 都改成选目录")
-    if 'ActivityResultContracts.CreateDocument("application/octet-stream")' in pages:
-        e.append("MUST NOT 残留单文件 CreateDocument")
-    # 第 138 批翻转：不再写死 null 从根起步（每次放弃要逐层退，体感差）。
-    # 改为记住上次目录并以 EXTRA_INITIAL_URI 落到那一层 + 快捷直接复用。
-    for k in ["BackupFolderPrefs.initialUri(context)",
-              "BackupFolderPrefs.save(context, uri)",
-              "BackupFolderPrefs.stale(context)",
-              "直接用此目录导出", "直接用此目录恢复"]:
-        if k not in pages:
-            e.append("第 138 批目录快捷复用缺要素：" + k)
-    if "exportLauncher.launch(null)" in pages or "importLauncher.launch(null)" in pages:
-        e.append("MUST NOT 再写死 launch(null)（第 138 批已翻转）")
     svm = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
-    for k in ["BackupFolderIo.captureExtras", "repository.exportSnapshot(extras)",
-              "BackupFolderIo.backupUriByName", "BackupFolderIo.readIconPack",
-              "BackupFolderIo.restore"]:
-        if k not in svm:
-            e.append("SettingsViewModel 缺目录化要素：" + k)
     io = C("app/src/main/java/com/zwz/offlineledger/backup/folder/BackupFolderIo.kt")
-    for k in ["const val BACKUP_NAME = \"offline-ledger-backup.olbk\"",
-              "displayNameOf(context, uri)", "restore(", "installIcons(",
-              "applyExtras(", "retainCustomIcons("]:
-        if k not in io:
-            e.append("BackupFolderIo 缺：" + k)
-    # DB 先提交、文件后落盘
-    i_restore = io.index("suspend fun restore(")
-    seg = io[i_restore:]
-    if seg.index("repository.importBackup") > seg.index("installIcons"):
-        e.append("DB 事务 MUST 先于 PNG 落盘，避免 DB 失败留孤儿文件")
-    codec = C("app/src/main/java/com/zwz/offlineledger/backup/icons/IconPackCodec.kt")
-    for k in ["SUFFIX = \".icons.zip\"", "iconsNameFor(", "MAX_ENTRIES",
-              "MAX_ENTRY_BYTES", "hasPngHeader", "name.contains(\"..\")",
-              "isSafeFileName", "manifest"]:
-        if k not in codec:
-            e.append("IconPackCodec 缺安全 / 命名要素：" + k)
-    dlg = C("app/src/main/java/com/zwz/offlineledger/ui/settings/BackupPasswordDialog.kt")
-    if "明文不加密" not in dlg:
-        e.append("密码弹窗 MUST 如实告知图标包不加密")
-    if "明文不加密" not in svm:
-        e.append("导出结果 MUST 如实告知图标包不加密")
     sw = C("app/src/main/java/com/zwz/offlineledger/backup/snapshot/SnapshotWriter.kt")
-    if "BackupFolderIo.writeIconPack" not in sw or "IconPackCodec.SUFFIX" not in sw:
-        e.append("自动快照 MUST 同套图标包与清理规则")
+    sscreen = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SnapshotSettingsScreen.kt")
+    container = C("app/src/main/java/com/zwz/offlineledger/backup/container/BackupContainerCodec.kt")
+    prefs = C("app/src/main/java/com/zwz/offlineledger/core/prefs/LedgerPrefs.kt")
 
-    # ---- 单测 / 脚本 / 文档 ----
-    test = C("app/src/test/java/com/zwz/offlineledger/backup/IconPackCodecTest.kt")
-    if "class IconPackCodecTest" not in test or test.count("@Test") < 6:
-        e.append("IconPackCodec MUST 至少 6 个纯 JVM 单测且 @Test 在 class 内")
-    if "路径穿越" not in test:
-        e.append("单测 MUST 覆盖恶意 entry")
+    if 'ActivityResultContracts.CreateDocument("application/octet-stream")' not in pages:
+        e.append("导出 MUST 回到单文件 CreateDocument")
+    if 'ActivityResultContracts.OpenDocument()' not in pages:
+        e.append("恢复 MUST 回到单文件 OpenDocument")
+    for bad in ["ActivityResultContracts.OpenDocumentTree()", "BackupFolderPrefs",
+                "BackupFolderShortcut", "BackupChoiceDialog", "vm.scanBackups",
+                "state.backupScan", "describeCandidate"]:
+        if bad in pages:
+            e.append("设置页 MUST NOT 残留目录逻辑：" + bad)
+    for k in ["BackupFolderIo.readContainer", "BackupFolderIo.writeBackup",
+              "BackupFolderIo.restore", "BackupFolderIo.captureExtras",
+              "repository.exportSnapshot(extras)"]:
+        if k not in svm:
+            e.append("SettingsViewModel 缺单文件链路：" + k)
+    for bad in ["fun scanBackups(", "fun listBackups(", "fun readIconPack(",
+                "fun writeIconPack(", "data class BackupCandidate"]:
+        if bad in io or bad in svm:
+            e.append("目录扫描 / 伴随包代码 MUST 已删除：" + bad)
+    for k in ["const val MANIFEST", "const val DATA", "const val ICONS",
+              "fun encode(", "fun decode(", "private fun isZip",
+              "IconPackCodec.encode(icons)", "IconPackCodec.decode(it)",
+              'name.contains("..")']:
+        if k not in container:
+            e.append("BackupContainerCodec 缺要素：" + k)
+    if "BackupContainerCodec.encode(blob, icons)" not in sw:
+        e.append("自动快照 MUST 写同一单文件容器")
+    if "BackupFolderIo.readContainer(context, uri)" not in sscreen:
+        e.append("快照恢复 MUST 走同一个容器解码器")
+    # DB 先提交、PNG 后落盘（避免 DB 回滚留孤儿文件）
+    seg = io[io.index("suspend fun restore("):]
+    if seg.index("repository.importBackup") > seg.index("installIcons"):
+        e.append("DB 事务 MUST 先于 PNG 落盘")
+    # 图标开关
+    for k in ["includeIconsInExport", "KEY_INCLUDE_ICONS"]:
+        if k not in prefs:
+            e.append("LedgerPrefs 缺图标开关：" + k)
+    for bad in ["导出时包含自定义图标"]:
+        if bad not in pages:
+            e.append("设置页缺图标开关行")
+    if "setIncludeIcons" not in svm:
+        e.append("SettingsViewModel 缺 setIncludeIcons")
+    if "includeIconsInExport" not in sw:
+        e.append("自动快照 MUST 读同一个图标开关")
+    # 旧 16 列 CSV 产品入口移除，导入账单模板仍在
+    for bad in ['SettingGroupCard("导出 CSV"', 'SettingGroupCard("从 CSV 重建"',
+                "fun exportCsvTo(", "rebuildFromOwnCsv", "fun parseRebuild("]:
+        if bad in pages or bad in svm or bad in repo:
+            e.append("旧 CSV 产品入口 / 重建代码 MUST 删除：" + bad)
+    # 单测 / 文档
+    test = C("app/src/test/java/com/zwz/offlineledger/backup/container/BackupContainerCodecTest.kt")
+    if "class BackupContainerCodecTest" not in test or test.count("@Test") < 4:
+        e.append("单文件容器 MUST 至少 4 个纯 JVM 单测")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_complete_backup_payload.py" not in C(wf):
-            e.append(wf + " 未挂第 134 批静态脚本")
-    for p, k in [
-        ("openspec/specs/backup-restore/spec.md", "第 134 批修订"),
-        ("openspec/project.md", "第 134 批"),
-        ("docs/页面优化经验与避坑指南.md", "§7.115"),
-        ("openspec/changes/archive/2026-12-04-complete-backup-payload/proposal.md", "P2-B"),
+            e.append(wf + " 未挂静态脚本")
+    for pth, k in [
+        ("openspec/specs/backup-restore/spec.md", "第 143 批修订"),
+        ("openspec/project.md", "第 143 批"),
+        ("docs/页面优化经验与避坑指南.md", "§7.126"),
     ]:
-        if k not in C(p):
-            e.append("文档未登记：" + p)
-
-    # ---- 第 135 批：多份备份 MUST 列清单，MUST NOT 静默挑 ----
-    svm2 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewModel.kt")
-    pages2 = C("app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsPages.kt")
-    io2 = C("app/src/main/java/com/zwz/offlineledger/backup/folder/BackupFolderIo.kt")
-    for k in ["data class BackupCandidate", "fun listBackups(",
-              "fun backupUriByName(", "describeCandidate(",
-              "COLUMN_LAST_MODIFIED", "hasIconPack"]:
-        if k not in io2:
-            e.append("BackupFolderIo 缺候选清单要素：" + k)
-    if "fun findBackup(" in io2 or "BackupFolderIo.findBackup" in svm2:
-        e.append("第 134 批静默挑选 MUST 删除：findBackup")
-    if "rows.sortedByDescending { it.name }" not in io2:
-        e.append("provider 不给修改时间时 MUST 退回文件名倒序")
-    for k in ["fun scanBackups(", "fun pickBackup(", "fun cancelBackupChoice(",
-              "selectedBackupName = if (list.size == 1)",
-              "fun importFrom(context: Context, uri: Uri, backupName: String"]:
-        if k not in svm2:
-            e.append("SettingsViewModel 缺第 135 批要素：" + k)
-    if "list.size == 1" not in svm2 or "list.size >= 2" in svm2:
-        e.append("扫描只应在唯一一份时自动确定，多份 MUST 留 UI")
-    for k in ["vm.scanBackups(context, uri)", "state.backupScan?.let",
-              "scan.isEmpty()", "scan.size >= 2", "BackupChoiceDialog(",
-              "此文件夹没有备份", "自动快照", "将恢复",
-              "vm.currentSelectedBackupName()"]:
-        # 「将恢复」在弹窗文件里，单独查
-        target = C("app/src/main/java/com/zwz/offlineledger/ui/settings/BackupPasswordDialog.kt") if k == "将恢复" else pages2
-        if k not in target:
-            e.append("SettingsPages / 弹窗缺第 135 批要素：" + k)
-    if "onCancel = { vm.cancelBackupChoice(); pendingUri = null }" not in pages2:
-        e.append("取消选择 MUST NOT 触发写操作")
-    if "BackupFolderIo.restore(context, repository, blob, pass, icons)" in C(
-        "app/src/main/java/com/zwz/offlineledger/ui/settings/SnapshotSettingsScreen.kt"
-    ):
-        e.append("快照恢复 MUST 传文件名")
-    if 'append(" 恢复自 ").append(backupName)' not in io2:
-        e.append("恢复结果 MUST 写明恢复自哪一份")
-    # 导出覆盖语义与零改表没被本批带偏
-    if "const val BACKUP_NAME = \"offline-ledger-backup.olbk\"" not in io2:
-        e.append("导出 MUST 仍是同名覆盖，不改成时间戳留历史")
-    if "const val CURRENT: Int = 13" not in env:
-        e.append("本批 MUST NOT 动备份格式版本")
-    for p, k in [
-        ("openspec/changes/archive/2026-12-04-complete-backup-payload/design.md", "第 135 批"),
-        ("openspec/specs/backup-restore/spec.md", "第 135 批修订"),
-        ("openspec/project.md", "第 135 批"),
-        ("docs/页面优化经验与避坑指南.md", "§7.116"),
-    ]:
-        if k not in C(p):
-            e.append("文档未登记第 135 批：" + p)
+        if k not in C(pth):
+            e.append("文档未登记：" + pth)
 
     if e:
         for x in e:
             print("  FAIL", x)
         print("check_complete_backup_payload: %d 项失败" % len(e))
         return 1
-    print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
-          "目录化 / 可选明文图标包 / 零改表 / " + EXPECTED_VERSION + "）")
+    print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本 / "
+          "单文件容器 / 图标开关 / 旧 CSV 移除 / 零改表 / " + EXPECTED_VERSION + "）")
     return 0
 
 

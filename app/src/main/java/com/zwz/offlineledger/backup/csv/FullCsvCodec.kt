@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.zwz.offlineledger.backup.icons.IconPackCodec
 
 /**
  * 第 142 批：全量 CSV 包（单文件明文 ZIP）。
@@ -20,7 +21,9 @@ import java.util.zip.ZipOutputStream
  */
 data class FullCsvPackage(
     val manifest: Map<String, String>,
-    val tables: Map<String, List<Map<String, String>>>
+    val tables: Map<String, List<Map<String, String>>>,
+    /** 第 143 批：可选明文图标包条目，重建后由调用方写回 filesDir。 */
+    val icons: List<IconPackCodec.IconEntry> = emptyList()
 ) {
     val exportedAt: Long get() = manifest["exportedAt"]?.toLongOrNull() ?: 0L
     val notIncluded: String get() = manifest["notIncluded"].orEmpty()
@@ -29,6 +32,8 @@ data class FullCsvPackage(
 object FullCsvCodec {
     const val SUFFIX = ".ledgercsv.zip"
     const val MANIFEST = "manifest.txt"
+    /** 第 143 批：与加密备份容器同款的可选图标条目，删掉它即可不带图标。 */
+    const val ICONS = "icons.zip"
     const val FORMAT = "offline-ledger-full-csv"
     const val VERSION = 1
     /** 明确不随本包迁移；规则 JSON 内嵌旧 id，重建后必须手工重配。 */
@@ -85,11 +90,12 @@ object FullCsvCodec {
         ALIASES to listOf("pattern", "shortName")
     )
 
-    private val ALLOWED: Set<String> = SCHEMAS.keys + MANIFEST
+    private val ALLOWED: Set<String> = SCHEMAS.keys + MANIFEST + ICONS
 
     fun encode(
         tables: Map<String, List<Map<String, String>>>,
         exportedAt: Long,
+        icons: List<IconPackCodec.IconEntry> = emptyList(),
         notIncluded: String = NOT_INCLUDED
     ): ByteArray {
         val out = ByteArrayOutputStream()
@@ -101,6 +107,7 @@ object FullCsvCodec {
                 SCHEMAS.keys.forEach { t ->
                     append(t).append('=').append(tables[t]?.size ?: 0).append('\n')
                 }
+                append("icons=").append(icons.size).append('\n')
                 append("notIncluded=").append(notIncluded).append('\n')
             }
             zip.putNextEntry(ZipEntry(MANIFEST))
@@ -109,6 +116,11 @@ object FullCsvCodec {
             SCHEMAS.forEach { (name, header) ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(encodeTable(header, tables[name] ?: emptyList()))
+                zip.closeEntry()
+            }
+            if (icons.isNotEmpty()) {
+                zip.putNextEntry(ZipEntry(ICONS))
+                zip.write(IconPackCodec.encode(icons))
                 zip.closeEntry()
             }
         }
@@ -163,7 +175,11 @@ object FullCsvCodec {
             }
             tables[name] = rows
         }
-        return FullCsvPackage(mf, tables)
+        // 图标损坏 / 手工删掉 icons.zip 都只当作「不带图标」，MUST NOT 阻断数据。
+        val icons = blobs[ICONS]?.let {
+            runCatching { IconPackCodec.decode(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+        return FullCsvPackage(mf, tables, icons)
     }
 
     fun encodeTable(header: List<String>, rows: List<Map<String, String>>): ByteArray {

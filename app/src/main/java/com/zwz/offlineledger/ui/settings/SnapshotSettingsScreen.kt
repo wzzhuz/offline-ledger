@@ -178,16 +178,11 @@ class SnapshotViewModel(private val repository: LedgerRepository) : ViewModel() 
                 val text = withContext(Dispatchers.IO) {
                     val pass = if (typed.isNotEmpty()) typed
                     else (SnapshotPrefs.loadPassphrase(context) ?: error("请输入备份口令"))
-                    val blob = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("无法读取快照文件")
-                    // 第 134 批：从授权目录扫描同名图标包；找不到就降级，不阻断数据。
-                    val tree = SnapshotPrefs.treeUri(context)?.let { Uri.parse(it) }
+                    // 第 143 批：单文件容器自带可选图标，裸密文存量文件也照常可读。
+                    val container = BackupFolderIo.readContainer(context, uri)
                     val name = BackupFolderIo.displayNameOf(context, uri)
-                    val icons = if (tree != null && name != null) {
-                        BackupFolderIo.readIconPack(context, tree, name)
-                    } else null
                     BackupFolderIo.restore(
-                        context, repository, blob, pass, icons,
+                        context, repository, container.data, pass, container.icons,
                         name ?: "快照"
                     )
                 }

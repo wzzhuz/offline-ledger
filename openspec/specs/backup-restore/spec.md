@@ -1426,3 +1426,51 @@ recurring_rules / aliases），包内引用只用稳定名与 `rowKey`。
 
 `definitionJson` 内嵌旧 id，迁移后规则可能静默误命中；规则组与定义
 SHALL 不进包，重建后由使用者手工重配。预算 / 模板 / 周期规则 SHALL 随包往返。
+
+
+---
+
+## 第 143 批修订：单文件备份容器（第三次翻转第 324 条 Requirement）
+
+本章节**显式修订**第 324–339 行，旧文一字保留：第 134 批「单文件 → 选目录」
+与第 138 批「记住上次目录 + 快捷行」的前提，都是「图标必须与主文件并列」。
+把图标作为**容器内的一个可选条目**后，这个前提消失。
+
+### Requirement: 单文件备份容器
+
+系统 SHALL 通过 `BackupContainerCodec` 把密文 `data.olbk`（`SecureBackupCodec`
+产物逐字节不变）、可选明文 `icons.zip`、`manifest.txt` 打成**一个 ZIP 文件**。
+解码器 SHALL 嗅探 ZIP magic，非 ZIP 一律按 v0.2.119 及更早的**裸密文**兼容，
+存量 `.olbk` / `.ledgerbak` 零迁移。
+导出 / 恢复 SHALL 使用 `CreateDocument` / `OpenDocument` 单文件契约；
+MUST NOT 选目录、MUST NOT 列目录里多份备份、MUST NOT 持久化目录 Uri 权限。
+自动快照 SHALL 写同一容器，文件名 / tree 目录 / 保留 7 份 / 原子写不变。
+manifest 的 `icons` 数量 SHALL 仅作提示、MUST NOT 强制校验（支持手工删条目）。
+
+#### Scenario: 图标可选增强
+
+- **GIVEN** 使用者关闭图标开关，或在桌面手工删掉容器里的 `icons.zip`
+- **WHEN** 恢复该备份 / 快照
+- **THEN** 数据照常恢复，缺失的 `custom:` 关联降级，MUST NOT 整包拒绝
+
+### Requirement: 导出图标开关
+
+设置页 SHALL 提供「导出时包含自定义图标」开关，**默认开**，
+SHALL 同时作用于加密备份、自动快照、全量 CSV 包三类导出。
+图标在容器内 MUST 为明文，导出结果 SHALL 如实告知。
+
+### Requirement: 旧 16 列 CSV 产品能力移除
+
+「导出 CSV」/「从 CSV 重建」入口、`parseRebuild`、`CsvRebuildResolver`、
+`rebuildFromOwnCsv`、`CsvRebuildOutcome` SHALL 删除，**不考虑旧文件兼容**。
+理由：旧格式只有日期没有精确时间，用于核对不好用；全量 CSV 包更齐全，
+维护两套不如只保留一套。
+`CsvCodec.HEADER`（16 列）作为「导入账单」模板表头保留，`parseImport` /
+`findImportCandidates` / 疑似匹配零回归；`CsvCodec.export` 仅作模板样本与单测辅助，
+MUST NOT 再暴露到 UI。读到**旧 16 列 CSV** 时 SHALL 明确提示
+「v0.2.120 起不再提供回灌，请改用全量 CSV 包」，MUST NOT 静默当第三方账单导入。
+
+#### Scenario: 存量备份与第三方账单零回归
+
+- **WHEN** 恢复第 134 批的裸 `.olbk`、第 142 批前的 `.ledgerbak`，或用「导入账单」吃第三方 CSV
+- **THEN** 三者行为与本批前一致；只有自有旧 CSV 回灌被移除

@@ -5,7 +5,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.zwz.offlineledger.backup.BackupExporter
 import com.zwz.offlineledger.backup.folder.BackupFolderIo
-import com.zwz.offlineledger.backup.icons.IconPackCodec
+import com.zwz.offlineledger.backup.container.BackupContainerCodec
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.data.repository.LedgerRepository
@@ -44,7 +45,12 @@ object SnapshotWriter {
         )
         val json = BackupExporter.encode(snapshot)
         val blob = SecureBackupCodec.encode(json, passphrase)
-        val expected = SnapshotCodec.checksum(blob)
+        // 第 143 批：密文与可选图标装进同一个容器，文件名与目录授权都不变。
+        val icons = if (LedgerPrefs(context).includeIconsInExport) {
+            BackupFolderIo.collectLocalIcons(context)
+        } else emptyList()
+        val payload = BackupContainerCodec.encode(blob, icons)
+        val expected = SnapshotCodec.checksum(payload)
         val resolver = context.contentResolver
         val parent = parentOf(treeUri)
         val finalName = SnapshotCodec.fileName(System.currentTimeMillis(), expected)
@@ -53,7 +59,7 @@ object SnapshotWriter {
             ?: error("无法在所选目录创建临时文件")
         try {
             resolver.openOutputStream(tempUri)?.use { out ->
-                out.write(blob)
+                out.write(payload)
                 out.flush()
             } ?: error("无法打开临时文件输出流")
             val reread = resolver.openInputStream(tempUri)?.use { it.readBytes() }
@@ -63,15 +69,12 @@ object SnapshotWriter {
             }
             DocumentsContract.renameDocument(resolver, tempUri, finalName)
                 ?: error("无法把临时文件改名为成品")
-            // 第 134 批：可选明文图标伴随包，与主快照同 stem。
-            // 图标写失败不算快照失败：它是可选增强，数据已经写好了。
-            runCatching { BackupFolderIo.writeIconPack(context, treeUri, finalName) }
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, tempUri) }
             throw e
         }
         return SnapshotWriteResult(
-            finalName, blob.size, snapshot.records.size, prune(context, treeUri)
+            finalName, payload.size, snapshot.records.size, prune(context, treeUri)
         )
     }
 
@@ -129,16 +132,7 @@ object SnapshotWriter {
             val uri = uris[name] ?: continue
             if (DocumentsContract.deleteDocument(resolver, uri)) removed++
         }
-        // 第 134 批：图标伴随包与快照同生共死。保留的成品 stem 才留包，
-        // 临时文件 / 被清理的旧快照 / 孤立图标包一律删，不留孤儿。
-        val kept = names.filter {
-            it.endsWith(SnapshotCodec.EXTENSION) && it !in doomed
-        }.map { IconPackCodec.iconsNameFor(it) }.toSet()
-        for ((name, uri) in uris) {
-            if (name.endsWith(IconPackCodec.SUFFIX) && name !in kept) {
-                if (DocumentsContract.deleteDocument(resolver, uri)) removed++
-            }
-        }
+        // 第 143 批：图标已内嵌进每个快照文件，不再有伴随包需要清理。
         return removed
     }
 }

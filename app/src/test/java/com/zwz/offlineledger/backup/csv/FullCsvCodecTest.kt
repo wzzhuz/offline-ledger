@@ -68,6 +68,22 @@ class FullCsvCodecTest {
     }
 
     @Test
+    fun `optional icon entry round trip`() {
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+        ) + ByteArray(8) { 1 }
+        val entry = com.zwz.offlineledger.backup.icons.IconPackCodec
+            .IconEntry("icon-a", png)
+        val bytes = FullCsvCodec.encode(tables("x"), 1L, listOf(entry))
+        val pkg = FullCsvCodec.decode(bytes)
+        assertEquals(1, pkg.icons.size)
+        assertEquals("icon-a", pkg.icons[0].uuid)
+        assertEquals(0, FullCsvCodec.decode(
+            FullCsvCodec.encode(tables("x"), 1L)
+        ).icons.size)
+    }
+
+    @Test
     fun `decodeTable checks header by column name`() {
         val header = listOf("a", "b")
         val ok = FullCsvCodec.decodeTable("b,a\n2,1\n".toByteArray(), header)

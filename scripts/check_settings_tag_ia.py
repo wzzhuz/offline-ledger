@@ -34,9 +34,9 @@ def main():
     j = pages.find('fun BackupSettingsScreen')
     k = pages.find('fun RecordConfigSettingsScreen')
     bkp = pages[j:k] if j >= 0 and k > j else ''
-    for label in ['导出加密备份', '从文件夹恢复', '自动快照与恢复',
-                  '导出 CSV', '导入账单', '从 CSV 重建', '导入 Firefly III',
-                  '账本健康自检']:
+    for label in ['导出加密备份', '从文件恢复', '自动快照与恢复',
+                  '导出全量 CSV 包', '从全量 CSV 包重建', '导入账单',
+                  '导入 Firefly III', '账本健康自检']:
         if 'SettingGroupCard("' + label + '"' not in bkp:
             e.append('数据页缺行式入口：' + label)
     for k2 in ['SettingGroupCard("回收站"', 'runHealthCheck()',
@@ -51,8 +51,8 @@ def main():
     if '清库 / 换机后的完整重建（含转账、账户、模板、别名）' in bkp:
         e.append('数据页仍有第 137 批前的大段连写说明')
     # 三段顺序（用 index 相对位置，不加组标题）
-    seq = ['导出加密备份', '自动快照与恢复', '导出 CSV', '导入 Firefly III',
-           '回收站', '账本健康自检']
+    seq = ['导出加密备份', '自动快照与恢复', '导出全量 CSV 包',
+           '导入 Firefly III', '回收站', '账本健康自检']
     pos = [bkp.find('SettingGroupCard("' + x + '"') for x in seq]
     if any(p < 0 for p in pos) or pos != sorted(pos):
         e.append('数据页三段顺序错乱（备份 → 导入 → 维护）')

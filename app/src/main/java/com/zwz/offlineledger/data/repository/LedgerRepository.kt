@@ -3,6 +3,7 @@ package com.zwz.offlineledger.data.repository
 import com.zwz.offlineledger.data.local.CounterpartyNormalizer
 import androidx.room.withTransaction
 import com.zwz.offlineledger.backup.csv.FullCsvCodec
+import com.zwz.offlineledger.backup.icons.IconPackCodec
 import com.zwz.offlineledger.backup.csv.FullCsvKeys
 import com.zwz.offlineledger.backup.csv.FullCsvPlanner
 import com.zwz.offlineledger.backup.csv.FullCsvRebuildOutcome
@@ -43,8 +44,6 @@ import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.engine.CategoryDeletionPolicy
 import com.zwz.offlineledger.data.model.LedgerCategory
 import com.zwz.offlineledger.backup.csv.CsvImportOutcome
-import com.zwz.offlineledger.backup.csv.CsvRebuildOutcome
-import com.zwz.offlineledger.backup.csv.CsvRebuildResolver
 import com.zwz.offlineledger.backup.csv.ImportCandidate
 import com.zwz.offlineledger.backup.csv.AccountMatch
 import com.zwz.offlineledger.backup.csv.AccountRef
@@ -1174,49 +1173,6 @@ class LedgerRepository @Inject constructor(
         }
     }
 
-    /** 两级分类解析：一级指向自身，二级指向父级；允许只选一级直接记账。 */
-    /**
-     * 所有写路径的统一归一化：解析一级分类 + 补齐币种 + 校验转账同币种。
-     * insertRecord / updateRecord / recordFromTemplate / applyDueRules /
-     * recordSettlement 全部经过这里，不新开写余额的分支。
-     */
-
-    /** 阶段 6c-2：导出全部未删除流水的 CSV 行（名称由 SQL JOIN 取，含币种）。 */
-    suspend fun exportCsvRows(): List<CsvRow> = recordDao.csvRows().map { r ->
-        val d = r.localDate.toString()
-        val date = if (d.length == 8) {
-            d.substring(0, 4) + "-" + d.substring(4, 6) + "-" + d.substring(6, 8)
-        } else d
-        // 第 63 批：account 列写**展示名**（人眼可分同名两卡），
-        // cardLast4 列写机器匹配键；导入按 (name, cardLast4) 复合匹配。
-        // 绝不把卡号拼回 Room 的 name 字段，也不改 CSV 的 duplicateKey 契约。
-        val last4 = r.accountCardLast4?.takeIf {
-            it.length == 4 && it.all { ch -> ch.isDigit() }
-        }
-        CsvRow(
-            date = date,
-            type = r.type,
-            amountYuan = java.math.BigDecimal.valueOf(r.amountCents, 2).toPlainString(),
-            accountName = accountLabel(r.accountName, last4) ?: r.accountName,
-            cardLast4 = last4.orEmpty(),
-            categoryRoot = r.rootName,
-            category = r.categoryName,
-            note = r.note,
-            currencyCode = r.currencyCode,
-            counterparty = r.counterparty,
-            importSource = r.importSource,
-            sourceId = r.sourceId,
-            description = r.description,
-            discountYuan = r.discountCents?.let {
-                java.math.BigDecimal.valueOf(it, 2).toPlainString()
-            } ?: "",
-            feeYuan = r.feeCents?.let {
-                java.math.BigDecimal.valueOf(it, 2).toPlainString()
-            } ?: "",
-            tags = joinTagNames(db.tagDao().namesForRecord(r.id))
-        )
-    }
-
     /**
      * 第 23 批：跨来源对账的「疑似匹配」预览。只读、不写库、不自动合并。
      * 口径：金额分完全相同 + 同一账户 + localDate ±1 天；
@@ -1341,96 +1297,6 @@ class LedgerRepository @Inject constructor(
         }
         rebuildAllBalancesInternal()
         CsvImportOutcome(written, skipped)
-    }
-
-    /**
-     * 第 35 批：本 App 自有导出 CSV 的回灌重建，与 importRecords 严格分开。
-     *
-     * 根因：importRecords 是「第三方账单」语义，要求当前库已有同名且未归档的
-     * 账户 / 一级 / 二级分类，第一行匹配不上就抛
-     * "账户不存在或已归档" 并整批回滚。但自有 11 列 CSV 不含账户表与分类树，
-     * v0.2.14 起又删了预制账户、换了分类清单 → 清库/重装后必失败。
-     *
-     * 本路径语义：CSV 只负责「在已有体系上回灌 EXPENSE / INCOME 流水」。
-     * 归档账户、停用分类不作为拒绝条件；缺项不抛异常，逐项收集到结果报告，
-     * 受影响行跳过、其余照常写。完整重建（转账 / 账户 / 模板 / 别名 / 启用态）
-     * 走「从加密备份恢复」或「自动快照与恢复」。
-     *
-     * 单事务 + 末尾重算 + 失败整库回滚，与 importBackup 同一套骨架；
-     * importSource / sourceId 原样回写，二次重建按复合唯一键幂等。
-     */
-    suspend fun rebuildFromOwnCsv(rows: List<CsvRow>): CsvRebuildOutcome = db.withTransaction {
-        // 含归档 / 停用：历史归属仍有效，不能因为「不再新选」就拒绝回灌。
-        val accounts = accountDao.all()
-        val categories = categoryDao.all()
-        val aliases = aliasDao.all()
-        val rootsById = categories.filter { it.level == 0 }.associateBy { it.id }
-        val categoryPaths = linkedSetOf<String>()
-        categories.forEach { c ->
-            if (c.level == 0) {
-                categoryPaths += c.name
-            } else {
-                val parent = rootsById[c.parentId]?.name
-                if (parent != null) categoryPaths += parent + "/" + c.name
-            }
-        }
-        // 第 63 批：重建也走 (name, cardLast4) 复合键；归档账户仍算已知。
-        val refs = toAccountRefs(accounts)
-        val resolution = CsvRebuildResolver.resolve(rows, refs, categoryPaths)
-        var written = 0
-        var skippedDuplicate = 0
-        resolution.ready.forEach { row ->
-            // resolver 已保证唯一命中，这里取回同一个 id，MUST NOT 再按纯名 first。
-            val accountId = (
-                resolveAccount(refs, parseAccountCell(row.accountName, row.cardLast4))
-                    as AccountMatch.Unique
-            ).ref.id
-            val root = categories.first { it.level == 0 && it.name == row.categoryRoot }
-            val child = if (row.category.isBlank()) null else categories.firstOrNull { c ->
-                c.level == 1 && c.parentId == root.id && c.name == row.category
-            }
-            val ld = row.date.replace("-", "").toIntOrNull()
-                ?: throw IllegalArgumentException("日期非法：" + row.date)
-            val amountCents = Cents.fromYuan(row.amountYuan).value
-            val type = RecordType.valueOf(row.type)
-            val sourceId = row.sourceId.ifBlank { row.duplicateKey() }
-            val importSource = row.importSource.ifBlank { "CSV" }
-            val already = recordDao.countByImportSource(importSource, sourceId) > 0 ||
-                recordDao.countDuplicate(accountId, amountCents, ld, row.note) > 0
-            if (already) {
-                skippedDuplicate++
-                return@forEach
-            }
-            val entity = RecordEntity(
-                type = type,
-                amountCents = amountCents,
-                categoryId = child?.id ?: root.id,
-                rootCategoryId = root.id,
-                fromAccountId = if (type == RecordType.EXPENSE) accountId else null,
-                toAccountId = if (type == RecordType.INCOME) accountId else null,
-                timestamp = RecurringSchedule.toEpochMilli(ld),
-                localDate = ld,
-                yearMonth = ld / 100,
-                note = row.note,
-                description = row.description,
-                excludeFromStats = false,
-                counterparty = CounterpartyNormalizer.normalize(row.counterparty, aliases),
-                importSource = importSource,
-                sourceId = sourceId,
-                discountCents = row.discountYuan.takeIf { it.isNotBlank() }
-                    ?.let { Cents.fromYuan(it).value },
-                feeCents = row.feeYuan.takeIf { it.isNotBlank() }
-                    ?.let { Cents.fromYuan(it).value }
-            )
-            val newId = recordDao.insert(withResolvedRoot(entity))
-            bindTags(newId, splitTagNames(row.tags))
-            written++
-        }
-        rebuildAllBalancesInternal()
-        CsvRebuildOutcome(
-            written, skippedDuplicate, resolution.skippedMissing,
-            resolution.missingAccounts, resolution.missingCategories
-        )
     }
 
     /**
@@ -1708,7 +1574,9 @@ class LedgerRepository @Inject constructor(
     // 导出只做「实体 -> 稳定名行」投影，不带任何 rowid；重建复用 importBackup
     // 的单事务全量替换，不新开第二套写库路径。
     // ---------------------------------------------------------------
-    suspend fun exportFullCsvPackage(): ByteArray {
+    suspend fun exportFullCsvPackage(
+        icons: List<IconPackCodec.IconEntry> = emptyList()
+    ): ByteArray {
         val accounts = accountDao.all()
         val categories = categoryDao.all()
         val records = recordDao.all()
@@ -1859,7 +1727,7 @@ class LedgerRepository @Inject constructor(
             FullCsvCodec.RECURRING_RULES to recurringRows,
             FullCsvCodec.ALIASES to aliasRows
         )
-        return FullCsvCodec.encode(tables, System.currentTimeMillis())
+        return FullCsvCodec.encode(tables, System.currentTimeMillis(), icons)
     }
 
     /**

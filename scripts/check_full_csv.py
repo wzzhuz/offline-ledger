@@ -67,12 +67,24 @@ def main():
         "将全量替换现有全部数据", 'CreateDocument("application/zip")',
         "fullCsvExportLauncher", "fullCsvImportLauncher")]
 
-    # 旧 16 列 CSV MUST NOT 被改动
+    # 「导入账单」模板仍是 16 列；产品侧导出 / 重建入口已移除
     old = C("app/src/main/java/com/zwz/offlineledger/backup/csv/CsvCodec.kt")
     m = re.search(r"val HEADER: List<String> = listOf\((.*?)\n    \)", old, re.S)
     cols = re.findall(r'"([^"]+)"', m.group(1)) if m else []
     if len(cols) != 16:
         e.append("旧 CsvCodec.HEADER 应为 16 列，实际 %d 列" % len(cols))
+
+    # 第 143 批：旧 16 列产品入口 MUST NOT 回来；全量包支持可选图标条目
+    for bad in ['SettingGroupCard("导出 CSV"', 'SettingGroupCard("从 CSV 重建"',
+                "fun exportCsvTo(", "fun parseRebuild(", "rebuildFromOwnCsv"]:
+        if bad in C(pages) or bad in C(vm) or bad in C(repo) or bad in C(codec):
+            e.append("旧 CSV 产品能力 MUST 已删除：" + bad)
+    for k in ['const val ICONS = "icons.zip"', "IconPackCodec.encode(icons)",
+              "IconPackCodec.decode(it)", "val icons: List<IconPackCodec.IconEntry>"]:
+        if k not in C(codec):
+            e.append("全量 CSV 包缺可选图标条目：" + k)
+    if "icons.zip" not in C("app/src/main/java/com/zwz/offlineledger/backup/container/BackupContainerCodec.kt"):
+        e.append("加密备份容器缺可选图标条目")
 
     # 主 spec 修订与四件套
     spec = C("openspec/specs/backup-restore/spec.md")

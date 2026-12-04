@@ -8,9 +8,9 @@ import com.zwz.offlineledger.backup.BackupExporter
 import com.zwz.offlineledger.backup.csv.CsvCodec
 import com.zwz.offlineledger.backup.csv.CsvFormat
 import com.zwz.offlineledger.backup.csv.CsvParseResult
-import com.zwz.offlineledger.backup.csv.CsvRebuildOutcome
 import com.zwz.offlineledger.backup.csv.CsvRow
 import com.zwz.offlineledger.backup.csv.FullCsvCodec
+import com.zwz.offlineledger.backup.icons.IconPackCodec
 import com.zwz.offlineledger.backup.csv.ImportCandidate
 import com.zwz.offlineledger.core.DataRefreshBus
 import com.zwz.offlineledger.backup.csv.FireflyAccountChoice
@@ -30,7 +30,6 @@ import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.backup.csv.FireflyMapping
 import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.folder.BackupFolderIo
-import com.zwz.offlineledger.backup.folder.BackupFolderIo.BackupCandidate
 import com.zwz.offlineledger.backup.crypto.SecureBackupCodec
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
@@ -60,9 +59,8 @@ data class CsvImportPlan(
     /** 第 23 批：疑似匹配候选与逐笔勾选（勾选＝跳过该行不导入）。 */
     val candidates: List<ImportCandidate> = emptyList(),
     val skipRowIndexes: Set<Int> = emptySet(),
-    /** 第 34 批：重建模式里被明确跳过的行说明，结果摘要要展示。 */
-    val notices: List<String> = emptyList(),
-    val rebuild: Boolean = false
+    /** 第 34 批：明确跳过但不属于错误的行说明，结果摘要要展示。 */
+    val notices: List<String> = emptyList()
 )
 
 /** 第 22 批：Firefly III 导入预览状态，进入此状态时不写任何数据。 */
@@ -105,13 +103,12 @@ data class SettingsState(
     val sortDirty: Boolean = false,
     /** 第 55 批：分类选择页的同父级重名提示。 */
     val pickerError: String = "",
-    /** 第 135 批：null = 没在扫描；空表 = 目录里一份 .olbk 都没有。 */
-    val backupScan: List<BackupCandidate>? = null,
+    /** 第 143 批：导出时是否带自定义图标，默认开；三类导出共用。 */
+    val includeIcons: Boolean = true,
     /** 第 142 批：全量 CSV 包待确认字节，只在内存，不落盘。 */
     val fullCsvPendingBytes: ByteArray? = null,
     val fullCsvSummary: String = "",
-    /** 第 135 批：用户明确选中的备份名；1 份时扫描即自动确定，≥2 份时点选。 */
-    val selectedBackupName: String? = null
+    val fullCsvIcons: List<IconPackCodec.IconEntry> = emptyList()
 )
 
 class SettingsViewModel(
@@ -157,8 +154,15 @@ class SettingsViewModel(
             appLockEnabled = prefs.appLockEnabled,
             hasPin = prefs.hasPin(),
             defaultCurrency = prefs.defaultCurrency,
-            hideAmounts = prefs.hideAmounts
+            hideAmounts = prefs.hideAmounts,
+            includeIcons = prefs.includeIconsInExport
         ) }
+    }
+
+    /** 第 143 批：一个开关管加密备份、自动快照、全量 CSV 包三类导出。 */
+    fun setIncludeIcons(on: Boolean) {
+        prefs.includeIconsInExport = on
+        _state.update { st -> st.copy(includeIcons = on) }
     }
 
     private fun yuan(cents: Long): String =
@@ -206,275 +210,6 @@ class SettingsViewModel(
                     ) }
                 }
         }
-    }
-
-    // ---------------------------------------------------------------
-    /** 第 134 批：SAF 导出到**文件夹**；uri 是目录 tree Uri。 */
-    fun exportTo(context: Context, uri: Uri, passphrase: CharArray) {
-        viewModelScope.launch {
-            _state.update { st -> st.copy(busy = true, message = "", error = "") }
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val extras = BackupFolderIo.captureExtras(context, prefs)
-                    val snapshot = repository.exportSnapshot(extras)
-                    val json = BackupExporter.encode(snapshot)
-                    val blob = SecureBackupCodec.encode(json, passphrase)
-                    val name = BackupFolderIo.writeBackup(context, uri, blob)
-                    val iconCount = BackupFolderIo.writeIconPack(context, uri, name)
-                    "已导出加密备份（${blob.size} 字节，${snapshot.records.size} 条流水）。" +
-                        "数据文件由口令加密；同目录图标包为可选增强，明文不加密" +
-                        (if (iconCount > 0) "，含 $iconCount 张自定义图标。" else "，本机的自定义图标为空，未生成。")
-                }
-                _state.update { st -> st.copy(busy = false, message = result) }
-            } catch (e: Exception) {
-                _state.update { st -> st.copy(
-                    busy = false,
-                    error = "导出失败：" + (e.message ?: e.javaClass.simpleName)
-                ) }
-            }
-        }
-    }
-
-    /** 第 135 批：选完目录先列候选；0 / 1 / ≥2 三种分支由 UI 收口。 */
-    fun scanBackups(context: Context, treeUri: Uri) {
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
-                BackupFolderIo.listBackups(context, treeUri)
-            }
-            _state.update { st -> st.copy(
-                backupScan = list,
-                // 只有唯一一份时才自动确定；多份 MUST 留给用户点，不静默默认。
-                selectedBackupName = if (list.size == 1) list[0].name else null
-            ) }
-        }
-    }
-
-    fun pickBackup(name: String) {
-        _state.update { st -> st.copy(
-            backupScan = null, selectedBackupName = name
-        ) }
-    }
-
-    fun clearBackupScan() {
-        _state.update { st -> st.copy(backupScan = null) }
-    }
-
-    fun cancelBackupChoice() {
-        _state.update { st -> st.copy(
-            backupScan = null, selectedBackupName = null
-        ) }
-    }
-
-    /** 读当前值，避免 Composable 回调捕获过期 composition 的 state。 */
-    fun currentSelectedBackupName(): String? = _state.value.selectedBackupName
-
-    /** 第 134/135 批：从**文件夹**恢复用户明确选中的那一份；任一步失败都不写账本。 */
-    fun importFrom(context: Context, uri: Uri, backupName: String, passphrase: CharArray) {
-        viewModelScope.launch {
-            _state.update { st -> st.copy(busy = true, message = "", error = "") }
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val backupUri = BackupFolderIo.backupUriByName(context, uri, backupName)
-                        ?: throw IllegalStateException("所选文件夹里找不到：$backupName")
-                    // 图标按**选中那份**的实际文件名派生；找不到 / 损坏都只降级。
-                    val icons = BackupFolderIo.readIconPack(context, uri, backupName)
-                    val blob = context.contentResolver.openInputStream(backupUri)?.use {
-                        it.readBytes()
-                    } ?: throw IllegalStateException("无法读取备份文件")
-                    BackupFolderIo.restore(
-                        context, repository, blob, passphrase, icons, backupName
-                    )
-                }
-                DataRefreshBus.notifyChanged()
-                loadCategories()
-                _state.update { st -> st.copy(busy = false, message = result) }
-            } catch (e: Exception) {
-                _state.update { st -> st.copy(
-                    busy = false,
-                    error = "导入失败，原账本未改动：" + (e.message ?: e.javaClass.simpleName)
-                ) }
-            }
-        }
-    }
-
-
-    // ---------------------------------------------------------------
-    // 阶段 6c-2：CSV 明文导出与账单导入。
-    // 隐私边界是不上传第三方，不是文件必须加密；
-    // 文件只写入用户通过 SAF 自选的位置，应用不申请任何权限。
-    // ---------------------------------------------------------------
-    fun exportCsvTo(context: Context, uri: Uri) {
-        viewModelScope.launch {
-            _state.update { st -> st.copy(busy = true, message = "", error = "") }
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val rows = repository.exportCsvRows()
-                    val bytes = CsvCodec.export(rows)
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(bytes)
-                        out.flush()
-                    } ?: throw IllegalStateException("无法打开所选位置的输出流")
-                    "已导出 CSV 明文文件：${rows.size} 条流水。文件由你自行保管，应用不会上传任何数据。"
-                }
-                _state.update { st -> st.copy(busy = false, message = result) }
-            } catch (e: Exception) {
-                _state.update { st -> st.copy(
-                    busy = false,
-                    error = "导出失败：" + (e.message ?: e.javaClass.simpleName)
-                ) }
-            }
-        }
-    }
-
-    /**
-     * 先纯 JVM 全量解析；有错只报告，不进入写入事务。
-     * 第 34 批：按表头嗅探分流。第三方账单走 parseImport；
-     * 本 App 导出文件必须走「从 CSV 重建」（parseRebuild），
-     * 直接投进「导入账单」会被行级校验拒绝，这里改成明确的引导文案。
-     */
-    fun readCsvPlan(context: Context, uri: Uri, rebuild: Boolean = false) {
-        viewModelScope.launch {
-            _state.update { st -> st.copy(busy = true, message = "", error = "", csvPlan = null) }
-            try {
-                val parsed = withContext(Dispatchers.IO) {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use {
-                        it.readBytes()
-                    } ?: throw IllegalStateException("无法打开所选文件")
-                    if (!rebuild && CsvCodec.detectFormat(bytes) == CsvFormat.OWN) {
-                        return@withContext CsvParseResult(
-                            emptyList(),
-                            listOf(
-                                "这是本 App 导出的 CSV（11 列自有格式）。" +
-                                    "「导入账单」用于支付宝 / 微信 / Firefly III 等第三方账单；" +
-                                    "本文件请改用「从 CSV 重建」（需当前库已有同名账户与分类）；" +
-                                    "清库 / 换机后的完整重建请用「从加密备份恢复」或「自动快照与恢复」。"
-                            )
-                        )
-                    }
-                    if (rebuild) CsvCodec.parseRebuild(bytes) else CsvCodec.parseImport(bytes)
-                }
-                if (!parsed.ok) {
-                    _state.update { st -> st.copy(
-                        busy = false,
-                        error = "账单文件有问题，账本未改动：\n" + parsed.errors.joinToString("\n")
-                    ) }
-                } else {
-                    val candidates = withContext(Dispatchers.IO) {
-                        repository.findImportCandidates(parsed.rows)
-                    }
-                    _state.update { st -> st.copy(
-                        busy = false,
-                        csvPlan = CsvImportPlan(
-                            rows = parsed.rows,
-                            candidates = candidates,
-                            skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
-                            notices = parsed.notices,
-                            rebuild = rebuild
-                        )
-                    ) }
-                }
-            } catch (e: Exception) {
-                _state.update { st -> st.copy(
-                    busy = false,
-                    error = "读取失败，账本未改动：" + (e.message ?: e.javaClass.simpleName)
-                ) }
-            }
-        }
-    }
-
-    fun cancelCsvImport() {
-        _state.update { st -> st.copy(csvPlan = null) }
-    }
-
-    /** 第 23 批：逐笔切换「跳过该行 / 仍导入」，绝不自动合并或删除。 */
-    fun toggleCsvCandidate(rowIndex: Int) {
-        val plan = _state.value.csvPlan ?: return
-        val next = plan.skipRowIndexes.toMutableSet()
-        if (!next.add(rowIndex)) next.remove(rowIndex)
-        _state.update { st -> st.copy(
-            csvPlan = plan.copy(skipRowIndexes = next)
-        ) }
-    }
-
-    /** 确认后单事务批量写入；任一步失败整体回滚（Repository 内保证）。 */
-    fun confirmCsvImport() {
-        val plan = _state.value.csvPlan ?: return
-        val rows = plan.rows.filterIndexed { i, _ -> i !in plan.skipRowIndexes }
-        val skippedByUser = plan.rows.size - rows.size
-        viewModelScope.launch {
-            _state.update { st -> st.copy(busy = true, message = "", error = "") }
-            try {
-                if (plan.rebuild) {
-                    val outcome = withContext(Dispatchers.IO) {
-                        repository.rebuildFromOwnCsv(rows)
-                    }
-                    DataRefreshBus.notifyChanged()
-                    _state.update { st -> st.copy(
-                        busy = false, csvPlan = null,
-                        message = buildRebuildMessage(outcome, plan, skippedByUser)
-                    ) }
-                } else {
-                    val outcome = withContext(Dispatchers.IO) {
-                        repository.importRecords(rows)
-                    }
-                    DataRefreshBus.notifyChanged()
-                    _state.update { st -> st.copy(
-                        busy = false, csvPlan = null,
-                        message = "导入完成：写入 ${outcome.written} 条、" +
-                            "跳过 ${outcome.skipped} 条重复；疑似匹配 " +
-                            plan.candidates.size + " 项，按你的勾选跳过 " +
-                            skippedByUser + " 行；余额已重算。" +
-                            (if (plan.notices.isEmpty()) ""
-                             else " 格式跳过 " + plan.notices.size + " 行：" +
-                                  plan.notices.take(3).joinToString("；") +
-                                  (if (plan.notices.size > 3) " 等" else ""))
-                    ) }
-                }
-            } catch (e: Exception) {
-                _state.update { st -> st.copy(
-                    busy = false, csvPlan = null,
-                    error = (if (plan.rebuild) "CSV 重建失败" else "导入失败") +
-                        "，已整体回滚，账本未改动：" +
-                        (e.message ?: e.javaClass.simpleName)
-                ) }
-            }
-        }
-    }
-
-    /** 第 35 批：自有 CSV 重建的结果摘要，缺项逐项列出并给可操作的重建引导。 */
-    private fun buildRebuildMessage(
-        o: CsvRebuildOutcome,
-        plan: CsvImportPlan,
-        skippedByUser: Int
-    ): String {
-        val sb = StringBuilder()
-        sb.append("CSV 重建完成：写入 ").append(o.written).append(" 条、重复跳过 ")
-            .append(o.skippedDuplicate).append(" 条、缺账户/分类跳过 ")
-            .append(o.skippedMissing).append(" 条；疑似匹配 ")
-            .append(plan.candidates.size).append(" 项，按勾选跳过 ")
-            .append(skippedByUser).append(" 行；余额已重算。")
-        if (o.missingAccounts.isNotEmpty()) {
-            sb.append(" 缺少账户：")
-                .append(o.missingAccounts.take(6).joinToString("、"))
-                .append(if (o.missingAccounts.size > 6) " 等" else "").append("。")
-        }
-        if (o.missingCategories.isNotEmpty()) {
-            sb.append(" 缺少分类：")
-                .append(o.missingCategories.take(6).joinToString("、"))
-                .append(if (o.missingCategories.size > 6) " 等" else "").append("。")
-        }
-        if (plan.notices.isNotEmpty()) {
-            sb.append(" 格式跳过 ").append(plan.notices.size).append(" 行：")
-                .append(plan.notices.take(3).joinToString("；"))
-                .append(if (plan.notices.size > 3) " 等" else "").append("。")
-        }
-        if (o.skippedMissing > 0) {
-            sb.append(" 请先建立上述账户 / 分类再重建；分类名在 v0.2.14 换过清单，")
-                .append("旧文件按名匹配不上会在这里列出，不是数据损坏。")
-        }
-        sb.append(" 清库 / 换机的完整重建（含转账、账户、模板、别名）请用")
-            .append("「从加密备份恢复」或「自动快照与恢复」；二次重建按复合唯一键幂等。")
-        return sb.toString()
     }
 
     // ---------------------------------------------------------------
@@ -1058,23 +793,181 @@ class SettingsViewModel(
     /** 供 UI 显示默认阈值，避免有人把偏好写成非法值后界面一片空白。 */
     val defaultThresholdCents: Long = Reconciliation.TAIL_DIFFERENCE_THRESHOLD_CENTS
 
+
     // ---------------------------------------------------------------
-    // 第 142 批：全量 CSV 包（单文件明文 ZIP）导出 / 重建。
-    // 与「导出 CSV」是两条独立路径：那个只投影流水供 Excel 核对；
-    // 这个按表带账户 / 分类 / 标签 / 流水 / 预算 / 模板 / 周期规则 / 别名。
+    // 第 143 批：导出 / 恢复回到单文件容器，目录扫描与多份清单整块删除。
+    // ---------------------------------------------------------------
+    fun exportTo(context: Context, uri: Uri, passphrase: CharArray) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val extras = BackupFolderIo.captureExtras(context, prefs)
+                    val snapshot = repository.exportSnapshot(extras)
+                    val json = BackupExporter.encode(snapshot)
+                    val blob = SecureBackupCodec.encode(json, passphrase)
+                    val includeIcons = _state.value.includeIcons
+                    val name = BackupFolderIo.writeBackup(context, uri, blob, includeIcons)
+                    val iconCount = if (includeIcons) {
+                        BackupFolderIo.collectLocalIcons(context).size
+                    } else 0
+                    "已导出加密备份（单文件 " + name + "，" + blob.size +
+                        " 字节密文，" + snapshot.records.size + " 条流水）。" +
+                        "数据由口令加密；图标为容器内可选的明文条目" +
+                        (if (iconCount > 0) "，含 " + iconCount + " 张。" else "，本次未包含。")
+                }
+                _state.update { st -> st.copy(busy = false, message = result) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "导出失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    /** 读单文件容器：裸密文存量备份 / 新容器都行，图标缺失只降级。 */
+    fun importFrom(context: Context, uri: Uri, passphrase: CharArray) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val container = BackupFolderIo.readContainer(context, uri)
+                    val name = BackupFolderIo.displayNameOf(context, uri) ?: "加密备份"
+                    BackupFolderIo.restore(
+                        context, repository, container.data,
+                        passphrase, container.icons, name
+                    )
+                }
+                DataRefreshBus.notifyChanged()
+                loadCategories()
+                _state.update { st -> st.copy(busy = false, message = result) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "导入失败，原账本未改动：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 「导入账单」：只吃第三方账单；旧 16 列自有 CSV 不再提供回灌。
+    // ---------------------------------------------------------------
+    fun readCsvPlan(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "", csvPlan = null) }
+            try {
+                val parsed = withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes()
+                    } ?: throw IllegalStateException("无法打开所选文件")
+                    if (CsvCodec.detectFormat(bytes) == CsvFormat.OWN) {
+                        return@withContext CsvParseResult(
+                            emptyList(),
+                            listOf(
+                                "这是本 App 旧版导出的 16 列 CSV，v0.2.120 起已不再提供回灌。" +
+                                    "完整导出与重建请用「导出全量 CSV 包」；" +
+                                    "「导入账单」仅用于支付宝 / 微信 / 银行等第三方账单。"
+                            )
+                        )
+                    }
+                    CsvCodec.parseImport(bytes)
+                }
+                if (!parsed.ok) {
+                    _state.update { st -> st.copy(
+                        busy = false,
+                        error = "账单文件有问题，账本未改动：\n" + parsed.errors.joinToString("\n")
+                    ) }
+                } else {
+                    val candidates = withContext(Dispatchers.IO) {
+                        repository.findImportCandidates(parsed.rows)
+                    }
+                    _state.update { st -> st.copy(
+                        busy = false,
+                        csvPlan = CsvImportPlan(
+                            rows = parsed.rows,
+                            candidates = candidates,
+                            skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
+                            notices = parsed.notices
+                        )
+                    ) }
+                }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "读取失败，账本未改动：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    fun cancelCsvImport() {
+        _state.update { st -> st.copy(csvPlan = null) }
+    }
+
+    /** 第 23 批：逐笔切换「跳过该行 / 仍导入」，绝不自动合并或删除。 */
+    fun toggleCsvCandidate(rowIndex: Int) {
+        val plan = _state.value.csvPlan ?: return
+        val next = plan.skipRowIndexes.toMutableSet()
+        if (!next.add(rowIndex)) next.remove(rowIndex)
+        _state.update { st -> st.copy(
+            csvPlan = plan.copy(skipRowIndexes = next)
+        ) }
+    }
+
+    /** 确认后单事务批量写入；任一步失败整体回滚（Repository 内保证）。 */
+    fun confirmCsvImport() {
+        val plan = _state.value.csvPlan ?: return
+        val rows = plan.rows.filterIndexed { i, _ -> i !in plan.skipRowIndexes }
+        val skippedByUser = plan.rows.size - rows.size
+        viewModelScope.launch {
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repository.importRecords(rows)
+                }
+                DataRefreshBus.notifyChanged()
+                _state.update { st -> st.copy(
+                    busy = false, csvPlan = null,
+                    message = "导入完成：写入 " + outcome.written + " 条、" +
+                        "跳过 " + outcome.skipped + " 条重复；疑似匹配 " +
+                        plan.candidates.size + " 项，按你的勾选跳过 " +
+                        skippedByUser + " 行；余额已重算。" +
+                        (if (plan.notices.isEmpty()) ""
+                         else " 格式跳过 " + plan.notices.size + " 行：" +
+                              plan.notices.take(3).joinToString("；") +
+                              (if (plan.notices.size > 3) " 等" else ""))
+                ) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "导入失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 第 142/143 批：全量 CSV 包（单文件明文 ZIP，可选图标条目）。
     // ---------------------------------------------------------------
     fun exportFullCsvTo(context: Context, uri: Uri) {
         viewModelScope.launch {
             _state.update { st -> st.copy(busy = true, message = "", error = "") }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val bytes = repository.exportFullCsvPackage()
+                    val icons = if (_state.value.includeIcons) {
+                        BackupFolderIo.collectLocalIcons(context)
+                    } else emptyList()
+                    val bytes = repository.exportFullCsvPackage(icons)
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(bytes)
                         out.flush()
                     } ?: throw IllegalStateException("无法打开所选位置的输出流")
                     "已导出全量 CSV 包（单文件明文 ZIP，" + bytes.size + " 字节）。" +
-                        "不含规则 / 回收站 / 分期计划 / 偏好 / 自定义图标，重建后请手工补。"
+                        "不含规则 / 回收站 / 分期计划 / 偏好；图标 " +
+                        (if (icons.isEmpty()) "本次未包含" else "含 " + icons.size + " 张") +
+                        "，重建后请手工补未迁移项。"
                 }
                 _state.update { st -> st.copy(busy = false, message = result) }
             } catch (e: Exception) {
@@ -1091,10 +984,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             _state.update { st -> st.copy(
                 busy = true, message = "", error = "",
-                fullCsvPendingBytes = null, fullCsvSummary = ""
+                fullCsvPendingBytes = null, fullCsvSummary = "", fullCsvIcons = emptyList()
             ) }
             try {
-                val pair = withContext(Dispatchers.IO) {
+                val triple = withContext(Dispatchers.IO) {
                     val data = context.contentResolver.openInputStream(uri)?.use {
                         it.readBytes()
                     } ?: throw IllegalStateException("无法打开所选文件")
@@ -1106,13 +999,15 @@ class SettingsViewModel(
                         " · 标签 " + (t[FullCsvCodec.TAGS]?.size ?: 0) +
                         " · 预算 " + (t[FullCsvCodec.BUDGETS]?.size ?: 0) +
                         " · 模板 " + (t[FullCsvCodec.TEMPLATES]?.size ?: 0) +
-                        " · 周期规则 " + (t[FullCsvCodec.RECURRING_RULES]?.size ?: 0)
-                    data to summary
+                        " · 周期规则 " + (t[FullCsvCodec.RECURRING_RULES]?.size ?: 0) +
+                        " · 图标 " + pkg.icons.size + " 张"
+                    Triple(data, summary, pkg.icons)
                 }
                 _state.update { st -> st.copy(
                     busy = false,
-                    fullCsvPendingBytes = pair.first,
-                    fullCsvSummary = pair.second
+                    fullCsvPendingBytes = triple.first,
+                    fullCsvSummary = triple.second,
+                    fullCsvIcons = triple.third
                 ) }
             } catch (e: Exception) {
                 _state.update { st -> st.copy(
@@ -1125,30 +1020,39 @@ class SettingsViewModel(
 
     fun cancelFullCsvRebuild() {
         _state.update { st -> st.copy(
-            fullCsvPendingBytes = null, fullCsvSummary = ""
+            fullCsvPendingBytes = null, fullCsvSummary = "", fullCsvIcons = emptyList()
         ) }
     }
 
-    /** 确认后单事务全量替换；失败整体回滚（Repository 内保证）。 */
+    /** 确认后单事务全量替换；图标在 DB 事务成功后才落盘。 */
     fun confirmFullCsvRebuild() {
         val bytes = _state.value.fullCsvPendingBytes ?: return
+        val icons = _state.value.fullCsvIcons
         viewModelScope.launch {
             _state.update { st -> st.copy(busy = true, message = "", error = "") }
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    repository.rebuildFromFullCsvPackage(bytes)
+                    val o = repository.rebuildFromFullCsvPackage(bytes)
+                    val installed = BackupFolderIo.installIcons(context, icons)
+                    val dropped = repository.retainCustomIcons(
+                        BackupFolderIo.localIconIds(context) + installed
+                    )
+                    Triple(o, installed.size, dropped)
                 }
                 DataRefreshBus.notifyChanged()
                 _state.update { st -> st.copy(
                     busy = false,
                     fullCsvPendingBytes = null,
                     fullCsvSummary = "",
-                    message = "全量 CSV 包重建完成：账户 " + outcome.accounts +
-                        " · 分类 " + outcome.categories + " · 流水 " + outcome.records +
-                        " · 标签 " + outcome.tags + " · 预算 " + outcome.budgets +
-                        " · 模板 " + outcome.templates + " · 周期规则 " + outcome.recurringRules +
-                        " · 别名 " + outcome.aliases + "；主表 id 从 1 连续，余额已重算。" +
-                        "规则 / 回收站 / 分期计划 / 偏好未迁移，请手工补。"
+                    fullCsvIcons = emptyList(),
+                    message = "全量 CSV 包重建完成：账户 " + outcome.first.accounts +
+                        " · 分类 " + outcome.first.categories + " · 流水 " + outcome.first.records +
+                        " · 标签 " + outcome.first.tags + " · 预算 " + outcome.first.budgets +
+                        " · 模板 " + outcome.first.templates + " · 周期规则 " + outcome.first.recurringRules +
+                        " · 别名 " + outcome.first.aliases + "；主表 id 从 1 连续，余额已重算。" +
+                        "规则 / 回收站 / 分期计划 / 偏好未迁移，请手工补。" +
+                        (if (outcome.second > 0) " 图标恢复 " + outcome.second + " 张。" else "") +
+                        (if (outcome.third > 0) " " + outcome.third + " 个图标关联已降级。" else "")
                 ) }
             } catch (e: Exception) {
                 _state.update { st -> st.copy(

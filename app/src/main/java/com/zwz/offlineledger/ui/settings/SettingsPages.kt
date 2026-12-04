@@ -46,13 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
-import com.zwz.offlineledger.backup.folder.BackupFolderPrefs
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.components.formatCents
@@ -167,47 +165,29 @@ fun BackupSettingsScreen(
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var passwordMode by remember { mutableStateOf<PasswordMode?>(null) }
     var showCsvHelp by remember { mutableStateOf(false) }
-    // 第 138 批：记住上次目录，下次直接落到那一层 / 完全跳过系统选择器。
-    var lastFolder by remember { mutableStateOf(BackupFolderPrefs.current(context)) }
-    val folderStale = BackupFolderPrefs.stale(context)
 
-    // 第 134 批 P2-B：改「选目录」。主备份仍是单文件，但同目录要能放可选的
-    // 明文图标伴随包；单文件 Uri 拿不到兄弟文件枚举权限，无法自动扫描。
-    // 第 138 批：launch 传 initialUri（EXTRA_INITIAL_URI），直接落到上次那层；
-    // 选完调用 save() 持久化读写权限。系统 DocumentsUI 里返回键逐层退是
-    // 原生行为，App 改不了，只能减少「进系统选择器」的次数。
+    // 第 143 批：导出 / 恢复回到单文件容器，CreateDocument / OpenDocument
+    // 不再进系统目录树，逐层退摩擦与「目录里多份选哪份」一并消失。
     val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
+        ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
-            BackupFolderPrefs.save(context, uri)
-            lastFolder = BackupFolderPrefs.current(context)
             pendingUri = uri
             passwordMode = PasswordMode.EXPORT
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            BackupFolderPrefs.save(context, uri)
-            lastFolder = BackupFolderPrefs.current(context)
             pendingUri = uri
-            // 第 135 批：先列目录里的备份，不再静默挑一份。
-            vm.scanBackups(context, uri)
+            passwordMode = PasswordMode.IMPORT
         }
     }
-    val csvExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri -> if (uri != null) vm.exportCsvTo(context, uri) }
     val csvImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.readCsvPlan(context, uri) }
-    val csvRebuildLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) vm.readCsvPlan(context, uri, rebuild = true) }
-    // 第 142 批：全量 CSV 包是单文件 ZIP，走 CreateDocument / OpenDocument，
-    // 不进目录树，避开系统 DocumentsUI 逐层退的摩擦。
+    // 第 142 批：全量 CSV 包也是单文件 ZIP，同样不进目录树。
     val fullCsvExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> if (uri != null) vm.exportFullCsvTo(context, uri) }
@@ -230,29 +210,23 @@ fun BackupSettingsScreen(
         // 第 137 批：按语义归三段，全部行式卡片；不加组标题（第 96 批口径）。
         // 行式顺带治两处老毛病：短文案居中留白、长文案 maxLines=1 被截。
         // 备份与恢复
-        if (folderStale) {
-            Text(
-                text = "上次目录授权已失效，请点下方入口重新选择文件夹。",
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerColors.Neutral
+        SettingGroupCard("导出加密备份", "选文件 → 设置口令 → 写入单个 .olbk") {
+            if (!state.busy) exportLauncher.launch("offline-ledger-backup.olbk")
+        }
+        SettingGroupCard("从文件恢复", "点一份备份 → 覆盖前二次确认") {
+            if (!state.busy) importLauncher.launch(
+                arrayOf("application/octet-stream", "application/zip", "*/*")
             )
         }
-        SettingGroupCard("导出加密备份", "选文件夹 → 设置口令 → 写入 .olbk") {
-            if (!state.busy) exportLauncher.launch(BackupFolderPrefs.initialUri(context))
-        }
-        BackupFolderShortcut(lastFolder, label = "直接用此目录导出",
-            onUse = { f -> pendingUri = f.uri; passwordMode = PasswordMode.EXPORT },
-            onChange = { f -> exportLauncher.launch(f.uri) })
-        SettingGroupCard("从文件夹恢复", "列出目录里的备份供选择 · 覆盖前二次确认") {
-            if (!state.busy) importLauncher.launch(BackupFolderPrefs.initialUri(context))
-        }
-        BackupFolderShortcut(lastFolder, label = "直接用此目录恢复",
-            onUse = { f -> pendingUri = f.uri; vm.scanBackups(context, f.uri) },
-            onChange = { f -> importLauncher.launch(f.uri) })
         SettingGroupCard("自动快照与恢复", "每日 0 点自动快照 · 保留最近 7 份") {
             onOpenSnapshots()
         }
-        // 第 142 批：全量 CSV 包归在「备份与恢复」语义里，与旧 16 列 CSV 明确分开。
+        // 第 143 批：一个开关管三类导出（加密备份 / 自动快照 / 全量 CSV 包）。
+        SettingSwitchRow(
+            label = "导出时包含自定义图标",
+            checked = state.includeIcons,
+            onChange = { vm.setIncludeIcons(it) }
+        )
         SettingGroupCard("导出全量 CSV 包", "单文件明文 ZIP · 账户 / 分类 / 流水 / 模板 / 预算") {
             if (!state.busy) fullCsvExportLauncher.launch(
                 "offline-ledger-full" + ".ledgercsv.zip"
@@ -262,14 +236,8 @@ fun BackupSettingsScreen(
             if (!state.busy) fullCsvImportLauncher.launch(arrayOf("application/zip", "*/*"))
         }
         // 明文与第三方导入
-        SettingGroupCard("导出 CSV", "明文 11 列 · 供 Excel 核对或回灌") {
-            if (!state.busy) csvExportLauncher.launch("offline-ledger.csv")
-        }
         SettingGroupCard("导入账单", "支付宝 / 微信 / 银行等第三方账单") {
             if (!state.busy) csvImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
-        }
-        SettingGroupCard("从 CSV 重建", "回灌本 App 导出的文件 · 仅支出 / 收入") {
-            if (!state.busy) csvRebuildLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
         }
         SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射") {
             onOpenFirefly()
@@ -293,12 +261,11 @@ fun BackupSettingsScreen(
 
         // 第 137 批：原来 6 句连写 + 展开 300 字，压成短行，信息一条不删。
         Text(
-            text = "· .olbk 口令加密；图标包为可选明文，仅含账户图标\n" +
-                "· CSV 为明文文件，由你自行保管；应用不会上传任何数据\n" +
-                "· 导入账单吃第三方账单；旧 CSV 重建仍需已有同名账户与分类\n" +
+            text = "· .olbk 单文件：数据密文 + 可选明文图标条目，图标可关或手工删\n" +
                 "· 全量 CSV 包可清库重建：不带 id，新库主表 id 从 1 连续\n" +
-                "· 全量包不含规则 / 回收站 / 分期计划 / 偏好 / 自定义图标\n" +
-                "· 完整换机仍以加密备份或自动快照为准",
+                "· 全量包不含规则 / 回收站 / 分期计划 / 偏好\n" +
+                "· 导入账单仅吃第三方账单；旧 16 列 CSV 不再提供回灌\n" +
+                "· 三类导出都受上方图标开关控制，文件均不上传",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral
         )
@@ -312,9 +279,9 @@ fun BackupSettingsScreen(
                     "amount 元（必填）· account 账户名需完全一致（必填）\n" +
                     "categoryRoot 一级 · category 二级 · note 备注（可选）\n" +
                     "currencyCode CNY/HKD/USD · counterparty 对方（可选）\n" +
-                    "importSource 来源 · sourceId 稳定流水号（导出必带）\n" +
+                    "importSource 来源 · sourceId 稳定流水号（可选）\n" +
                     "示例：2026-11-15,EXPENSE,38.50,中国银行7375,餐饮,正餐,午餐,CNY,超市,,\n" +
-                    "导入前整体校验，任何一行不合法都不写入；二次重建按唯一键幂等。\n" +
+                    "导入前整体校验，任何一行不合法都不写入。\n" +
                     "手工记录与第三方账单按「金额 + 账户 + ±1 天」给疑似匹配，逐笔确认。",
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral
@@ -363,23 +330,13 @@ fun BackupSettingsScreen(
         val willWrite = plan.rows.size - plan.skipRowIndexes.size
         AlertDialog(
             onDismissRequest = { vm.cancelCsvImport() },
-            title = { Text(if (plan.rebuild) "从 CSV 重建" else "导入账单") },
+            title = { Text("导入账单") },
             text = {
                 Column {
                     Text(
                         "共 " + plan.rows.size + " 条，确认写入 " + willWrite +
                             " 条；重复项自动跳过。"
                     )
-                    if (plan.rebuild) {
-                        Text(
-                            text = "自有导出文件回灌：需当前库已有同名账户与分类；" +
-                                "缺账户 / 分类的行会跳过并在结果里列出，不会整批失败。" +
-                                "清库 / 换机请改用「从加密备份恢复」或「自动快照与恢复」。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LedgerColors.Neutral,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
                     if (plan.candidates.isNotEmpty()) {
                         Text(
                             text = "疑似匹配 " + plan.candidates.size +
@@ -425,62 +382,13 @@ fun BackupSettingsScreen(
         )
     }
 
-    // ---------------------------------------------------------- 第 135 批：备份选择
-    state.backupScan?.let { scan ->
-        when {
-            scan.isEmpty() -> {
-                // Q3：0 份时说清「这里只认 .olbk」，并给出去自动快照页的出口。
-                AlertDialog(
-                    onDismissRequest = { vm.cancelBackupChoice(); pendingUri = null },
-                    title = { Text("此文件夹没有备份") },
-                    text = {
-                        Text(
-                            "没有找到 .olbk 备份文件。自动快照是 .ledgerbak，" +
-                                "请到「自动快照」页选择恢复。",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            vm.cancelBackupChoice(); pendingUri = null; onOpenSnapshots()
-                        }) { Text("去自动快照") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            vm.cancelBackupChoice(); pendingUri = null
-                        }) { Text("取消") }
-                    }
-                )
-            }
-            scan.size >= 2 -> {
-                BackupChoiceDialog(
-                    candidates = scan,
-                    onPick = { name ->
-                        vm.pickBackup(name)
-                        passwordMode = PasswordMode.IMPORT
-                    },
-                    onCancel = { vm.cancelBackupChoice(); pendingUri = null }
-                )
-            }
-            else -> {
-                // 唯一一份：零打扰直接进密码弹窗，名字已由 scanBackups 确定。
-                LaunchedEffect(scan) {
-                    vm.clearBackupScan()
-                    passwordMode = PasswordMode.IMPORT
-                }
-            }
-        }
-    }
-
     passwordMode?.let { mode ->
         BackupPasswordDialog(
             mode = mode,
-            targetName = if (mode == PasswordMode.IMPORT) state.selectedBackupName else null,
-            folderLabel = lastFolder?.label,
             initialPassphrase = com.zwz.offlineledger.backup.snapshot
                 .SnapshotPrefs.loadPassphrase(context),
             onDismiss = {
-                passwordMode = null; pendingUri = null; vm.cancelBackupChoice()
+                passwordMode = null; pendingUri = null
             },
             onConfirm = { pass, rememberOnDevice ->
                 val uri = pendingUri
@@ -490,10 +398,7 @@ fun BackupSettingsScreen(
                             .SnapshotPrefs.savePassphrase(context, pass)
                     }
                     if (mode == PasswordMode.EXPORT) vm.exportTo(context, uri, pass)
-                    else {
-                        val name = vm.currentSelectedBackupName()
-                        if (name != null) vm.importFrom(context, uri, name, pass)
-                    }
+                    else vm.importFrom(context, uri, pass)
                 }
                 passwordMode = null
                 pendingUri = null
@@ -714,81 +619,4 @@ fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             "本机导入图标 · 查看引用 / 清理未使用 · 预制 26 个随 APK 内置"
         ) { onOpen("account-icons") }
     }
-}
-
-
-/**
- * 第 138 批：两张卡下的「上次目录」快捷行。
- *
- * 「直接用」完全不进系统 DocumentsUI：导出直接进口令框，恢复直接扫描 →
- * 清单 / 口令框，全程在 App 内，按一次返回就退出。恢复原本的
- * 「我明白将全量替换」二次确认勾选仍在 BackupPasswordDialog 里，不跳过。
- * 「更换」仍走系统选择器，但以已保存的 Uri 作为 EXTRA_INITIAL_URI，
- * 一打开就在目标目录那一层，放弃最多退 1~2 层。
- */
-@Composable
-private fun BackupFolderShortcut(
-    folder: BackupFolderPrefs.Folder?,
-    label: String,
-    onUse: (BackupFolderPrefs.Folder) -> Unit,
-    onChange: (BackupFolderPrefs.Folder) -> Unit
-) {
-    if (folder == null) return
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 2.dp)
-    ) {
-        Text(
-            text = "上次目录：" + folder.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = LedgerColors.Neutral,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        TextButton(onClick = { onUse(folder) }) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-        }
-        TextButton(onClick = { onChange(folder) }) {
-            Text("更换", style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-/**
- * 第 135 批：目录里 ≥2 份 .olbk 时的选择清单。
- * 按修改时间倒序（BackupFolderIo 已排好），每行带大小 / 时间 / 是否带图标包；
- * 点选后才进密码弹窗，取消 MUST NOT 触发任何写操作。
- */
-@Composable
-private fun BackupChoiceDialog(
-    candidates: List<com.zwz.offlineledger.backup.folder.BackupFolderIo.BackupCandidate>,
-    onPick: (String) -> Unit,
-    onCancel: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("选择要恢复的备份") },
-        text = {
-            LazyColumn {
-                items(candidates) { c ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(c.name) }
-                            .padding(vertical = 10.dp)
-                    ) {
-                        Text(c.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                        Text(
-                            com.zwz.offlineledger.backup.folder.BackupFolderIo
-                                .describeCandidate(c),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LedgerColors.Neutral
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onCancel) { Text("取消") } }
-    )
 }
