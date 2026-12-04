@@ -3732,3 +3732,39 @@ Q8 新建 change + `v0.2.116` 全流程。
 挂进 build / release 双 workflow（严格 10 空格 + 本地 `yaml.safe_load`）。
 活文档 §7.119 记「DropdownMenu 没包 Box 会锚到整行起点」与
 「活跃 delta 与新批次撞同一 Requirement 时怎么留痕」。
+
+
+### 第 137 批实测回填（2026-12-04）
+
+- 实现提交 `56ab7a2d`（parent `0e1c40145`）：**44 个文件 / 6 新增**，
+  同时用 `ALLOW_DELETE_PATHS` **显式删除第 135 批误推的 6 个
+  `scripts/__pycache__/*.pyc`**（远端 blob 净变化 0，垃圾清干净）。
+- push CI `47265304321` **全绿**（**单次提交、无修复**：Kotlin 编译 /
+  Compose / Room 注解处理 / 全量静态检查 / JVM 单测 / Debug 编译全过）。
+  新增 `TagSortScreen.kt` 复用 reorderable Grid API、新 `TagFilterSheet`
+  跨包引 `BottomPickerSheet`、`TagManagerScreen` 全量重写，编译一次通过。
+- release `47266126558` **全绿**（head `56ab7a2d`；静态检查 / 单测 /
+  R8 混淆 / 签名核对 / tag / Release / **坚果云上传 step 21 success**）。
+- tag `v0.2.116`，附件
+  `offline-ledger-v0.2.116-release-56ab7a2d.apk` **3,755,664 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.116
+- **零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+  统计与余额真相源 / 既有 route 全部保持 v0.2.115 行为。
+  **v0.2.115 可直接覆盖 v0.2.116**。
+
+**实现期四处修正（全在本地自查阶段修掉，未浪费 CI）**：
+
+| # | 问题 | 处理 |
+|---|---|---|
+| 1 | 新静态脚本用了未定义的 `CHG` 常量 → `NameError`（与第 136 批同类） | 补常量定义，全量静态检查全绿 |
+| 2 | 「数据页仍有大 Button」误报：`bkp` 切片越界，把相邻设置页的 `Button(onClick = { vm.applyCurrencyToAll` 算进来了 | 切片收窄到数据页主体（`if (state.message.isNotBlank())` 之前），并用 `(?<!\w)Button\(` 负向后视排除合法的 `TextButton` |
+| 3 | 「全限定 Box」误报：检查命中了 `import androidx.compose.foundation.layout.Box` 这一行 | 先剥掉所有 import 行再检查，并补断言 `Box {` 至少出现 2 次（TopBar ⋮ + 行内 ⋮） |
+| 4 | **真隐患**：`TagSortScreen` 的 `LazyGrid items(key = { it.id })` 返回 `Long`，而 `ReorderableItem(key = t.id.toString())` 是 `String`，两处 key 不一致会让拖动时重组态错乱 | 统一成 `it.id.toString()` / `t.id.toString()`，与分类排序页「两处共用同一个 key 变量」同口径 |
+
+**结构自查照旧全过**：全 Kotlin 文件括号平衡 `BAD = 0`、
+脚本语法用不落盘 `compile()` 自查（**无新 `.pyc`**）、
+双 workflow `yaml.safe_load` OK、含未挂载脚本全量静态检查全绿。
+
+**真机验收仍留 `[ ]`**：第 137 批 §2 九项；第 136 批七项 /
+第 135 批七项 / 第 134 批九项 / v0.2.112 四项 / v0.2.111 七项 /
+v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。

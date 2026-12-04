@@ -75,3 +75,30 @@ design 留痕：为什么全项目只有这一处漏包。
 | 标签列表内就地拖动 | 第 55 批「就地拖拽移出列表页」书面结论，需翻转 |
 | 为标签删除改表或写 Migration | `version 13` 稳定版前口径，且 CASCADE 已够 |
 | 分类 ⋮ 菜单用 `offset` 硬推到右边 | 屏宽一变又跑偏，Box 才是根因解法 |
+
+
+---
+
+## 6. 第 137 批交付结果（12.4）
+
+实现 `56ab7a2d`（44 文件 / 6 新增），push CI `47265304321` 全绿
+（**单次提交、无修复**），release `47266126558` 全绿，tag `v0.2.116`，
+附件 3,755,664 B，坚果云上传 success。
+
+三个编译风险点都一次通过，说明「复用已验证 API 形状」是对的：
+
+- `TagSortScreen` 用 `LazyVerticalGrid(Fixed(1))` 复用
+  `rememberReorderableLazyGridState` / `ReorderableItem` /
+  `draggableHandle`，没有冒险引 `rememberReorderableLazyListState`
+- `TagFilterSheet` 放在 `FilterSheet.kt` 内并跨包引
+  `ui.record.BottomPickerSheet`（public fun），无循环依赖问题
+- `TagManagerScreen` 全量重写后 `scope.launch` 里用局部 `val ed = editor!!`
+  捕获编辑态，没有在协程里再读可变 state，也没有用错 `return@` 标签
+
+**顺带清理**：第 135 批因 `py_compile` 落盘误推的 6 个 `.pyc` 一直挂在
+远端 tree 上，本批用 `ALLOW_DELETE_PATHS` 显式删除。之后语法自查一律用
+不落盘 `compile(open(p).read(), p, 'exec')`，不再产生新垃圾。
+
+**静态断言的两条写法教训**（写进活文档 §7.119）：
+- 切片检查 MUST 收窄到目标函数主体，否则相邻函数的同名词会误报
+- 检查「禁止全限定名」MUST 先剥掉 import 行，否则 import 自己会命中
