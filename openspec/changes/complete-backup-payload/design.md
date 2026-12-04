@@ -157,3 +157,25 @@ PNG 写 `filesDir` 不在 Room 事务里，文件系统不可回滚。
 - **不动 workflow**。新断言加进已挂双流程的 `check_complete_backup_payload.py`，
   不插新行，避开第 131 批的 YAML 缩进事故。
 - **不动 `CURRENT`**：清单选择是 UI 层决策，备份格式一字未变，v13 旧档照常导入。
+
+
+---
+
+## 第 135 批交付结果（12.4）
+
+实现 `339f6fba`（38 文件），push CI `47242776270` 全绿（**单次提交、无修复**），
+release `47243636346` 全绿，tag `v0.2.114`，附件 3,739,280 B，坚果云 success。
+
+| # | 实现期修正（本地自查阶段） | 处理 |
+|---|---|---|
+| 1 | 新增静态断言 `"append(" 恢复自 ")..."` 引号拼接成裸双引号，全量静态检查报 `SyntaxError` | 改单引号包裹，`py_compile` 后含未挂载脚本全量全绿 |
+| 2 | `py_compile` 落盘 `.pyc`，被全量快照推送带进实现 commit（多一个 `added` 二进制） | 回填 commit 删除；以后本地语法自查改用不落盘的 `compile(open(p).read(), p, 'exec')` |
+
+**结构自查照旧全过**：全 Kotlin 文件括号平衡 `BAD = 0`、
+残留引用扫描（`findBackup` / `extrasTreeUri` / 旧 `importFrom` 与 `restore` 签名）
+全部 clean。第 134 批沉淀的「推前本地模拟 + 结构自查」本批再加一条
+「**自查命令不要产生会被推送的新文件**」。
+
+**本批没改 workflow 行**：新断言加进已挂双流程的
+`check_complete_backup_payload.py` 并翻转 `findBackup` 断言，
+正是为了避开第 131 批的 YAML 缩进事故。

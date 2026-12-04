@@ -3566,3 +3566,40 @@ v0.2.113 可直接覆盖 v0.2.114。新断言加进已挂双 workflow 的
 
 四件套追加第 135 批段落、`backup-restore` 主 spec 修订段落、活文档
 §7.116 记「全量替换类操作 MUST NOT 静默默认；单份也要显示文件名」。
+
+
+### 第 135 批实测回填（2026-12-04）
+
+- 实现提交 `339f6fba`（parent `d52a8d951`，**38 个文件**：
+  `BackupFolderIo` / `SettingsViewModel` / `SettingsPages` /
+  `BackupPasswordDialog` / `SnapshotSettingsScreen` + 文档 + 24 个脚本版本号串）。
+  **不新建 change**，追加进仍活跃的 `complete-backup-payload`。
+- push CI `47242776270` **全绿**（**单次提交、无修复**：Kotlin 编译 /
+  Compose / Room 注解处理 / 全量静态检查 / JVM 单测 / Debug 编译全部通过）。
+- release `47243636346` **全绿**（head `339f6fba`，R8 混淆 / 单测 /
+  静态检查 / 签名核对 / tag / Release / 坚果云上传，`upload_nutstore=True`）。
+- tag `v0.2.114`，附件
+  `offline-ledger-v0.2.114-release-339f6fba.apk` **3,739,280 B**。
+- Release 页：https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.114
+- **零改表**：`AppDatabase.version = 13` / 备份 `CURRENT 13` / 信封四头 /
+  导出同名覆盖语义 / 统计与余额真相源全部保持 v0.2.113 行为。
+  **v0.2.113 可直接覆盖 v0.2.114**。
+
+**两处实现期修正（都在本地自查阶段修掉，未浪费 CI）**：
+
+1. 新静态断言里 `"append(" 恢复自 ")..."` 的引号拼接写成裸双引号 →
+   全量静态检查直接 `SyntaxError: invalid syntax`。改成单引号包裹后
+   `python3 -m py_compile` 通过、含未挂载脚本全量全绿。
+2. 上一步的 `py_compile` 生成
+   `scripts/__pycache__/check_complete_backup_payload.cpython-312.pyc`，
+   被全量快照推送带到远端（实现 commit 里多出一个 `added` 二进制文件）。
+   **本回填 commit 已删除**，仓库只留源码与文档。教训：本地自查用
+   `python3 -c "compile(open(p).read(), p, 'exec')"` 这类不落盘方式，
+   别用会写 `__pycache__` 的 `py_compile`。
+
+**没重蹈的旧坑**：没插 workflow 行（新断言复用已挂双流程的脚本）、
+没改导出语义、没动 `CURRENT`、没新增 Gradle 依赖、没注册 Migration。
+
+**真机验收仍留 `[ ]`**：第 135 批 §7 七项；第 134 批九项 /
+v0.2.112 四项 / v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 /
+第 128 批五项按约定全部不动。
