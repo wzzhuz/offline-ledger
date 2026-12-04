@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 103~105 批：分期对账 / 账单日 / 回收站搬移 / 记一笔 chip / 账户详情独立页 静态校验。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -243,10 +244,9 @@ def main():
         if "check_installment.py" not in read(wf):
             e.append(wf + " 未挂 check_installment.py")
 
-    if 'defaultVersionName = "0.2.117"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
-    if 'defaultVersionName = "0.2.117"' not in read("scripts/check_record_layout.py"):
-        e.append("check_record_layout.py 版本断言未同步")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
+    if "version_contract" not in read("scripts/check_record_layout.py"): e.append("check_record_layout.py 未接入版本号单一真相")
 
     spec = read("openspec/specs/reporting-ui/spec.md")
     for k in ["分期消费一次性全额记账", "分期对账金额只读展示", "分期计划随加密备份往返",
@@ -269,7 +269,7 @@ def main():
             print("  FAIL", x)
         print("check_installment: %d 项失败" % len(e))
         return 1
-    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 0.2.117）")
+    print("check_installment: PASS（账单日精确推算 / 回收站搬移 v9 / 概括页 / 完成判定与清理 / 共用明细行 / 版本 " + EXPECTED_VERSION + "）")
     return 0
 
 

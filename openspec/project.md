@@ -3860,3 +3860,69 @@ v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项按约定全部不动。
 第 136 批七项 / 第 135 批七项 / 第 134 批九项 / v0.2.112 四项 /
 v0.2.111 七项 / v0.2.110 七项 / v0.2.109 六项 / 第 128 批五项
 按约定全部不动。
+
+
+## 第 139 批（v0.2.118）：契约卫生（不为减包）
+
+**使用者判断**：「包大小是正常的，不应该为了减小包而去做重构，
+我们目标应该是避免架构腐化，这种重构才是有价值的。」完全采纳，
+把目标函数从「让代码整齐」换成「**降低下一批改错的概率**」。
+
+### 做了什么
+
+1. **P3-a 版本号单一真相（收益最高、风险最低）**。此前 29 个静态脚本
+   各自硬编码 `defaultVersionName = "0.2.x"` 等值断言 + PASS 打印串，
+   每批全量替换 29 个文件，漏一个就 CI 红；第 131 批改表时 9 个脚本
+   集体撞红就是这么来的。新建 `scripts/version_contract.py` 作为唯一硬编码点
+   （`EXPECTED_VERSION` + `gradle_matches()`），26 个脚本改为 import，
+   清零全部当前版本号字面量；新增 `check_version_single_source.py` 守护
+   「gradle 与单一真相一致 + 其它脚本不得再写等值断言 + 双 workflow 挂载」。
+   每批升版本只改 gradle + version_contract 两处。
+   **历史基线不误伤**：`v0.2.95`、`>= 0.2.55`、动态正则
+   `defaultVersionName = "0\.2\.(\d+)"` 表达的是「版本不得低于基线」，
+   是正确契约，刻意保留。
+2. **P3-c 断言只锁结构锚点（小步）**。3 处示范：
+   `check_preset_category_sync` 的 `"补充预制分类"` → `onOpen("preset-sync")`；
+   `check_preset_icon_sources` 的 `"未收录的"` → `AccountCustomIcons` /
+   `AccountIconBox`；`check_billing_cycle` 的 `"按账单周期查看"` →
+   `billingDay` / `BillingCycleSection`。新增
+   `check_static_contract_hygiene.py` 防回归 + `docs/静态契约卫生规范.md`。
+   **存量 39 个脚本按童子军规则渐进迁移，不批量重写**——批量重写本身
+   就是新腐化源。
+3. **P0 收敛**：清 41 处未使用 import（17 个文件，保守下限：连注释都没提到）。
+   `.gitignore` 补 `__pycache__/` / `*.pyc`，并重申语法自查用不落盘 `compile()`。
+4. **P3-b 状态表**：新 `docs/真机验收待确认清单.md`，17 个活跃 change
+   逐组列出未勾项。**不代勾任何 `[x]`、不归档任何 change**，等使用者
+   逐组确认后下一批再回填。
+
+### 一处重要纠正（上一轮判断错了）
+
+审计时把 `engine/Calculator.kt` 与 `ui/theme/LedgerDesignTokens.kt` 的
+`LedgerSpacing` 判为「孤儿代码、R8 会剥掉」，**复核后是错的**：
+
+- `build-and-ci` 主 spec 有 Requirement「计算器单测独立于 UI」，
+  `CalculatorTest.kt` 确实在 CI 跑；只是生产 UI 没调用。
+- `reporting-ui` 主 spec 两条 Requirement 明写「卡片间距 SHALL 为
+  `LedgerSpacing.CardGap = 16.dp`」「视觉 token 单一真相源」；
+  只是 UI 里直接写 16.dp 没引用令牌。
+
+两者都是 **「spec 说有、实现没接上」的漂移**，不是死代码。删掉会破坏
+现行契约 + 让单测失效。故本批**不删**，登记进待确认清单交使用者拍板方向
+（接回实现 / 改 spec / 保持现状）。
+
+### 明确不做
+
+- **不为减包动 R8 配置、删预制图标、引新库**。跨 84 版只 +23.6%，
+  源码 +96.2% 而 APK 只 +23.6%，R8 固定底座 2.45 MiB 未变，增长健康。
+- **P1 分层收口**：42 处跨层 import 里 40 处是 `data → backup` DTO 映射
+  （本就合理），真违规只有 2 处；下次碰那两个文件时顺手挪，不单独发批。
+- **P2 大文件拆分**：8 个 >800 行文件只在下次要改它们时按童子军规则收，
+  「为拆而拆」不降低下一批改错概率，否决。
+- 历史留痕（`第N批` 注释 / 主 spec / `project.md` / 活文档）不是债，不清理。
+- **不新建 change**：本批不动任何主 spec Requirement、不改业务行为，
+  再添一个活跃 delta 与「减少活跃 change」的目标相悖；留痕直接写在
+  `project.md` + 活文档 §7.121 + 两份新规范文档。
+
+**零改表**：`AppDatabase.version 13` / 备份 `CURRENT 13` / 信封四头 /
+payload / 加密编解码 / 统计口径 / 既有 route 全部保持 v0.2.117 行为。
+**v0.2.117 可直接覆盖 v0.2.118。**

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 119 批：年粒度箭头 + 顶部 ⋮ 收口 静态契约（1A / 2A / 3A / 4A）。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAIN = "app/src/main/java/com/zwz/offlineledger/"
@@ -66,8 +67,8 @@ def main():
         e.append("LedgerApp MUST 接新的菜单项形态")
 
     # ---- 交付契约 ----
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     if 'class DetailTopIaTest' not in test or test.count('@Test') < 6:
         e.append("新增 JVM 单测 MUST 覆盖 6 条契约")
     if '"明细时间模式" to' not in facts or '右上角 ⋮' not in facts:
@@ -81,7 +82,7 @@ def main():
         print("check_detail_top_ia: FAIL (%d)" % len(e))
         return 1
     print("check_detail_top_ia: PASS（1A年箭头±12 / 年份网格 / 2A三态合并不打回 / "
-          "3A⋮收口 / 4A清空入菜单 / 6单测 / 第30脚本 / 0.2.117）")
+          "3A⋮收口 / 4A清空入菜单 / 6单测 / 第30脚本 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

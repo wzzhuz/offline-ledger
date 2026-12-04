@@ -4,6 +4,7 @@
 零改表静态校验：DAO 只允许删 isRevoked=1、Repository 单事务重算余额、
 UI MUST NOT 在行内直接写库、时间 MUST 走 RecordTimeText 不造假秒级精度。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import os
 import sys
 from pathlib import Path
@@ -95,8 +96,8 @@ def main():
         if "python3 scripts/check_balance_adjustment.py" not in C(wf):
             e.append("双 workflow 未挂新脚本：" + wf)
     gd = C("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.117"' not in gd:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     db = C(str(MAIN / "data/local/AppDatabase.kt"))
     # 第 131 批是零改表；第 132 批 Q1=D 明确改表（使用者：还是测试数据、不考虑升级）。
     if "version = 13," not in db:

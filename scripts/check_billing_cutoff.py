@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 116 批：账单日日切时刻 静态契约（1A / 2A / 3A）。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAIN = "app/src/main/java/com/zwz/offlineledger/"
@@ -116,8 +117,8 @@ def main():
               "twenty_four_period_total_is_unchanged"]:
         if k not in test:
             e.append("缺 JVM 单测: " + k)
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cutoff.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
@@ -134,7 +135,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cutoff: %d 项失败" % len(e)); return 1
-    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / 0.2.117）")
+    print("check_billing_cutoff: PASS（1A默认不启用+0~23可配 / 纯JVM半开区间 / 粗筛沿用索引 / 分期不跟随 / 2A改表version11+备份v10 / 3A临界笔可点开 / 6单测 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

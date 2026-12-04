@@ -7,6 +7,7 @@
      MUST NOT 被临摹成占位符塞进预制库。
   2. 预制 104px 与导入 104px MUST 一致，MUST NOT 残留 56% 旧口径。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -51,8 +52,9 @@ def main():
               "不随包分发", "自行准备透明底纯图形 PNG 导入"]:
         if k not in notice:
             e.append("NOTICE 缺授权源/跳过登记: " + k)
-    if "未收录的" not in manage or "请到账户详情" not in manage:
-        e.append("管理页 MUST 说明未收录品牌请自行导入")
+    # 第 139 批 P3-c：说明文案会改，改锁「自定义图标导入出口」结构锚点。
+    if "AccountCustomIcons" not in manage or "AccountIconBox" not in manage:
+        e.append("管理页 MUST 保留自定义图标导入 / 预览出口")
     for f, k in [
         ("openspec/changes/archive/2026-12-02-preset-icon-sources-and-import-scale/proposal.md", "104px"),
         ("openspec/changes/archive/2026-12-02-preset-icon-sources-and-import-scale/tasks.md", "跳过"),
@@ -64,13 +66,13 @@ def main():
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_preset_icon_sources.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
-    if 'defaultVersionName = "0.2.117"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
 
     if e:
         for x in e: print("  FAIL", x)
         print("check_preset_icon_sources: %d 项失败" % len(e)); return 1
-    print("check_preset_icon_sources: PASS（四品牌无授权源跳过 / 预制26零改动 / 导入与预制同为104px / 0.2.117）")
+    print("check_preset_icon_sources: PASS（四品牌无授权源跳过 / 预制26零改动 / 导入与预制同为104px / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

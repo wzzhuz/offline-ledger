@@ -10,3 +10,7 @@
 .cxx
 local.properties
 keystore.properties
+
+# 第 139 批：静态脚本 import version_contract 会生成 pyc
+__pycache__/
+*.pyc

@@ -3,6 +3,7 @@
 
 只做关键词与结构一致性检查，不做语义判断。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import json
 import os
 import sys
@@ -48,8 +49,10 @@ def main():
     if 'SELECT COALESCE(MAX(id), 0) FROM categories' not in dao:
         e.append('CategoryDao 缺 maxId()')
 
-    if 'SettingGroupCard(' not in pages or '"补充预制分类"' not in pages:
-        e.append('记账配置页缺「补充预制分类」卡')
+    # 第 139 批 P3-c：呈现文案不锁死，改锁 route / 页面结构锚点。
+    # 入口名字由 AppFacts + 真机验收覆盖；静态断言只管「能力有没有接上」。
+    if 'SettingGroupCard(' not in pages or 'onOpen("preset-sync")' not in pages:
+        e.append('记账配置页缺补种入口（route preset-sync）')
     if 'onOpen("preset-sync")' not in pages:
         e.append('入口未接 route preset-sync')
     if 'composable("preset-sync")' not in app:
@@ -87,8 +90,8 @@ def main():
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_preset_category_sync.py' not in read(wf):
             e.append(wf + ' 未接入新静态检查')
-    if 'defaultVersionName = "0.2.117"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.117')
+    if not gradle_matches():
+        e.append('版本号未升 ' + EXPECTED_VERSION)
 
     if e:
         print('check_preset_category_sync: FAIL')

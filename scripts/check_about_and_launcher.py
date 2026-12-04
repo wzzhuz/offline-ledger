@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 108 批：三段式关于页 + 自有自适应图标 静态契约。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -105,8 +106,8 @@ def main():
         e.append("关于页读 BuildConfig.VERSION_NAME，MUST 开 buildConfig")
     if 'buildConfigField("String", "VERSION_NAME"' not in gradle:
         e.append("AGP 8 默认不再生成 VERSION_NAME，MUST 显式 buildConfigField")
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
 
     test = ROOT / "app/src/test/java/com/zwz/offlineledger/core/AppFactsTest.kt"
     if not test.is_file():
@@ -134,7 +135,7 @@ def main():
             print("  FAIL", x)
         print("check_about_and_launcher: %d 项失败" % len(e))
         return 1
-    print("check_about_and_launcher: PASS（三段式关于页 / 口径单一真相 / 自适应矢量图标 / 双入口可区分 / 版本 0.2.117）")
+    print("check_about_and_launcher: PASS（三段式关于页 / 口径单一真相 / 自适应矢量图标 / 双入口可区分 / 版本 " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

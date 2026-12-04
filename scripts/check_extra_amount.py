@@ -5,6 +5,7 @@
 纯文本校验，不依赖 Android SDK / Gradle。检查「余额双实现必须同步」
 与「附加字段从 Entity 到 UI 一路不丢」，避免只改一半导致账实不符。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib
 import re
 import sys
@@ -139,8 +140,8 @@ def main():
                  ("openspec/changes/add-discount-and-fee/design.md", "第 129 批")]:
         if k not in rootread(p):
             errors.append("文档未登记: " + p + " / " + k)
-    if 'defaultVersionName = "0.2.117"' not in rootread("app/build.gradle.kts"):
-        errors.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        errors.append("版本号未升 " + EXPECTED_VERSION)
     for wf in (".github/workflows/build.yml", ".github/workflows/release.yml"):
         if "check_extra_amount.py" not in rootread(wf):
             errors.append(wf + " 未接入第 129 批静态检查")

@@ -7,6 +7,7 @@
 3) ADJUST 漏幂等或漏走 adjustments；
 4) 顺手升表 / 改 CategorySelectDialog。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib
 import re
 import sys
@@ -170,8 +171,8 @@ def main():
             errors.append("第 123 批 ADDED 未合并回主 spec: " + t)
         if t not in main_spec:
             errors.append("主 spec 缺第 123 批 Requirement 正文: " + t)
-    if 'defaultVersionName = "0.2.117"' not in (ROOT / "app/build.gradle.kts").read_text():
-        errors.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        errors.append("版本号未升 " + EXPECTED_VERSION)
     # 第 124 批：纯文案，短行说明 MUST 常驻，旧大段 MUST NOT 回归
     for key in ("FireflyNoteBlock(", "title = \"分类映射说明\"",
                 "只写二级名如 正餐", "命名「一级-二级」才自动对上二级"):

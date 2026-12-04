@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """第 134 批：备份内容补齐 / 目录化 / 可选图标包的静态契约。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import re
 import sys
 from pathlib import Path
@@ -222,7 +223,7 @@ def main():
         print("check_complete_backup_payload: %d 项失败" % len(e))
         return 1
     print("check_complete_backup_payload: PASS（字段差集 / 偏好白名单 / 虚拟账本翻转 / "
-          "目录化 / 可选明文图标包 / 零改表 / 0.2.117）")
+          "目录化 / 可选明文图标包 / 零改表 / " + EXPECTED_VERSION + "）")
     return 0
 
 

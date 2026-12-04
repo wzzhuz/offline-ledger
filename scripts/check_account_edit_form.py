@@ -4,6 +4,7 @@
 判据（写进 design）：同域表单 MUST 同壳。旧实现是 AlertDialog 小弹窗 +
 无滚动 Column，13 个控件挤在一起，且和同文件第 59 批的新建页两套语言。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -99,8 +100,8 @@ def main():
 
     # ---- 版本与文档 ----
     gradle = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     for f, k in [("openspec/project.md", "第 109 批"),
                  ("docs/页面优化经验与避坑指南.md", "§7.89"),
                  ("openspec/specs/reporting-ui/spec.md", "编辑账户表单"),
@@ -116,7 +117,7 @@ def main():
             print("  FAIL", x)
         print("check_account_edit_form: %d 项失败" % len(e))
         return 1
-    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / 0.2.117）")
+    print("check_account_edit_form: PASS（近全屏同壳 / 五组分组 / 两处保存 / 币种 sheet / 数字键盘 / chip 均分 / 网格收起 / 契约零改动 / " + EXPECTED_VERSION + "）")
     return 0
 
 

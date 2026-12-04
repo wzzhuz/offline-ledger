@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 115 批：新建账户页与编辑账户页 MUST 共用同一份字段组件。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAIN = "app/src/main/java/com/zwz/offlineledger/"
@@ -75,8 +76,8 @@ def main():
         e.append("新建页卡号后四位 MUST 走数字键盘")
 
     # 5. 版本与文档
-    if 'defaultVersionName = "0.2.117"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_account_form_parity.py" not in read(wf):
             e.append(wf + " 未挂新脚本")
@@ -92,7 +93,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_account_form_parity: %d 项失败" % len(e)); return 1
-    print("check_account_form_parity: PASS（账户类型一行4个均分+短名 / 卡种均分 / 两页共用余额组件+卡片间距 / 数字键盘 / 0.2.117）")
+    print("check_account_form_parity: PASS（账户类型一行4个均分+短名 / 卡种均分 / 两页共用余额组件+卡片间距 / 数字键盘 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

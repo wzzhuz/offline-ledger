@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 120 批：明细顶部概览区压缩 静态契约（删冗余行 / 筛选上挪 / 三数成组）。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAIN = "app/src/main/java/com/zwz/offlineledger/"
@@ -62,8 +63,8 @@ def main():
         e.append("缺 FontWeight import")
 
     # ---- 交付契约 ----
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     if "class DetailOverviewCurrencyTest" not in test or test.count("@Test") < 3:
         e.append("新增 JVM 单测 MUST 锁死「概览可见时币种必为 null」")
     for wf, name in [(build, "build.yml"), (release, "release.yml")]:
@@ -75,7 +76,7 @@ def main():
         print("check_detail_overview_compact: FAIL (%d)" % len(e))
         return 1
     print("check_detail_overview_compact: PASS（删死分支币种行 / 概览态删重复时间行 / "
-          "标题自适应+筛选上挪 / 三数一行成组 / 3单测 / 第31脚本 / 0.2.117）")
+          "标题自适应+筛选上挪 / 三数一行成组 / 3单测 / 第31脚本 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@ package com.zwz.offlineledger.ui.record
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.core.AccountQuickCandidates
-import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.installment.InstallmentPlan

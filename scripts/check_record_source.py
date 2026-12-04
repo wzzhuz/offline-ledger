@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 128 批：来源字段不丢 / 手动输入 / 剪贴板窗口复用重读的静态契约检查。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import os
 import re
 import sys
@@ -101,8 +102,8 @@ def main():
                  ('docs/页面优化经验与避坑指南.md', '§7.109')]:
         if k not in read(p):
             e.append('文档未登记: ' + p + ' / ' + k)
-    if 'defaultVersionName = "0.2.117"' not in read('app/build.gradle.kts'):
-        e.append('版本号未升 0.2.117')
+    if not gradle_matches():
+        e.append('版本号未升 ' + EXPECTED_VERSION)
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:
         if 'check_record_source.py' not in read(wf):
             e.append(wf + ' 未接入第 128 批静态检查')

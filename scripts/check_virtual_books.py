@@ -6,6 +6,7 @@
 场景模板决定文案与预填分类（MUST NOT 写死礼金专用 UI）、
 新建独立页 / 三点菜单 / 删除只删视图定义不删流水。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import os
 import re
 import sys
@@ -133,8 +134,8 @@ def main():
         e.append("VirtualBookDao 未注册")
 
     gd = read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.117"' not in gd:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
 
     proj = read("openspec/project.md")
     if "虚拟台账视图不属此禁令" not in proj:

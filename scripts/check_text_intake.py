@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 87 批：把「零权限自动记账 + 规则覆盖层 + 永不误记」变成可执行断言。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -144,8 +145,8 @@ def main():
 
     gd_raw = C("app/build.gradle.kts")
     gd = "\n".join(line.split("//")[0] for line in gd_raw.splitlines()).lower()
-    if 'defaultVersionName = "0.2.117"' not in gd_raw:
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     for dep in ["mlkit", "text-recognition", "coil", "glide", "okhttp", "retrofit"]:
         if dep in gd:
             e.append("不得新增依赖: " + dep)
@@ -468,8 +469,8 @@ def main():
                        ("openspec/changes/add-discount-and-fee/tasks.md", "真机回填（2026-12-03）")]:
         if k130 not in C(p130):
             e.append("文档未登记第 130 批：" + p130)
-    if 'defaultVersionName = "0.2.117"' not in C("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
 
     if e:
         print("check_text_intake: FAIL")

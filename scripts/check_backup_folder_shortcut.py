@@ -4,6 +4,7 @@
 记住上次目录 / EXTRA_INITIAL_URI 落到那层 / 直接用此目录跳过系统选择器 /
 快照页同步 / 主 spec 旧契约修正 / 零改表。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import os, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -103,8 +104,8 @@ def main():
     for p in [payload, extras]:
         if 'tree_uri' in p or 'BackupFolderPrefs' in p:
             e.append('目录 Uri MUST NOT 进加密备份 payload：' + p[:40])
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append('版本号应为 0.2.117')
+    if not gradle_matches():
+        e.append('版本号应为 ' + EXPECTED_VERSION)
 
     # ---- 7. workflow / 文档 ----
     for wf in ['.github/workflows/build.yml', '.github/workflows/release.yml']:

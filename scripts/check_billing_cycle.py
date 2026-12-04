@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 113 批：信用账户账单周期 / 历史账单 静态契约。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAIN = "app/src/main/java/com/zwz/offlineledger/"
@@ -51,8 +52,9 @@ def main():
     # 表单 / 页面 / 路由
     if "BillingCycleSection" not in assets or assets.count("BillingCycleSection(billing)") != 2:
         e.append("新建页与编辑页 MUST 共用账单信息组")
-    if "按账单周期查看" not in assets or "出账日算在本期" not in assets:
-        e.append("账单信息组缺关键开关")
+    # 第 139 批 P3-c：开关文案会改，改锁账单日字段与共用信息组。
+    if "billingDay" not in assets or "BillingCycleSection" not in assets:
+        e.append("账单信息组缺账单日字段 / 共用组件")
     # 第 114 批：两个大输入框 → 常驻标签行 + 离散选择器
     seg = assets.split("private fun BillingCycleSection(")[1] \
         .split("private fun AddAccountDialog(")[0]
@@ -88,8 +90,8 @@ def main():
     if "账单周期与历史账单" not in facts: e.append("AppFacts 缺机制条目")
 
     # 版本与文档
-    if 'defaultVersionName = "0.2.117"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_billing_cycle.py" not in read(wf): e.append(wf + " 未挂新脚本")
     for f, k in [
@@ -107,7 +109,7 @@ def main():
     if e:
         for x in e: print("  FAIL", x)
         print("check_billing_cycle: %d 项失败" % len(e)); return 1
-    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / 0.2.117）")
+    print("check_billing_cycle: PASS（1B改表version11 / 备份v10 / 2A独立历史账单页 / 3A分期摊入 / 4A命名不撞 / 第114批选择器 / 第116批日切 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__": sys.exit(main())

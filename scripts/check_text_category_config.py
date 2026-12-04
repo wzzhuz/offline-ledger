@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 107 批：「文本分类」结构化可配列表 静态校验。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -78,14 +79,14 @@ def main():
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_text_category_config.py" not in read(wf):
             e.append(wf + " 未挂 check_text_category_config.py")
-    if 'defaultVersionName = "0.2.117"' not in read("app/build.gradle.kts"):
-        e.append("版本号未升 0.2.117")
+    if not gradle_matches():
+        e.append("版本号未升 " + EXPECTED_VERSION)
 
     if e:
         for x in e: print("  FAIL", x)
         print("check_text_category_config: %d 项失败" % len(e))
         return 1
-    print("check_text_category_config: PASS（结构化列表 / 纯 JVM 编解码 / 一次性迁移 / 默认不复活 / 入口可见 / 版本 0.2.117）")
+    print("check_text_category_config: PASS（结构化列表 / 纯 JVM 编解码 / 一次性迁移 / 默认不复活 / 入口可见 / 版本 " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

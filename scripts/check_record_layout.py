@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """第 77 + 80 批：记一笔 chips 直达 / 底部 sheet / 联想回输入框 / 动态色 / edge-to-edge 静态校验。"""
+from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -178,7 +179,7 @@ def main():
     if not any(("version = %d," % v) in db for v in (10, 11, 12, 13)):
         e.append("升表口径被破坏（version 必须为 10 / 11 / 12 / 13）")
     gd=read("app/build.gradle.kts")
-    if 'defaultVersionName = "0.2.117"' not in gd:e.append("版本号未升 0.2.117")
+    if not gradle_matches(): e.append("版本号未升 " + EXPECTED_VERSION)
     wf=read(".github/workflows/build.yml")
     if "check_record_layout.py" not in wf:e.append("build.yml 未挂脚本")
     man=read("app/src/main/AndroidManifest.xml")

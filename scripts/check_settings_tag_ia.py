@@ -4,6 +4,7 @@
 四点：数据与备份行式三段、筛选标签专用 sheet、标签管理拆分与删除/排序/关联数、
 分类 ⋮ 菜单 Box 右对齐。零改表、零新增依赖与权限。
 """
+from version_contract import EXPECTED_VERSION, gradle_matches
 import os, re, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -111,8 +112,8 @@ def main():
         e.append('AppDatabase.version 13 MUST 不动')
     if 'const val CURRENT: Int = 13' not in env:
         e.append('备份 CURRENT 13 MUST 不动')
-    if 'defaultVersionName = "0.2.117"' not in gradle:
-        e.append('版本号应为 0.2.117')
+    if not gradle_matches():
+        e.append('版本号应为 ' + EXPECTED_VERSION)
     if 'reorderable:3.1.0' not in gradle:
         e.append('reorderable 依赖被改动')
 
