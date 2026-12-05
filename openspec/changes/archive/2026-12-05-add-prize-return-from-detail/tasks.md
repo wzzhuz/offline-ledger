@@ -83,3 +83,17 @@
        `offline-ledger-v0.2.126-release-4d9435b2.apk`；坚果云 step success、
        metrics 制品名 `nsfalse` 未跳过；Release body 已写明「零改表可直接覆盖安装」
 - [x] 9.5 实测编号回填（不出包、不升版本）
+
+
+---
+
+## 归档回填（2026-12-05）
+
+- [x] 使用者组级确认归档（口径同第 140 批：**组级确认，非逐条点验**；
+      未逐条回报 8 项真机结果，装到手机后的观感仍由使用者持续观察）
+- [x] 6 份 delta 的 **11 条 ADDED Requirement / 21 个 Scenario** 逐条合入 `openspec/specs/` 对应模块
+- [x] 第 149 批留痕改写为「历史留痕（已推翻）」；本批 **5 条 REMOVED 契约不进主 spec**
+- [x] change 移入 `openspec/changes/archive/2026-12-05-add-prize-return-from-detail/`
+- [x] `check_archive_state.py` 白名单移除两项，并新增「主 spec MUST 已合入」断言
+- [x] 实测编号：push CI `47508390273` / release `47509006667` 全绿，tag `v0.2.126`，
+      坚果云 step success（`nsfalse` 未跳过）；本轮**不出包、不升版本、不改代码**

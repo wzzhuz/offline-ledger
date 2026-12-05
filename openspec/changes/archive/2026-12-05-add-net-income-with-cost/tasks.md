@@ -101,3 +101,16 @@
 - [x] 10.1 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）：run 47502256449 success
 - [x] 10.2 release 全绿：run 47502853071 success；tag `v0.2.125`；附件 `offline-ledger-v0.2.125-release-e1213a7d.apk`；坚果云 step success、metrics 制品名 `nsfalse` 未跳过
 - [x] 10.3 实测编号回填（不出包、不升版本）；Release body 与 release.yml 均已写明「改表需卸载重装」，并撤掉「可直接覆盖安装」的误导句
+
+
+---
+
+## 归档回填（第 150 批 · 2026-12-05）
+
+- [x] 使用者确认「可以归档」；本 change 移入 `openspec/changes/archive/2026-12-05-add-net-income-with-cost/`
+- [x] **delta 不合入主 spec**：一次性双录页、成本支出 `excludeFromStats = true`、
+      `CostNet.balance`、v0.2.125 卸载重装、`check_cost_recovery.py` 均已由第 150 批推翻
+- [x] 仍有效的数据层（四列快照 / DB version 14 / 备份与全量 CSV 四列兼容）由
+      `add-prize-return-from-detail` 的正式 Requirement 继承并重新定义
+- [x] 主 spec 6 个模块的第 149 批留痕改写成「历史留痕（已推翻）」，消除规格腐烂
+- [x] 本轮只归档与合并 spec：不出包、不升版本、不改代码

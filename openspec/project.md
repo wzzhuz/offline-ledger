@@ -4198,3 +4198,16 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
 - 净结果收敛为 `deduction = min(到账, 成本)`；结余不再减成本。
 - 零改表（DB version 14）→ 可直接覆盖安装；`onOpen` 幂等修复旧数据。
 - 教训登记：spec 写了「复用现成组件」不等于实现会做，必须升级成静态断言。
+
+
+## 归档登记（2026-12-05 · 第 149 / 150 批）
+
+- 使用者组级确认「可以归档」（口径同第 140 批：组级确认，非逐条点验）。
+- `add-net-income-with-cost`（v0.2.125 双录页）与 `add-prize-return-from-detail`
+  （v0.2.126 中奖返款）移入 `openspec/changes/archive/2026-12-05-*/`。
+- 第 149 批 delta **不合入主 spec**（交互层与旧统计口径已被推翻）；仍有效的
+  四列快照 / DB version 14 / 备份 CSV 四列兼容由第 150 批正式 Requirement 继承。
+- 第 150 批 11 条 ADDED Requirement / 21 个 Scenario 逐条合入 6 个主 spec，
+  5 条 REMOVED 不进；6 份第 149 批留痕改写为「历史留痕（已推翻）」。
+- `check_archive_state.py` 新增「主 spec MUST 已合入」断言，防「只挪目录不合并」。
+- 本轮只归档与合并 spec：不出包、不升版本、不改代码。

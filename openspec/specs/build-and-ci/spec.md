@@ -945,15 +945,67 @@ MUST NOT 加载流水实体到内存后分组。
 「新 DAO 方法 MUST 继续复用唯一口径」一致。
 
 
-## 第 149 批修订留痕：本金回收（add-net-income-with-cost）
+## 第 149 批历史留痕（已由第 150 批推翻，不作当前行为）
 
-- CostNetTest 纯 JVM 单测、check_cost_recovery.py 静态契约、WRITE_METHODS 增写方法、双 workflow 挂载、版本 0.2.125。
-- 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
-- 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。
+> `add-net-income-with-cost` 的一次性双录页、成本支出 `excludeFromStats = true`、
+> `CostNet.balance` 减成本、v0.2.125 卸载重装、`check_cost_recovery.py` 均已作废，
+> 详见 `openspec/changes/archive/2026-12-05-add-net-income-with-cost/`。
+> 仍有效的只有数据层：四列快照、DB version 14、备份与全量 CSV 四列兼容，
+> 这些已由第 150 批下述正式 Requirement 继承并重新定义。
 
+## 第 150 批归档合并：中奖返款（add-prize-return-from-detail）
 
-## 第 150 批修订留痕：中奖返款（add-prize-return-from-detail）
+> 原 delta 的 `ADDED Requirements` 已逐条合入本节，主 spec 自此描述当前行为。
+> 归档目录：`openspec/changes/archive/2026-12-05-add-prize-return-from-detail/`。
 
-- check_prize_return.py 取代 check_cost_recovery.py，断言整体翻转并锁死实现偏离；版本升 0.2.126。
-- 理由：真机验证双录页表单难用、没中奖也要双录，且成本被排除会让支出凭空消失；新流程把成本还原为普通支出，只在中奖时补一条关联 INCOME。
-- 实施批次 v0.2.126；四列数据模型、SettlementNet、既有 6 条收支聚合 SQL 与 StatRules 零改动。
+### Requirement: 静态契约随边界翻转并锁死实现偏离
+
+`check_cost_recovery.py` SHALL 改名为 `check_prize_return.py`（旧名对应被
+推翻的页面概念），断言整体翻转，双 workflow MUST 挂载新名脚本。
+
+正面锚点 SHALL 包含：并列入口、`PrizeReturnScreen`、`AccountSelectDialog(` /
+`CategorySelectDialog(` / `TagPickerDialog(` / `DateTimeRow(`、对方 / 描述 /
+备注字段、`recordPrizeReturn`、`deduction(`、四列仍在、幂等修复 SQL。
+
+反面锚点 SHALL 主动拦截：`CostRecoveryScreen`、`cost-recovery` 路由、
+`DropdownMenu`、`insertNetIncomeWithCost`、写方法里的
+`excludeFromStats = true`、`CostNet.balance`、旧边界
+`require(incomeCents >= costCents)`、**写方法里的 `linkedRecordId`**。
+
+**理由**：第 149 批的教训是「spec 写了复用现成组件，实现却用了下拉框」。
+静态契约必须锁结构而非锁文案，且边界翻转时 MUST 把旧口径一并列入反面断言，
+MUST NOT 把旧边界锁成永久规则。
+
+**理由**：第 149 批的真实教训是「spec 写了复用现成组件，实现却用了下拉框」，
+静态契约必须锁结构而非锁文案；边界翻转时旧口径要同时进反面断言。
+
+#### Scenario: 下拉框回归被拦下
+
+- **GIVEN** 有人把返款页账户选择器改回 `DropdownMenu`
+- **WHEN** 跑 `check_prize_return.py`
+- **THEN** 返回非 0 并指出「MUST NOT 出现 DropdownMenu 作为账户或分类选择器」
+
+---
+
+### Requirement: 版本单一真相升到 0.2.126
+
+`app/build.gradle.kts` 的 `defaultVersionName` 与
+`scripts/version_contract.py` 的 `EXPECTED_VERSION` SHALL 同步为 `0.2.126`，
+其余 29 个脚本 MUST NOT 出现 `0.2.x` 字面量。
+`check_archive_state.py` 白名单 SHALL 同时登记
+`add-net-income-with-cost` 与 `add-prize-return-from-detail` 两个当期 change。
+
+系统 SHALL 保证本地 `scripts/check_*.py` 全量零失败、push CI（静态检查 /
+单测 / Debug / Release lintVital）全绿、release 全绿并产出
+`v0.2.126` tag 与坚果云 `/my-apps/offline-ledger-releases/` 上传。
+
+**理由**：版本号单一真相是第 139 批固化下来的口径，每批只改两处；
+新 change 未登记白名单会让 `check_archive_state.py` 在推四件套当天就把 CI 染红。
+
+#### Scenario: 发版前全绿
+
+- **GIVEN** 实现提交推到 main
+- **WHEN** push CI 与手动 release workflow 跑完
+- **THEN** 两者 conclusion 均为 success，坚果云 step 未跳过
+
+> 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：check_cost_recovery.py 锁双录页结构（第 149 批）。

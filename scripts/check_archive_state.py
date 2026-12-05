@@ -11,6 +11,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parents[1]
 CH = BASE / "openspec/changes"
 DATE = "2026-12-04"
+ARCHIVED_20261205 = ["add-net-income-with-cost", "add-prize-return-from-detail"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -31,13 +32,12 @@ def main():
     # 「活跃期 vs 归档期语义相反」教训）。守护改为：只允许白名单当期批次，
     # 且四件套齐全；历史 17 个 change 回流一律报错。
     # 第 145 批 stats-period-picker；第 147 批 refund-settlement-detail；
-    # 第 148 批 unify-settlement-net-display。
+    # 第 148 批 unify-settlement-net-display；
+    # 第 149/150 批两个 change 已于 2026-12-05 归档，白名单移除。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "add-net-income-with-cost": "第 149 批当期",
-        "add-prize-return-from-detail": "第 150 批当期",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -52,7 +52,7 @@ def main():
         if not (d / "specs").is_dir():
             e.append("当期活跃 change 缺 specs/：%s" % n)
 
-    # ---- 2. 18 个归档目录四件套齐 ----
+    # ---- 2. 2026-12-04 归档的 17 个 change 四件套齐 ----
     for n in NAMES:
         d = CH / "archive" / (DATE + "-" + n)
         if not d.is_dir():
@@ -63,6 +63,31 @@ def main():
                 e.append("归档目录缺 %s：%s" % (f, d.name))
         if not (d / "specs").is_dir():
             e.append("归档目录缺 specs/：" + d.name)
+
+    # ---- 2b. 第 150 批两个 change 归档目录四件套齐 ----
+    for n in ARCHIVED_20261205:
+        d = CH / "archive" / ("2026-12-05-" + n)
+        if not d.is_dir():
+            e.append("缺归档目录：" + d.name)
+            continue
+        for f in ["proposal.md", "design.md", "tasks.md"]:
+            if not (d / f).is_file():
+                e.append("归档目录缺 %s：%s" % (f, d.name))
+        if not (d / "specs").is_dir():
+            e.append("归档目录缺 specs/：" + d.name)
+
+    # ---- 2c. 主 spec MUST 已反映第 150 批新行为（合并不只是挪目录） ----
+    for mod, key in [
+        ("ledger-transactions", "中奖返款由支出详情页发起并只新增一条流水"),
+        ("money-precision", "净结果由 deduction 单一量派生且结余不再减成本"),
+        ("category-stats", "分类维度按 deduction 抵扣，成本支出不重复计"),
+        ("reporting-ui", "返款入口并列且表单 MUST 复用现成组件"),
+        ("backup-restore", "零改表且 v0.2.125 遗留数据幂等修复"),
+        ("build-and-ci", "静态契约随边界翻转并锁死实现偏离"),
+    ]:
+        s = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if "## 第 150 批归档合并" not in s or key not in s:
+            e.append("主 spec 未合入第 150 批契约：" + mod)
 
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
@@ -80,7 +105,7 @@ def main():
     # 也不该被改成新路径。这里只查 NAMES 里的 17 个。
     for p in sorted((BASE / "scripts").glob("*.py")):
         s = p.read_text(encoding="utf-8")
-        for n in NAMES:
+        for n in NAMES + ARCHIVED_20261205:
             bad = "openspec/changes/" + n
             # 只查非 archive 形式
             if bad in s and "openspec/changes/archive/" + DATE + "-" + n not in s:
@@ -104,8 +129,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 / 归档 18 / 主 spec 零重复标题 / "
-          "脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
+    print("check_archive_state: PASS（活跃仅当期 / 归档 17+2 / 第150批已合入主 spec / "
+          "主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 
 
