@@ -60,6 +60,7 @@ import com.zwz.offlineledger.ui.charts.LineChart
 import com.zwz.offlineledger.ui.charts.LineSeries
 import com.zwz.offlineledger.ui.components.AmountMask
 import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.components.YearMonthPickerDialog
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import androidx.compose.ui.graphics.Color
@@ -105,6 +106,8 @@ fun StatsScreen(
     var pointMode by remember { mutableStateOf(StatsMode.MONTH) }
     var showAverage by remember { mutableStateOf(false) }
     var showScopeInfo by remember { mutableStateOf(false) }
+    // 第 145 批：时间标题点开公共年月浮层（◀ / ▶ 仍保留）。
+    var showPeriodPicker by remember { mutableStateOf(false) }
     // 第 69 批：收款方 / 账户折叠卡的维度；分类不再与它们共用一张卡。
     var otherDim by remember { mutableStateOf(OtherDim.COUNTERPARTY) }
 
@@ -131,16 +134,24 @@ fun StatsScreen(
             Text(text = "统计", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.width(6.dp))
             IconButton(onClick = { vm.shift(-1) }) { Text("◀") }
+            // 第 145 批：接回第 41 批的公共年月浮层，跨年不再靠连点箭头。
+            // 保持 Text 形态而非 TextButton：后者自带内边距与最小触摸区，
+            // 会把第 126 批压平的标题行重新撑高。
             Text(
-                text = when (state.mode) {
+                text = (when (state.mode) {
                     StatsMode.MONTH -> MonthRange.label(state.yearMonth)
                     StatsMode.YEAR -> state.year.toString() + " 年"
                     StatsMode.MULTI_YEAR -> "近 5 年 · 至 " + state.year
-                },
+                }) + " ▾",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 150.dp)
+                modifier = Modifier
+                    .widthIn(max = 160.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showPeriodPicker = true }
+                    .semantics { contentDescription = "选择统计周期" }
             )
             IconButton(onClick = { vm.shift(1) }) { Text("▶") }
             Spacer(Modifier.weight(1f))
@@ -183,6 +194,22 @@ fun StatsScreen(
                     )
                 }
             }
+        }
+
+        // 第 145 批：复用 YearMonthPickerDialog（明细页 / 记一笔 / 筛选面板同款）。
+        // 统计页没有按月计数数据流，故 monthCounts 为空且 MUST NOT 灰显空月；
+        // yearMode 让年度 / 多年视图直接落在年份网格，点年即确认。
+        if (showPeriodPicker) {
+            YearMonthPickerDialog(
+                initial = if (state.mode == StatsMode.MONTH) state.yearMonth
+                else state.year * 100 + 1,
+                monthCounts = emptyMap(),
+                onYearShown = {},
+                onDismiss = { showPeriodPicker = false },
+                onConfirm = { vm.selectPeriod(it); showPeriodPicker = false },
+                disableEmptyMonths = false,
+                yearMode = state.mode != StatsMode.MONTH
+            )
         }
 
         val check = state.totalsCheck

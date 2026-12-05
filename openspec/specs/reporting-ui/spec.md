@@ -4052,3 +4052,53 @@ MUST NOT 让负号 / 字母 / 多小数点进入文本；负号语义 SHALL 仍�
 - **AND** 保存成功，不出现「优惠金额不能超过账单金额」
 
 ---
+
+
+---
+
+<!-- 第 145 批：统计页接回公共年月浮层；delta 同名 Requirement 归档时不再重复追加 -->
+### Requirement: 统计页时间标题 SHALL 复用年月选择浮层（第 145 批）
+
+统计页标题行的时间标题 SHALL 可点开 `ui/components/YearMonthPickerDialog`，
+允许一次跳转到任意年份 / 月份，MUST NOT 只提供 `◀ / ▶` 相邻移动。
+系统 MUST NOT 为统计页新建第二个年月选择组件或复制 picker 源码。
+`MONTH` SHALL 传 `yearMode=false` / `disableEmptyMonths=false` /
+`monthCounts=emptyMap()`；`YEAR` 与 `MULTI_YEAR` SHALL 传 `yearMode=true`。
+统计页 `◀ / ▶` SHALL 保留，`PeriodSwitcher(state, vm)` /
+`CurrencySwitcher(state, vm)` 调用 MUST NOT 改名或移除。
+
+`StatsViewModel.selectPeriod(yearMonth: Int)` SHALL 在 `MONTH` 时更新
+`yearMonth` 与 `year`，在 `YEAR / MULTI_YEAR` 时**只**更新 `year`；
+两种情形 SHALL 清空 `drillRootId` 并 `reload()`，MUST NOT 调用
+`openYear()`（它会把 mode 强制改为 `YEAR`）。
+`StatsDrillRange.of` 与 `range(s)` SHALL 保持单一出口。
+
+本 Requirement 是对第 125 批「顶部压成 1 行、时间标题只由 `vm.shift` 驱动」
+的显式修订；第 125 批原文保留留痕。
+
+#### Scenario: 月度一次跳到任意年月
+
+- **GIVEN** 统计页处于月度视图
+- **WHEN** 点时间标题展开年份网格并选目标年与目标月
+- **THEN** 标题更新为目标月，全部卡片按该月重查，mode 仍为「月度」
+- **AND** 币种不变，`◀ / ▶` 仍可相邻切换
+
+#### Scenario: 年度与多年只换年不改 mode
+
+- **GIVEN** 统计页处于年度或多年视图
+- **WHEN** 点时间标题并在默认展开的年份网格中点某年
+- **THEN** 浮层直接关闭，`year` 更新且区间随之平移
+- **AND** mode 仍为原来的「年度 / 多年」，`yearMonth` 保持原值
+
+#### Scenario: 空月可选且不新增计数查询
+
+- **GIVEN** 当前年某些月份没有任何流水
+- **WHEN** 打开统计页年月浮层
+- **THEN** 空月显示 `—` 但仍可点选，MUST NOT 灰显
+- **AND** MUST NOT 引入按月计数 DAO 查询或改变币种口径
+
+#### Scenario: 三处既有 picker 零回归
+
+- **GIVEN** 明细页月份条 / 记一笔日期 / 筛选面板起止日期
+- **WHEN** 统计页接入浮层后分别打开
+- **THEN** 三处行为不变，全仓 `YearMonthPickerDialog` 使用点恰为 4 处

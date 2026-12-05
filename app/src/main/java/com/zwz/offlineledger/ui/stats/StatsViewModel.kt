@@ -107,6 +107,22 @@ class StatsViewModel(
         reload()
     }
 
+    /**
+     * 第 145 批：统计页点时间标题一次跳到任意年月。
+     * MONTH 改 yearMonth + year；YEAR / MULTI_YEAR 只改 year（不动 yearMonth，
+     * 否则下钻明细页的默认月份会被悄悄改成 y*100+1）。
+     * MUST NOT 复用 openYear()：它会把 mode 强制改成 YEAR。
+     */
+    fun selectPeriod(yearMonth: Int) {
+        val s = _state.value
+        _state.value = if (s.mode == StatsMode.MONTH) {
+            s.copy(yearMonth = yearMonth, year = yearMonth / 100, drillRootId = null)
+        } else {
+            s.copy(year = yearMonth / 100, drillRootId = null)
+        }
+        reload()
+    }
+
     fun setTrendMetric(metric: TrendMetric) {
         _state.value = _state.value.copy(trendMetric = metric)
     }

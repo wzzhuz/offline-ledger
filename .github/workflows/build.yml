@@ -82,6 +82,7 @@ jobs:
           python3 scripts/check_static_contract_hygiene.py
           python3 scripts/check_archive_state.py
           python3 scripts/check_auto_snapshot_schedule.py
+          python3 scripts/check_stats_period_picker.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

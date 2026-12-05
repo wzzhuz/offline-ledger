@@ -30,8 +30,8 @@ def main():
     # 把「0」写成永久断言会把正常开发流程判成回归（第 141 批 design 登记的
     # 「活跃期 vs 归档期语义相反」教训）。守护改为：只允许白名单当期批次，
     # 且四件套齐全；历史 17 个 change 回流一律报错。
-    # 第 144 批：full-csv-roundtrip 已归档，活跃重新归 0。
-    CURRENT_ACTIVE = {}
+    # 第 145 批：新建 stats-period-picker，活跃重新为 1（当期白名单）。
+    CURRENT_ACTIVE = {"stats-period-picker": "第 145 批当期"}
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
     for n in active:
@@ -97,7 +97,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃 0 / 归档 18 / 主 spec 零重复标题 / "
+    print("check_archive_state: PASS（活跃仅当期 / 归档 18 / 主 spec 零重复标题 / "
           "脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 
