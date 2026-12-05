@@ -4243,3 +4243,12 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
 - 输出仍是 `uuid.png` / 128×128 / 104px；预制、渲染、备份、孤儿清理零改动。
 - 新增 `check_icon_formats.py`（双 workflow）与纯 JVM `IconImagePolicyTest`。
 - 零改表（DB version 14）→ 可直接覆盖安装。
+
+
+## 第 152 批真机修复（v0.2.129）
+
+- 使用者反馈「除 iconfont 透明底 PNG 外全部导入失败、无失败原因、png 也不行」。
+- 根因 `copy(ARGB_8888, false)` 不可变 bitmap + 新增 `setPixels`；
+  三张验证图实测为 JPEG 内容 / `.png` 后缀 / 无 alpha / 带 EXIF。
+- 修复：mutable copy、中文异常兜底、失败弹 Toast；静态契约正反断言锁死。
+- 本轮只修 bug、不扩需求边界、不建 change；零改表可直接覆盖安装。

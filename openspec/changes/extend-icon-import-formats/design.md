@@ -199,3 +199,50 @@ orientation 1 直接返回原 bitmap，MUST NOT 无谓复制。
 - 纯色底 JPG 若图形本身与背景同色（白底白 logo），抠完会「没识别出图形」被拒；
   不做前景推断，需用户换素材。
 - 半透明 WebP 的边缘走「已有 alpha」路径，不额外去杂边。
+
+
+## 10 真机反馈与修复（2026-12-05 · v0.2.129）
+
+使用者装 v0.2.128 后反馈：**「除了从 iconfont 下载的图片，其他的导入都失败，
+也没有失败原因，png 也不行」**，并附三张验证图（南京 / 京东 / 中金财富）。
+
+### 根因（不是素材问题，是实现缺陷）
+
+`AccountCustomIcons.import` 里：
+
+```kotlin
+val src = applyOrientation(decoded.copy(Bitmap.Config.ARGB_8888, false), orientation)
+...
+src.setPixels(cut, 0, w, 0, 0, w, h)     // 第 152 批新增的无 alpha 路径
+```
+
+`copy(config, false)` 造的是 **immutable** bitmap，`setPixels` 必抛
+`IllegalStateException: Bitmap is immutable`。透明底 PNG（iconfont）走
+「有 alpha」旧路径、从不调用 `setPixels`，所以唯独它能成功 —— 与现象完全吻合。
+失败原因是一句英文系统异常（或 null），等于「没有失败原因」。
+
+### 三张验证图的格式事实
+
+`file` 命令与 PIL 实测：三张都是 **JPEG 内容、`.png` 后缀、无 alpha、带 EXIF**，
+四边背景一致率分别 1.0 / 1.0 / 0.989，`estimateSolidBackground` 全部能识别，
+**背景判定不是失败点**。这也印证了 design 第 2.1 节「按 magic bytes 而非扩展名」
+是对的：按后缀判会把它们当成 PNG 走错分支。
+
+### 修复（三项，均为 bug 修复，不扩需求边界）
+
+1. `copy(ARGB_8888, true)` —— 让 `setPixels` 可写；顺带消除
+   `Bitmap.createBitmap(src,...)` 在 bbox 恰好等于整图时返回 immutable src
+   导致 `glyph.setPixels` 崩的隐藏风险。
+2. `friendlyImportError(Throwable)` —— 业务中文文案原样保留，系统英文 /
+   null 异常包装成中文可读提示，原始异常挂 cause。
+3. 账户编辑页失败时**额外弹 Toast**（错误 Text 同时从 `labelSmall` 提到
+   `labelMedium`），确保使用者一定看得到原因。
+
+`check_icon_formats.py` 新增正反断言锁死 `copy(..., true)` /
+MUST NOT `copy(..., false)` / `friendlyImportError` / Toast，防回归。
+
+### 仍是既定边界（不在本轮放宽）
+
+顶部淡橙渐变的图（中金财富）虽能识别为白底并导入，渐变区会被半透明化，
+可能留一层淡色晕；这是「只抠纯色背景」边界内的正常表现。
+白底白 logo、WebP EXIF 旋转仍按 design 第 9 节遗留登记，不修。

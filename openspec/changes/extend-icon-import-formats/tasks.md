@@ -74,3 +74,16 @@
 - 本轮**真机 8 项仍未确认**：抠图白边、EXIF 方向、与预制并排观感、
   复杂背景拒绝、WebP 两张、旧 PNG 回归、覆盖安装，均需装到手机看。
   等使用者明确确认后再按「组级确认」回填，届时再归档本 change。
+
+
+---
+
+## 真机反馈与修复（2026-12-05 · v0.2.129）
+
+- [x] 使用者反馈「除 iconfont 透明底 PNG 外全部导入失败、无失败原因、png 也不行」，附三张验证图
+- [x] 实测三图均为 **JPEG 内容 / `.png` 后缀 / 无 alpha / 带 EXIF**；背景一致率 1.0 / 1.0 / 0.989，背景判定不是失败点
+- [x] 根因：`copy(ARGB_8888, false)` 不可变 bitmap + 新增 `setPixels` → `IllegalStateException`
+- [x] 修复：改 `copy(ARGB_8888, true)`；`friendlyImportError` 中文兜底；失败弹 Toast + 错误文案提级
+- [x] `check_icon_formats.py` 加正反断言锁死；主 spec 与 design 第 10 节留痕
+- [x] 版本升 `0.2.129`；Release 模板去掉写死的「v0.2.126」旧批次号
+- [ ] 真机 8 项仍待使用者重新确认（本轮只修 bug，不代替真机验收）

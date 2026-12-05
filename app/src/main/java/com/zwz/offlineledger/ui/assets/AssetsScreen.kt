@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -1225,7 +1226,11 @@ fun EditAccountDialog(
                 collectOldCustom(iconRef)
                 iconRef = it; importError = null; showPreset = false
             }
-            .onFailure { importError = it.message ?: "导入失败" }
+            .onFailure {
+                val msg = it.message ?: "导入失败，请换透明底 PNG / WebP，或纯色背景图片"
+                importError = msg
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
     }
 
     val save = {
@@ -1493,7 +1498,7 @@ fun EditAccountDialog(
                         importError?.let {
                             Text(
                                 it,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = LedgerColors.ExpenseRed
                             )
                         }

@@ -101,7 +101,10 @@ object AccountCustomIcons {
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             ?: error("图片解码失败，请换一张")
-        val src = applyOrientation(decoded.copy(Bitmap.Config.ARGB_8888, false), orientation)
+        // 第 152 批真机修复：无 alpha 路径要 src.setPixels 写回抠图结果，
+        // copy 的第二参数 MUST 为 true（mutable），否则抛 IllegalStateException
+        // "Bitmap is immutable"，表现为「除透明底 PNG 外全部导入失败」。
+        val src = applyOrientation(decoded.copy(Bitmap.Config.ARGB_8888, true), orientation)
         if (src !== decoded) decoded.recycle()
 
         val w = src.width
@@ -219,6 +222,23 @@ object AccountCustomIcons {
         }
         out.recycle()
         "custom:$uuid"
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { t -> Result.failure<String>(IllegalArgumentException(friendlyImportError(t), t)) }
+    )
+
+    /**
+     * 第 152 批真机修复：Android 系统异常（如 immutable bitmap / OOM）是英文或 null，
+     * 直接显示等于「没有失败原因」。业务校验文案已是中文就原样保留，
+     * 其余一律包装成中文可读提示，原始异常挂在 cause 上便于排查。
+     */
+    private fun friendlyImportError(t: Throwable): String {
+        val raw = t.message
+        return when {
+            raw != null && raw.any { it in '\u4e00'..'\u9fff' } -> raw
+            raw != null -> "导入失败（$raw）。请换透明底 PNG / WebP，或纯色背景图片"
+            else -> "导入失败，请换透明底 PNG / WebP，或纯色背景图片"
+        }
     }
 
     /**

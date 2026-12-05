@@ -1092,3 +1092,11 @@ SHALL 有显式断言。
 - 新增纯 JVM `IconImagePolicyTest`（格式 / EXIF / 背景判定 / 去白边 / 入参不变）；版本升 0.2.128，零改表可直接覆盖安装。
 - 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
 - 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。
+
+### 第 152 批真机修复（v0.2.129）
+
+- 根因：无 alpha 路径 `src.setPixels` 基于 `copy(ARGB_8888, false)` 的不可变 bitmap，
+  抛 `IllegalStateException: Bitmap is immutable`，表现为「除透明底 PNG 外全部导入失败」。
+- 修复：`copy(ARGB_8888, true)`；系统英文异常统一包装成中文可读提示，
+  并在账户编辑页失败时弹 Toast，MUST NOT 再出现「没有失败原因」。
+- 使用者三张验证图均为 **JPEG 内容 / `.png` 后缀**，印证「按 magic bytes 而非扩展名识别」的必要性。

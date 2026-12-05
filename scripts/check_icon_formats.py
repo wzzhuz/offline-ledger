@@ -52,6 +52,18 @@ def main():
     for bad in ["0.56f", "SIZE * 0.56", "GLYPH_R"]:
         if bad in custom:
             e.append("AccountCustomIcons MUST NOT 残留旧口径：" + bad)
+    # 第 152 批真机修复：setPixels 写回必须基于 mutable bitmap，
+    # copy(..., false) 会让「除透明底 PNG 外全部导入失败」。
+    if "decoded.copy(Bitmap.Config.ARGB_8888, true)" not in custom:
+        e.append("MUST 用 mutable copy(ARGB_8888, true)，否则 setPixels 抛 immutable 异常")
+    if "decoded.copy(Bitmap.Config.ARGB_8888, false)" in custom:
+        e.append("MUST NOT 残留 immutable copy(ARGB_8888, false)")
+    if "friendlyImportError" not in custom:
+        e.append("MUST 把系统英文异常包装成中文可读原因")
+    if "Toast.makeText(context, msg, Toast.LENGTH_LONG).show()" not in assets:
+        e.append("导入失败 MUST 弹 Toast，确保使用者看得到原因")
+    if "import android.widget.Toast" not in assets:
+        e.append("AssetsScreen 缺 Toast import")
 
     # ---- 3. 纯 JVM 策略对象（零新增依赖） ----
     for k in ["package com.zwz.offlineledger.core.icon",
