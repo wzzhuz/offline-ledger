@@ -61,3 +61,26 @@
 - 去掉 `◀▶` 只留 picker：相邻周期切换变慢
 - 统计页也显示每月「N 条」：需新增按币种 / 全库计数 DAO，本批不为装饰扩查询
 - 把 `openYear()` 直接当确认回调：会静默把 `MULTI_YEAR` 改成 `YEAR`
+
+
+---
+
+## 第 146 批追加：多年跨度可自定义
+
+使用者：「多年默认近 5 年且不能修改，是不是应该支持自定义查看多少年」。
+确认应该做——`ChartData.fillYearlySeries` 的 `years` 本来就是参数，
+只是第 23 批起被 6 处写死 5 封住。
+
+**What Changes**：⋮ 菜单「跨度」段仅多年视图显示，预设 3/5/10/15 +
+「自定义…」自由输入（2–15、数字键盘、非法不静默变形）；
+`StatsUiState.multiYearCount` 收敛成单一真相，`StatsDrillRange.of` 为区间唯一出口，
+折线 / 年均除数 / 标题 / 横屏标题 / 洞察卡分母全部同步。
+默认仍 5 年，页面内 state，不写偏好、不进备份、不升 `CURRENT`。
+
+**不改**：表结构、备份格式与 `CURRENT`、`LedgerPrefs`、统计聚合 SQL、
+`YearMonthPickerDialog`、`◀▶`、`PeriodSwitcher/CurrencySwitcher` 调用、
+`openYear()`、4 Tab、三条铁律、零新增依赖与权限。零改表 → v0.2.121 可直接覆盖。
+
+**被否决**：只改折线不改 `StatsDrillRange`（静默错账）；把 TextField 嵌进 ⋮ 菜单；
+年数持久化进备份（为一个查看态升 `CURRENT 14`）；自由输入无上限
+（>15 年折线只剩线且 X 轴标签失读）。

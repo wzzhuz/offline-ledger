@@ -94,3 +94,67 @@ if (showPeriodPicker) {
 ## 4 验收
 
 见 `tasks.md` 第 5 节真机项；静态断言 + 单测 + 双 CI 全绿后出包。
+
+
+---
+
+## 第 146 批：多年跨度可自定义（追加）
+
+### 根因：不是缺功能，是参数被写死 6 处
+
+`ChartData.fillYearlySeries(endYear, years, rows)` 的 `years` 第 23 批就是参数，
+但调用方一路写死 5，而且只改折线会出**静默错账**：
+
+| 位置 | 写死内容 | 后果 |
+|---|---|---|
+| `StatsDrillRange.kt` | `year - 4` | 决定**全部卡片**的查询区间 |
+| `StatsViewModel` | `year - 4..year` / `fillYearlySeries(...,5,...)` | 折线点数 |
+| `StatsViewModel` | `units = 5` | 年均除数 |
+| `StatsScreen` ×3 | 标题 / 横屏标题 / 分母文案 | 显示 |
+
+「图上有 10 年、卡片仍按 5 年算」不报错、不崩，正是契约卫生最该防的那类病。
+
+### 解法：收敛成单一真相
+
+`StatsUiState.multiYearCount: Int = 5` → `drillRange` getter 传给
+`StatsDrillRange.of(mode, yearMonth, year, multiYearCount)`（**第 44 批单一出口**）。
+折线 / `fillYearlySeries` / 年均除数 / 三处文案全部读同一字段，改一处全对。
+`of` 再 `coerceIn(2, 15)` 防御一次，默认参数 `= 5` 让第 44 批 4 个旧单测零改动通过。
+
+### 自由输入为什么用独立 AlertDialog
+
+菜单内嵌 `OutlinedTextField` 焦点不稳、抽屉会被撑成长条，且 ⋮ 菜单是
+`DropdownMenu` 不是 ColumnScope 之外的稳定容器。改成菜单只放 4 档预设 +
+「自定义…」一项，点开独立 `AlertDialog`：数字键盘、`filter { isDigit() }.take(2)`、
+`2–15` 范围校验、**非法时「应用」置灰 + supportingText 提示**。
+VM 的 `coerceIn` 只作越界防御，UI 不把 `20` 静默变成 `15`。
+
+`PeriodSwitcher(state, vm)` 签名**刻意不改**——`check_stats_merge.py` 锁着这个
+精确字面量；状态与 Dialog 都放在函数内部，调用点零变化。
+
+### 页面内 state，不进备份
+
+年数是「查看态」，与统计周期 / 币种选择同类。MUST NOT 写 `LedgerPrefs`、
+MUST NOT 进 `BackupPreferences` / 全量 CSV 包 / 快照，备份 `CURRENT` 不动。
+重启回默认 5 年。切到月度/年度时「跨度」段隐藏，切回保留上次选值
+（同一次页面会话内）。
+
+### 上限 15 的依据
+
+`LineChart` 是 `points.size <= 15` 才画圆点；X 轴标签 >3 个时只显示
+首/中/尾（`labelEvery`），但点气泡与「查看该年」仍能定位具体年份。
+2 是「多年」语义下限。超 15 不拦会变成纯线、可读性明显下降。
+
+### 登记但本批不修
+
+- `TagRankCard` 的 `MULTI_YEAR -> 0 to 999999` 是全量区间，本来就与 5 年不一致，
+  属第 141 批归档时登记的遗留，改它会扩到标签统计口径，单独一批再定
+- `check_stats_merge.py:227` 锁的是第 125 批删掉的完整旧字面量
+  `"近 5 年收支趋势"`，新标题用拼接写法，不撞断言
+
+### 实现期沿用历批教训
+
+- 3 个新 `@Test` 写在 class 闭合括号内（第 130 批 top-level @Test 事故）
+- 不新增 workflow 插行（扩展既有脚本，避开第 131 批 YAML 缩进事故）
+- 不用 `py_compile` 落盘 `.pyc`（第 135 批误推）；AST 解析自查
+- 全量静态含未挂载脚本本地先跑一遍再推

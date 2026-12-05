@@ -39,6 +39,8 @@ data class StatsUiState(
     val yearMonth: Int = MonthRange.currentYearMonth(),
     val year: Int = MonthRange.currentYearMonth() / 100,
     val mode: StatsMode = StatsMode.MONTH,
+    /** 第 146 批：多年视图年数，页面内 state（重启回 5），不进备份 DTO。 */
+    val multiYearCount: Int = 5,
     val sliceLevel: SliceLevel = SliceLevel.ROOT,
     /** 阶段 6c-1：当前币种；默认必须选中一个具体币种，不提供「全部」混算选项。 */
     val currencyCode: String = LedgerCurrency.DEFAULT,
@@ -53,7 +55,7 @@ data class StatsUiState(
     val totalsCheck: ChartData.TotalsCheck? = null,
     val daily: List<ChartData.DailyPoint> = emptyList(),
     val monthly: List<ChartData.MonthPoint> = emptyList(),
-    /** 第 23 批：近 5 年逐年汇总，MULTI_YEAR 视图用。 */
+    /** 第 23 批逐年汇总；第 146 批起年数由 multiYearCount 决定。 */
     val yearly: List<ChartData.YearPoint> = emptyList(),
     /** 阶段 8：年度逐月末资产余额，按当前币种、不混算。 */
     val assetTrend: List<Long> = emptyList(),
@@ -78,7 +80,7 @@ data class StatsUiState(
 ) {
     /** 第 44 批：下钻周期单一出口，MUST NOT 在各下钻入口自己换算。 */
     val drillRange: StatsDrillRange
-        get() = StatsDrillRange.of(mode, yearMonth, year)
+        get() = StatsDrillRange.of(mode, yearMonth, year, multiYearCount)
 }
 
 /** 只读 ViewModel：6c-1 不新增任何写方法与事务，所有聚合只统计当前币种。 */
@@ -125,6 +127,18 @@ class StatsViewModel(
 
     fun setTrendMetric(metric: TrendMetric) {
         _state.value = _state.value.copy(trendMetric = metric)
+    }
+
+    /**
+     * 第 146 批：调整多年视图跨度（2–15 年）。
+     * 单一出口 coerce，UI 侧另做范围校验不让非法值静默变形。
+     * 不写 SharedPreferences / 备份 DTO：这是查看态，不是用户配置。
+     */
+    fun setMultiYearCount(years: Int) {
+        val n = years.coerceIn(2, 15)
+        if (n == _state.value.multiYearCount) return
+        _state.value = _state.value.copy(multiYearCount = n, drillRootId = null)
+        reload()
     }
 
     fun setSliceLevel(level: SliceLevel) {
@@ -330,7 +344,7 @@ class StatsViewModel(
             // 第 23 批：多年视图复用同一条 monthlyTrendForCurrency 只读聚合，
             // 在纯 JVM 层按年归并，不新增 SQL、不跨币种混算。
             val yearly = if (s.mode == StatsMode.MULTI_YEAR) {
-                val rows = (s.year - 4..s.year).map { y ->
+                val rows = ((s.year - s.multiYearCount + 1)..s.year).map { y ->
                     val inc = yearTrend.filter {
                         it.yearMonth / 100 == y && it.type == "INCOME"
                     }.sumOf { it.totalCents }
@@ -339,7 +353,7 @@ class StatsViewModel(
                     }.sumOf { it.totalCents }
                     ChartData.YearPoint(y, inc, exp)
                 }
-                ChartData.fillYearlySeries(s.year, 5, rows)
+                ChartData.fillYearlySeries(s.year, s.multiYearCount, rows)
             } else emptyList()
 
             val monthly = if (s.mode == StatsMode.YEAR) {
@@ -386,7 +400,7 @@ class StatsViewModel(
                 StatsMode.MONTH ->
                     (MonthRange.of(s.yearMonth).second % 100).coerceAtLeast(1)
                 StatsMode.YEAR -> 12
-                StatsMode.MULTI_YEAR -> 5
+                StatsMode.MULTI_YEAR -> s.multiYearCount
             }
             val avgLabel = when (s.mode) {
                 StatsMode.MONTH -> "日均"

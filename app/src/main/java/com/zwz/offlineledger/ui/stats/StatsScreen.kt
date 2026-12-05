@@ -33,6 +33,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -141,7 +144,8 @@ fun StatsScreen(
                 text = (when (state.mode) {
                     StatsMode.MONTH -> MonthRange.label(state.yearMonth)
                     StatsMode.YEAR -> state.year.toString() + " 年"
-                    StatsMode.MULTI_YEAR -> "近 5 年 · 至 " + state.year
+                    StatsMode.MULTI_YEAR ->
+                        "近 " + state.multiYearCount + " 年 · 至 " + state.year
                 }) + " ▾",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -274,7 +278,7 @@ fun StatsScreen(
                             " = " + formatCents(state.averageCents) + " 元"
                     )
                     Text(
-                        "分母是" + averageDenominatorText(state.mode) +
+                        "分母是" + averageDenominatorText(state.mode, state.multiYearCount) +
                             "，不按有流水的天数折算；仅统计当前币种。",
                         style = MaterialTheme.typography.bodySmall,
                         color = LedgerColors.Neutral,
@@ -767,7 +771,8 @@ private fun TrendCard(
                     title = when (state.mode) {
                         StatsMode.MONTH -> "每日" + metricLabel(metric) + "趋势"
                         StatsMode.YEAR -> "年度收支趋势（" + state.year + "）"
-                        StatsMode.MULTI_YEAR -> "近 5 年" + metricLabel(metric) + "趋势"
+                        StatsMode.MULTI_YEAR ->
+                            "近 " + state.multiYearCount + " 年" + metricLabel(metric) + "趋势"
                     },
                     values = shownValues.toLongArray(),
                     labels = ArrayList(labels),
@@ -985,6 +990,10 @@ private fun CurrencySwitcher(state: StatsUiState, vm: StatsViewModel) {
 
 @Composable
 private fun PeriodSwitcher(state: StatsUiState, vm: StatsViewModel) {
+    // 第 146 批：自定义年数用独立 AlertDialog，不把 TextField 嵌进菜单
+    //（菜单内输入框焦点不稳，且会把 ⋮ 撑成一长条）。
+    var showCustomYears by remember { mutableStateOf(false) }
+    var customYearsText by remember { mutableStateOf("") }
     Text(
         text = "周期",
         style = MaterialTheme.typography.labelSmall,
@@ -1005,6 +1014,81 @@ private fun PeriodSwitcher(state: StatsUiState, vm: StatsViewModel) {
                 )
             },
             onClick = { vm.setMode(mode) }
+        )
+    }
+    // 第 146 批：跨度只在多年视图出现，预设 3 / 5 / 10 / 15 + 自由输入。
+    if (state.mode == StatsMode.MULTI_YEAR) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(LedgerColors.Neutral.copy(alpha = 0.12f))
+        )
+        Text(
+            text = "跨度",
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+        listOf(3, 5, 10, 15).forEach { n ->
+            DropdownMenuItem(
+                text = { Text(n.toString() + " 年") },
+                leadingIcon = {
+                    Text(
+                        if (state.multiYearCount == n) "✓" else "",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                onClick = { vm.setMultiYearCount(n) }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("自定义…") },
+            leadingIcon = {
+                Text(
+                    if (state.multiYearCount !in listOf(3, 5, 10, 15)) "✓" else "",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            onClick = {
+                customYearsText = state.multiYearCount.toString()
+                showCustomYears = true
+            }
+        )
+    }
+    if (showCustomYears) {
+        val parsed = customYearsText.toIntOrNull()
+        val valid = parsed != null && parsed in 2..15
+        AlertDialog(
+            onDismissRequest = { showCustomYears = false },
+            title = { Text("自定义年数") },
+            text = {
+                OutlinedTextField(
+                    value = customYearsText,
+                    onValueChange = {
+                        customYearsText = it.filter { c -> c.isDigit() }.take(2)
+                    },
+                    label = { Text("年数（2–15）") },
+                    singleLine = true,
+                    isError = customYearsText.isNotEmpty() && !valid,
+                    supportingText = {
+                        if (!valid) Text("请输入 2–15 之间的整数")
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valid,
+                    onClick = {
+                        parsed?.let { vm.setMultiYearCount(it) }
+                        showCustomYears = false
+                    }
+                ) { Text("应用") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomYears = false }) { Text("取消") }
+            }
         )
     }
     // ◀ / 时间标题 / ▶ 已上移到标题行，由 StatsScreen 直接调 vm.shift。
@@ -1030,10 +1114,10 @@ private fun averageUnitLabel(mode: StatsMode): String = when (mode) {
     StatsMode.MULTI_YEAR -> " 年"
 }
 
-private fun averageDenominatorText(mode: StatsMode): String = when (mode) {
+private fun averageDenominatorText(mode: StatsMode, multiYearCount: Int): String = when (mode) {
     StatsMode.MONTH -> "自然月天数"
     StatsMode.YEAR -> "年 12 个月"
-    StatsMode.MULTI_YEAR -> "近 5 个自然年"
+    StatsMode.MULTI_YEAR -> "近 " + multiYearCount + " 个自然年"
 }
 
 /** 趋势卡的统一点位模型，避免月度 / 年度 / 多年写三套分支。 */

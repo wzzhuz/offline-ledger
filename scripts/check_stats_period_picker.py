@@ -83,7 +83,45 @@ def main():
     if "统计页时间标题 SHALL 复用年月选择浮层（第 145 批）" not in spec:
         e.append("主 spec 缺第 145 批 Requirement")
 
-    # ---- 6. 双 workflow 挂载 ----
+    # ---- 6. 第 146 批：多年跨度不再写死 5，收敛到单一真相 ----
+    vm_src = vm
+    range_src = (SRC / "ui/stats/StatsDrillRange.kt").read_text(encoding="utf-8")
+    test_src = (BASE / "app/src/test/java/com/zwz/offlineledger/ui/stats/"
+                "StatsDrillRangeTest.kt").read_text(encoding="utf-8")
+
+    for lit in ["multiYearCount", "setMultiYearCount", "listOf(3, 5, 10, 15)",
+                "KeyboardType.Number", "自定义…", "自定义年数",
+                "averageDenominatorText(state.mode, state.multiYearCount)"]:
+        if lit not in stats:
+            e.append("StatsScreen.kt 缺第 146 批要素：%s" % lit)
+    for lit in ["val multiYearCount: Int = 5", "fun setMultiYearCount(years: Int)",
+                "coerceIn(2, 15)", "multiYearCount = n",
+                "StatsMode.MULTI_YEAR -> s.multiYearCount",
+                "StatsDrillRange.of(mode, yearMonth, year, multiYearCount)"]:
+        if lit not in vm_src:
+            e.append("StatsViewModel.kt 缺第 146 批要素：%s" % lit)
+    for lit in ["multiYearCount: Int = 5", "coerceIn(2, 15)", "year - years + 1"]:
+        if lit not in range_src:
+            e.append("StatsDrillRange.kt 缺第 146 批要素：%s" % lit)
+
+    # 5 不得以任何形式写死在多年链路里（防「图上 N 年、卡片仍按 5 年算」）
+    banned = {
+        "ui/stats/StatsScreen.kt": ["近 5 年 · 至", "近 5 年\" + metricLabel", "近 5 个自然年"],
+        "ui/stats/StatsViewModel.kt": ["fillYearlySeries(s.year, 5", "MULTI_YEAR -> 5"],
+        "ui/stats/StatsDrillRange.kt": ["year - 4"],
+        "engine/ChartData.kt": ["固定「近 5 年」"],
+    }
+    for rel, lits in banned.items():
+        body = (SRC / rel).read_text(encoding="utf-8")
+        for lit in lits:
+            if lit in body:
+                e.append("%s 残留写死的 5 年：%s" % (rel, lit))
+    if "custom multi year count changes the range" not in test_src:
+        e.append("StatsDrillRangeTest 缺自定义年数单测")
+    if "多年视图跨度 SHALL 可自定义（第 146 批）" not in spec:
+        e.append("主 spec 缺第 146 批 Requirement")
+
+    # ---- 7. 双 workflow 挂载 ----
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_stats_period_picker.py" not in (BASE / wf).read_text(encoding="utf-8"):
             e.append("workflow 未挂守护脚本：" + wf)
@@ -94,7 +132,7 @@ def main():
             print("  - " + x)
         return 1
     print("check_stats_period_picker: PASS（复用 1 个组件 / 4 个使用点 / "
-          "◀▶ 保留 / mode 不漂移 / delta+主 spec 在案 / 双 workflow）")
+          "◀▶ 保留 / mode 不漂移 / 多年跨度单一真相 / delta+主 spec 在案 / 双 workflow）")
     return 0
 
 

@@ -36,4 +36,24 @@ class StatsDrillRangeTest {
         assertEquals(20240201, r.fromDate)
         assertEquals(20240229, r.toDate)
     }
+
+    @Test
+    fun `custom multi year count changes the range`() {
+        val r = StatsDrillRange.of(StatsMode.MULTI_YEAR, 202611, 2026, 10)
+        assertEquals(20170101, r.fromDate)
+        assertEquals(20261231, r.toDate)
+        assertEquals("2017–2026 年", r.label)
+    }
+
+    @Test
+    fun `default multi year count stays five`() {
+        val r = StatsDrillRange.of(StatsMode.MULTI_YEAR, 202611, 2026)
+        assertEquals(20220101, r.fromDate)
+    }
+
+    @Test
+    fun `out of range count is coerced in single exit`() {
+        val r = StatsDrillRange.of(StatsMode.MULTI_YEAR, 202611, 2026, 99)
+        assertEquals(20120101, r.fromDate)
+    }
 }

@@ -65,3 +65,42 @@ MUST NOT 调用 `openYear()`（它会把 mode 强制改为 `YEAR`）。
 - **WHEN** 查看下钻区间
 - **THEN** 区间为该年 1 月至 12 月，由 `StatsDrillRange` 单一出口计算
 - **AND** 图表 / 卡片 / 预算 / 资产趋势仍按当前币种且不跨币种聚合
+
+
+---
+
+## 第 146 批追加 Requirements
+
+### Requirement: 多年视图跨度 SHALL 可自定义（第 146 批）
+
+统计页 `MULTI_YEAR` SHALL 允许设定 2–15 年（默认 5），
+⋮ 菜单仅在多年视图显示 `3 / 5 / 10 / 15` 预设 + 「自定义…」数字输入。
+年数 SHALL 收敛到 `StatsUiState.multiYearCount` 单一真相，
+`StatsDrillRange.of` 为区间唯一出口；折线 / 年均除数 / 标题 / 横屏标题 /
+洞察卡分母 MUST 全部同步，MUST NOT 出现静默错账。
+年数为页面内查看态，MUST NOT 进偏好 / 备份 / 快照，MUST NOT 升 `CURRENT`。
+
+##### Scenario: 预设档全链路同步
+
+- **GIVEN** 多年视图
+- **WHEN** 选「10 年」
+- **THEN** 标题、折线点数、年均除数、洞察卡分母、全部卡片区间同步为 10
+- **AND** mode / 币种 / ◀▶ / 点年下钻不变
+
+##### Scenario: 自定义与非法输入
+
+- **GIVEN** 点「自定义…」
+- **WHEN** 输入 7 → 跨度 7 且「自定义…」带 ✓；输入 1 / 20 / 字母
+- **THEN** 「应用」不可用并提示范围，MUST NOT 静默 coerce 越界值
+
+##### Scenario: 单一出口防错账
+
+- **GIVEN** 调用 `StatsDrillRange.of` 传入越界年数
+- **THEN** 单一出口 coerce 到 2–15，全仓 MUST NOT 残留 `year - 4`
+
+---
+
+### Requirement: 第 145 批真机验收回填
+
+按使用者「其他没问题」组级确认，5.1–5.7 回填 `[x]`，注明非逐条点验。
+本批新真机项见 `tasks.md` 第 6 节。

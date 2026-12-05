@@ -4162,3 +4162,11 @@ tag `v0.2.120`，附件 `offline-ledger-v0.2.120-release-3c9217e3.apk` 3,755,664
 tag `v0.2.121`，附件 `offline-ledger-v0.2.121-release-9aad2f22.apk` 3,755,664 B，
 坚果云 step 21 success。新建 change `stats-period-picker`，真机七项留 `[ ]`。
 零改表、零改统计口径、`v0.2.120` 可直接覆盖。
+
+
+## 第 146 批：多年视图跨度可自定义（v0.2.122）
+
+`stats-period-picker` 追加一批；第 145 批真机 5.1–5.7 按使用者「其他没问题」
+组级回填 `[x]`。多年视图 5 年从 6 处写死收敛为 `StatsUiState.multiYearCount`
+单一真相，`StatsDrillRange.of` 为区间唯一出口；⋮ 加「跨度」段
+（3/5/10/15 预设 + 自定义 2–15）。零改表、零改备份格式、`CURRENT` 不动。

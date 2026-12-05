@@ -17,16 +17,28 @@ data class StatsDrillRange(
     val label: String
 ) {
     companion object {
-        fun of(mode: StatsMode, yearMonth: Int, year: Int): StatsDrillRange {
+        /**
+         * 第 146 批：多年视图年数由调用方传入，默认 5 保持第 23 批口径。
+         * 在此单一出口再 coerce 一次，防止任何调用点绕过 setMultiYearCount。
+         */
+        fun of(
+            mode: StatsMode,
+            yearMonth: Int,
+            year: Int,
+            multiYearCount: Int = 5
+        ): StatsDrillRange {
+            val years = multiYearCount.coerceIn(2, 15)
             val (fromYm, toYm) = when (mode) {
                 StatsMode.MONTH -> yearMonth to yearMonth
                 StatsMode.YEAR -> (year * 100 + 1) to (year * 100 + 12)
-                StatsMode.MULTI_YEAR -> ((year - 4) * 100 + 1) to (year * 100 + 12)
+                StatsMode.MULTI_YEAR ->
+                    ((year - years + 1) * 100 + 1) to (year * 100 + 12)
             }
             val label = when (mode) {
                 StatsMode.MONTH -> MonthRange.label(yearMonth)
                 StatsMode.YEAR -> year.toString() + " 年"
-                StatsMode.MULTI_YEAR -> (year - 4).toString() + "–" + year + " 年"
+                StatsMode.MULTI_YEAR ->
+                    (year - years + 1).toString() + "–" + year + " 年"
             }
             return StatsDrillRange(
                 yearMonth = yearMonth,

@@ -106,7 +106,7 @@ object ChartData {
         return (1..12).map { m -> byMonth[m] ?: MonthPoint(m, 0L, 0L) }
     }
 
-    /** 第 23 批：多年视图固定「近 5 年」，缺年补 0，不按有流水的年数折算。 */
+    /** 第 23 批：缺年补 0，不按有流水的年数折算；第 146 批起年数由调用方传入。 */
     fun fillYearlySeries(endYear: Int, years: Int, rows: List<YearPoint>): List<YearPoint> {
         val byYear = rows.associateBy { it.year }
         return (endYear - years + 1..endYear).map { y ->

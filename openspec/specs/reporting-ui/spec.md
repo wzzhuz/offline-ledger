@@ -1451,6 +1451,13 @@ SHALL 删除「仅当前币种，不跨币种混算；点击数据点看具体�
 
 ## 归档合入：polish-stats-and-import-metadata
 
+
+**第 146 批修订（多年跨度）**：本条「SHALL 提供『近 5 年』多年周期」
+修订为「默认 5 年，且 SHALL 允许使用者自定义 2–15 年」。
+原「点某年数据点下钻回该年的年度视图」「不跨币种混算」
+与「MUST NOT 新增统计口径出口」三句继续有效。第 23 批
+「固定 5 年」是当时的实现选择，见新增 Requirement「多年视图跨度 SHALL 可自定义」。
+
 ### Requirement: 环形图图例可点与相邻扇区可辨
 分类占比卡的图例每项 SHALL 与对应扇区共用同一个下钻回调，整行可点且触摸区
 ≥40dp；图表色板 SHALL 按分类 id 稳定分配、低饱和但**色相分明**，相邻扇区在
@@ -4102,3 +4109,50 @@ MUST NOT 让负号 / 字母 / 多小数点进入文本；负号语义 SHALL 仍�
 - **GIVEN** 明细页月份条 / 记一笔日期 / 筛选面板起止日期
 - **WHEN** 统计页接入浮层后分别打开
 - **THEN** 三处行为不变，全仓 `YearMonthPickerDialog` 使用点恰为 4 处
+
+
+---
+
+<!-- 第 146 批：多年视图跨度可自定义；delta 同名 Requirement 归档时不再重复追加 -->
+### Requirement: 多年视图跨度 SHALL 可自定义（第 146 批）
+
+统计页 `MULTI_YEAR` 视图 SHALL 允许使用者设定查看年数，
+默认 **5 年**（保持第 23 批口径），合法范围 **2–15 年**。
+入口 SHALL 位于 ⋮ 菜单 `PeriodSwitcher` 内且**仅**在 `MULTI_YEAR` 时显示：
+预设 `3 / 5 / 10 / 15 年` 四档 SHALL 带 ✓ 标记，并提供「自定义…」自由输入；
+自由输入 SHALL 走数字键盘、只接受 2–15 的整数，非法值 MUST NOT 静默变形或落库。
+
+年数 SHALL 收敛为 `StatsUiState.multiYearCount` **单一真相**，
+`StatsDrillRange.of(mode, yearMonth, year, multiYearCount)` 是区间换算的唯一出口；
+折线取数、`ChartData.fillYearlySeries`、「年均」除数、标题行、横屏趋势标题、
+洞察卡分母文案 MUST 全部读同一字段。
+系统 MUST NOT 出现「图上有 N 年、卡片仍按 5 年聚合」的静默错账。
+
+年数 SHALL 为**页面内查看态**：MUST NOT 写入 `LedgerPrefs`、
+MUST NOT 进入备份 `BackupPreferences` / 全量 CSV 包 / 自动快照，
+MUST NOT 因此升备份 `CURRENT`。重启回默认 5 年。
+`YearMonthPickerDialog` / `◀▶` / `PeriodSwitcher(state, vm)` /
+`CurrencySwitcher(state, vm)` / `openYear()` 行为 MUST NOT 改动。
+
+#### Scenario: 预设档全链路同步
+
+- **GIVEN** 统计页处于多年视图
+- **WHEN** ⋮ 里选「10 年」
+- **THEN** 标题变「近 10 年 · 至 xxxx」、折线出现 10 个点、
+  「年均」除数变 10、洞察卡写「近 10 个自然年」、全部卡片按 10 年区间重查
+- **AND** 币种、mode、◀▶ 与点某年下钻年度视图均不变
+
+#### Scenario: 自定义与非法输入
+
+- **GIVEN** 点「自定义…」
+- **WHEN** 输入 `7` 并点「应用」
+- **THEN** 跨度变 7 年，四档预设均不带 ✓ 而「自定义…」带 ✓
+- **WHEN** 输入 `1` / `20` / 字母或留空
+- **THEN** 「应用」不可用且提示范围，MUST NOT 把越界值 coerce 后静默生效
+
+#### Scenario: 单一出口防错账
+
+- **GIVEN** 任何调用 `StatsDrillRange.of` 的路径
+- **WHEN** 传入越界年数
+- **THEN** 单一出口仍 coerce 到 2–15，MUST NOT 出现负区间或空折线
+- **AND** 全仓 MUST NOT 残留 `year - 4` 或 `fillYearlySeries(..., 5, ...)` 写死值
