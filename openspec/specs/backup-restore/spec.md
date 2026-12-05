@@ -1551,3 +1551,11 @@ WHERE type = 'EXPENSE' AND excludeFromStats = 1
 - **THEN** 四列仍在，统计仍为 5.00 / −5.00，MUST NOT 变回 10.00
 
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：v0.2.125 改表需卸载重装（第 149 批）。
+
+
+## 第 152 批修订留痕：图标导入格式扩展（extend-icon-import-formats）
+
+- 输入格式扩展不改变持久化契约：仍统一落盘 `filesDir/account-icons/<uuid>.png`，`Bitmap.CompressFormat.PNG`。
+- `listRefs` / `load` / `delete` / `.icons.zip` 伴随包 / 孤儿清理零改动；加密主备份仍不携带图标文件，漏拷只降级关联。
+- 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
+- 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。

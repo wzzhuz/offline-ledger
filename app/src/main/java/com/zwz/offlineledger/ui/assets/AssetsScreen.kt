@@ -1407,7 +1407,7 @@ fun EditAccountDialog(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "预置 / 本机 PNG / 自动",
+                                "预置 / 本机图标 / 自动",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral,
                                 modifier = Modifier.weight(1f)
@@ -1419,9 +1419,9 @@ fun EditAccountDialog(
                                 modifier = Modifier.weight(1f)
                             ) { Text(if (showPreset) "收起预置" else "预置") }
                             TextButton(
-                                onClick = { importLauncher.launch(arrayOf("image/png")) },
+                                onClick = { importLauncher.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("导入 PNG") }
+                            ) { Text("导入图片") }
                             TextButton(
                                 onClick = {
                                     collectOldCustom(iconRef)
@@ -1499,7 +1499,8 @@ fun EditAccountDialog(
                         }
                         Text(
                             "导入的图标保留原色、放大到与预制一致的 104px，仅存本机、不进备份；" +
-                                "请给透明底纯图形 PNG，别自带白圆底。",
+                                "透明底 PNG / WebP 直接可用，纯色底 JPG 自动抠成透明；" +
+                                "复杂背景会被拒绝，只抠纯色背景、别自带白圆底。",
                             style = MaterialTheme.typography.labelSmall,
                             color = LedgerColors.Neutral
                         )

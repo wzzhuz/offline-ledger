@@ -101,6 +101,7 @@ jobs:
           python3 scripts/check_account_form_parity.py
           python3 scripts/check_assets_header_ia.py
           python3 scripts/check_account_icon_import.py
+          python3 scripts/check_icon_formats.py
           python3 scripts/check_preset_icon_sources.py
           python3 scripts/check_billing_cycle.py
           python3 scripts/check_balance_adjustment.py

@@ -4221,3 +4221,25 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
   `resolve(group, index)` 四块单一出口；纯 JVM 口径不变。
 - 行留白压缩但触控高度保底 40dp；静态契约整体翻转并锁住副文案。
 - 零改表（DB version 14）→ 可直接覆盖安装。
+
+
+## 归档登记（2026-12-05 · 第 151 批）
+
+- 使用者组级确认「151批可以归档」；`refine-about-page-sections` 移入
+  `openspec/changes/archive/2026-12-05-refine-about-page-sections/`。
+- 8 条 ADDED Requirement / 11 个 Scenario 逐条合入 2 个主 spec；
+  2 条 REMOVED 不进；留痕改写为正式「归档合并」章节。
+- `check_archive_state.py` 新增第 151 批「主 spec MUST 已合入」断言。
+- 本轮只归档与合并 spec：不出包、不升版本、不改业务代码。
+
+
+## 第 152 批登记（图标导入格式扩展 / v0.2.128）
+
+- 文件选择器收 PNG / JPG / WebP；按 magic bytes 识别，单次读字节上限 12MB。
+- 有 alpha 走原管道零改动；完全不透明只允许纯色背景，抠成透明 + 颜色反混合
+  去白边；复杂背景明确拒绝（使用者已确认该能力边界）。
+- EXIF Orientation 由纯 JVM 手写解析，零新增 Gradle 依赖；白圆底检测只保留
+  在有 alpha 路径，避免误拒「白底彩色 logo」。
+- 输出仍是 `uuid.png` / 128×128 / 104px；预制、渲染、备份、孤儿清理零改动。
+- 新增 `check_icon_formats.py`（双 workflow）与纯 JVM `IconImagePolicyTest`。
+- 零改表（DB version 14）→ 可直接覆盖安装。

@@ -1011,9 +1011,84 @@ MUST NOT 把旧边界锁成永久规则。
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：check_cost_recovery.py 锁双录页结构（第 149 批）。
 
 
-## 第 151 批修订留痕：关于页四块分区（refine-about-page-sections）
+## 第 151 批归档合并：关于页四块分区（refine-about-page-sections）
 
-- `check_about_and_launcher.py` 关于页断言整体翻转：正面锁四块标题 / 整行 clickable / bodyLarge / 新路由，反面主动拦 `ExpandableCard` / 「展开」/「收起」/「机制速查」。
-- `AppFactsTest` 新增 resolve 四 group 与越界、三条案例短行测试；版本升 0.2.127，双 workflow 挂载不变。
-- 理由：使用者真机反馈版本与权限混在机制里、展开按钮点区太小、行留白过大、案例缺位；换页后长文才有足够宽度与字号。
-- 实施批次 v0.2.127；`AppFacts` 纯 JVM 口径、`CATEGORY_PRIORITY` 单一真相、`BuildConfig.VERSION_NAME` 版本号来源、DB version 14 零改表。
+> 原 delta 的 `ADDED Requirements` 已逐条合入本节，主 spec 自此描述当前行为。
+> 归档目录：`openspec/changes/archive/2026-12-05-refine-about-page-sections/`。
+
+### Requirement: 关于页静态契约随交互边界整体翻转
+
+`check_about_and_launcher.py` 的关于页断言 SHALL 整体翻转：
+
+- 正面锚点 MUST 含：`"版本说明"` / `"机制说明"` / `"案例"` / `"常见问题"` /
+  `AboutDetailScreen(` / `AppFacts.resolve(` / `CASE_STUDIES` / `bodyLarge` /
+  `.clickable(` / `BuildConfig.VERSION_NAME` /
+  `composable("about-detail/{group}/{index}")` / `SettingsPageTopBar`
+- 反面锚点 MUST 主动拦截：`ExpandableCard` / `"展开"` / `"收起"` /
+  `"机制速查"`；`MECHANISMS` 里 MUST NOT 含「中奖返款怎么记」
+  「余额调整怎么用」
+- `CASE_STUDIES` 三条标题与关键数字（10,30,20 / 100,60,40 / 1,000.00）
+  MUST 逐项断言
+
+图标 / Manifest / `CATEGORY_PRIORITY` 单一真相 / 双 workflow 挂载 /
+`gradle_matches()` 断言 SHALL 零改动。
+
+**理由**：第 150 批的教训是「边界翻转时旧口径要同时进反面断言」，
+否则「改了但没改干净」不会被 CI 拦下。
+
+#### Scenario: 旧展开卡残留被拦下
+
+- **GIVEN** 有人恢复 `ExpandableCard` 或「展开」按钮
+- **WHEN** 跑 `check_about_and_launcher.py`
+- **THEN** 返回非 0 并列出具体残留锚点
+
+---
+
+### Requirement: 单测覆盖四块解析与三条案例短行
+
+`AppFactsTest` SHALL 把「余额调整怎么用」「中奖返款怎么记」两条断言
+从 `MECHANISMS` 移到 `CASE_STUDIES`，并新增：
+`resolve` 四个 group 各自可解析、未知 group 与越界 index 返回 null、
+三条案例各 6~9 行且每行 ≤28 字、关键数字齐全。
+`MECHANISMS.size == 11` / `CASE_STUDIES.size == 3` / `FAQS.size == 6`
+SHALL 有显式断言。
+
+`check_kotlin_strings.py` SHALL 保持零奇数引号（转义 `
+` 口径不变）。
+`check_archive_state.py` 当期白名单 SHALL 登记
+`refine-about-page-sections`。
+
+#### Scenario: 纯文案改动也要过全量脚本
+
+- **GIVEN** `AppFacts` 新增 `CASE_STUDIES` 与 `resolve`
+- **WHEN** 跑本地全量 `scripts/check_*.py`
+- **THEN** 零失败，push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+
+---
+
+### Requirement: 版本单一真相升到 0.2.127 并出包
+
+`app/build.gradle.kts` 的 `defaultVersionName` 与
+`scripts/version_contract.py` 的 `EXPECTED_VERSION` SHALL 同步为 `0.2.127`，
+其余脚本 MUST NOT 出现 `0.2.x` 字面量。
+本批零改表（DB version 14），Release body SHALL 沿用
+「可直接覆盖安装、装前仍建议先导出备份」，MUST NOT 写「必须卸载重装」。
+
+系统 SHALL 保证 release workflow 产出 `v0.2.127` tag 与
+坚果云 `/my-apps/offline-ledger-releases/` 上传且 step 未跳过。
+
+#### Scenario: 发版产物可辨别新旧
+
+- **GIVEN** 实现推到 main 并手动触发 release
+- **WHEN** workflow 跑完
+- **THEN** conclusion 为 success，附件名含 `v0.2.127`，坚果云 step 为 success
+
+> 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：check_about_and_launcher.py 锁三段式与 ExpandableCard（第 108 批）。
+
+
+## 第 152 批修订留痕：图标导入格式扩展（extend-icon-import-formats）
+
+- 新增 `check_icon_formats.py` 挂双 workflow：正面锁三格式 / `IconImagePolicy` / EXIF 零依赖 / 去白边 / 输出仍 `uuid.png`；反面拦 `image/png` 独占、旧按钮、图像库依赖、破坏 128/104 同构。
+- 新增纯 JVM `IconImagePolicyTest`（格式 / EXIF / 背景判定 / 去白边 / 入参不变）；版本升 0.2.128，零改表可直接覆盖安装。
+- 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
+- 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。

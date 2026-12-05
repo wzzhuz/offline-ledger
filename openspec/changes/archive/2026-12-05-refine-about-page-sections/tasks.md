@@ -66,3 +66,18 @@
       **组级确认，非逐条点验**：未逐条回报 8 项真机结果。
 - [x] 本轮只回填实测编号与确认状态：不出包、不升版本、不改代码。
 - [x] 本 change 仍在进行中，归档等使用者明确说「可以归档」再做。
+
+
+---
+
+## 归档回填（2026-12-05）
+
+- [x] 使用者回复「确认。151批可以归档」，按第 140 / 150 批口径
+      **组级确认，非逐条点验**；装到手机后的观感仍由使用者持续观察
+- [x] 2 份 delta 的 **8 条 ADDED Requirement / 11 个 Scenario** 逐条合入
+      `openspec/specs/reporting-ui/spec.md` 与 `build-and-ci/spec.md`
+- [x] 2 条 REMOVED 契约不进主 spec；第 151 批修订留痕改写成「归档合并」正式章节
+- [x] change 移入 `openspec/changes/archive/2026-12-05-refine-about-page-sections/`
+- [x] `check_archive_state.py` 白名单移除本 change，并新增「主 spec MUST 已合入」断言
+- [x] 实测编号：push CI `47524304520` / release `47524845742` 全绿，tag `v0.2.127`，
+      坚果云 step success；回填 commit `9a0801b`；本轮**不出包、不升版本、不改代码**

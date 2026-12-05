@@ -62,16 +62,22 @@ object IconImagePolicy {
 抗锯齿边缘像素是「前景 × 背景」混合，直接阈值化会留一圈浅色描边。做法：
 
 ```
-d = max(|r-bgr|, |g-bgg|, |b-bgb|)
-t0 = 18   // 完全当背景
-t1 = 64   // 完全当前景
-s  = clamp((t1 - d) / (t1 - t0), 0, 1)      // 与背景的相似度
-a  = round(255 * (1 - s))
+d(i)   = max(|r-bgr|, |g-bgg|, |b-bgb|)
+dmax   = max over pixels of d(i)            // 近似 max|fg-bg|
+if dmax < 64: 全透明（整图近似纯色，调用方以「没识别出图形」拒绝）
+t0     = 18                                 // JPG 压缩噪声，直接全透明
+af     = clamp(d(i) / dmax, 0, 1)           // 抗锯齿像素的混合比例
+a      = round(255 * af)
 if a < 8:  px = 0
 else:
    fg_c = clamp((c - (1 - a/255) * bg_c) / (a/255), 0, 255)   // 颜色反混合
    px = argb(a, fg_r, fg_g, fg_b)
 ```
+
+用**全图 dmax 归一化**而不是固定阈值，是因为饱和色抗锯齿像素
+（如 50% 红 + 50% 白）与白底的最大通道差可达 118，固定 64 阈值会把它
+误判成完全不透明、留下一圈带白味的边。归一化后 af≈0.5，反混合能还原出
+纯红 (220,20,20)，这才是「去白边」的关键。
 
 返回新数组，MUST NOT 原地改传入数组（单测要同时断言入参不变）。
 
@@ -79,7 +85,7 @@ else:
 
 ```
 bytes = openInputStream(uri).use { it.readBytes() }
-require(bytes.size <= MAX_BYTES) { "文件过大，请压缩到 2MB 以内再导入" }
+require(bytes.size <= MAX_BYTES) { "文件过大，请压缩后导入（上限 12MB）" }
 fmt = IconImagePolicy.detectFormat(bytes); require(fmt != UNSUPPORTED)
 orientation = IconImagePolicy.exifOrientation(bytes)
 
@@ -93,7 +99,7 @@ if (IconImagePolicy.countTransparent(px) > 0) {
     // 原有透明底路径，一行不改（含白圆底检测）
 } else {
     bg = IconImagePolicy.estimateSolidBackground(px, w, h)
-    require(bg != null) { "背景太复杂，请换纯色背景图，或用透明底 PNG / WebP" }
+        ?: error("背景太复杂，请换纯色背景图，或用透明底 PNG / WebP")
     val cut = IconImagePolicy.removeSolidBackground(px, w, h, bg)
     src.setPixels(cut, 0, w, 0, 0, w, h)
     // 复用同一次扫描逻辑：重新统计 transparent / bbox

@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AColor
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.zwz.offlineledger.core.icon.IconFormat
+import com.zwz.offlineledger.core.icon.IconImagePolicy
 import java.io.File
 import java.util.UUID
 
@@ -27,7 +30,13 @@ import java.util.UUID
  * 「自己导入的图标效果太差」的根因——不是画质，是**尺寸口径腐化**。
  * 现在统一到 104px，MUST NOT 再出现旧的 72px 缩放常量。
  *
- * 只收**透明底 PNG**，并且 MUST NOT 自带白圆底：
+ * 第 152 批：输入开放 **PNG / JPG / WebP**。有 alpha 的图（透明底 PNG / WebP）
+ * 走原管道零改动；完全不透明的图（JPG / 不透明 WebP）只允许**纯色 / 近纯色背景**，
+ * 由纯 JVM `IconImagePolicy` 抠成透明（含颜色反混合去白边）后再走同一管道。
+ * 复杂背景 / 照片 MUST 明确拒绝：白圆底检测不做自动抠白，这里也只抠纯色、不硬抠照片。
+ * 输出契约不变：仍是 128×128 白圆底 + 104px 透明徽记的 `uuid.png`。
+ *
+ * 有 alpha 路径只收**透明底 PNG / WebP**，并且 MUST NOT 自带白圆底：
  *   - 无 alpha 通道的普通照片 → 拒绝（零依赖不做自动抠图）
  *   - 自带白圆底 / 大面积白底的图 → 拒绝。bbox 会覆盖整张白圆，
  *     重绘时白底与 logo 会一起被当成图形，再叠一层新白圆底变成
@@ -66,15 +75,23 @@ object AccountCustomIcons {
     fun import(context: Context, uri: Uri): Result<String> = runCatching {
         val resolver = context.contentResolver
 
+        // 第 152 批：只读一次字节，EXIF / bounds / decode 共用，
+        // 避免部分 ContentProvider 多次 openInputStream 返回不同内容。
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("读不到所选文件，请重新选择")
+        require(bytes.size <= IconImagePolicy.MAX_BYTES) { "文件过大，请压缩后导入（上限 12MB）" }
+        val fmt = IconImagePolicy.detectFormat(bytes)
+        require(fmt != IconFormat.UNSUPPORTED) { "不支持的图片格式，请用 PNG / JPG / WebP" }
+        val orientation = IconImagePolicy.exifOrientation(bytes)
+
         // 先取边界，超大图按 2 的幂降采样，避免 decode 全图 OOM。
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        // inJustDecodeBounds=true 时 decodeStream 必定返回 null，
+        // inJustDecodeBounds=true 时 decodeByteArray 必定返回 null，
         // MUST NOT 把它的返回值当成「流是否打开成功」来判断。
-        val probe = resolver.openInputStream(uri) ?: error("读不到所选文件，请重新选择")
-        probe.use { BitmapFactory.decodeStream(it, null, bounds) }
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "不是有效的 PNG 图片" }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "不是有效的 PNG / JPG / WebP 图片" }
         val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
-        require(maxSide <= 8192) { "图片过大（最长边 $maxSide），请用 1024 以内的图标 PNG" }
+        require(maxSide <= 8192) { "图片过大（最长边 $maxSide），请用 1024 以内的图标图片" }
         var sample = 1
         while (maxSide / sample > 2048) sample *= 2
 
@@ -82,16 +99,30 @@ object AccountCustomIcons {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, opts)
-        } ?: error("读不到所选文件，请重新选择")
-        val src = decoded.copy(Bitmap.Config.ARGB_8888, false)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            ?: error("图片解码失败，请换一张")
+        val src = applyOrientation(decoded.copy(Bitmap.Config.ARGB_8888, false), orientation)
         if (src !== decoded) decoded.recycle()
 
         val w = src.width
         val h = src.height
-        val px = IntArray(w * h)
+        var px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
+
+        // 第 152 批：两条路径。
+        //   已有 alpha（透明底 PNG / WebP）→ 原管道逐像素零改动；
+        //   完全不透明（JPG / 不透明 WebP）→ 估纯色背景 → 抠成透明 + 去白边 → 写回。
+        val hasInputAlpha = IconImagePolicy.countTransparent(px) > 0
+        if (!hasInputAlpha) {
+            val bg = IconImagePolicy.estimateSolidBackground(px, w, h)
+                ?: error("背景太复杂，请换纯色背景图，或用透明底 PNG / WebP；App 只抠纯色背景")
+            val cut = IconImagePolicy.removeSolidBackground(px, w, h, bg)
+            src.setPixels(cut, 0, w, 0, 0, w, h)
+            px = cut
+            require(IconImagePolicy.countTransparent(cut) > 0) {
+                "没识别出图形，请换纯色背景或透明底图"
+            }
+        }
 
         // ① 透明底校验 + 自带白圆底检测。
         var transparent = 0
@@ -123,19 +154,23 @@ object AccountCustomIcons {
             }
         }
         require(transparent > 0) {
-            "请使用透明底 PNG（当前图片没有透明区域），App 不做自动抠图"
+            "请使用透明底 PNG / WebP，或纯色底 JPG（当前图片没有可见图形）"
         }
         require(maxX >= minX && maxY >= minY) { "图片里没有可见图形" }
 
         // ② 第 111 批 2A：白圆底 / 大面积白底 MUST 明确拒绝，不做自动抠白。
         //    bbox 接近整图 且 近白像素占非透明像素多数，才判定「自带底」；
         //    两个条件同时满足，避免误伤透明底、图形较小但本身含白色的 logo。
-        val bboxSide = maxOf(maxX - minX + 1, maxY - minY + 1).toDouble()
-        val coverage = (bboxSide * bboxSide) / (w.toDouble() * h.toDouble())
-        val whiteRatio = if (opaque > 0) nearWhite.toDouble() / opaque else 0.0
-        require(!(coverage >= 0.80 && whiteRatio >= 0.40)) {
-            "检测到白圆底 / 大面积白底：请选透明底纯图形 PNG，别自带圆底，" +
-                "App 会自动补 128×128 白圆底"
+        //    第 152 批：只针对「原图自带 alpha」路径；无 alpha 路径的白底已被抠掉，
+        //    MUST NOT 再套一次，否则正常的「白底彩色 logo」会被误拒。
+        if (hasInputAlpha) {
+            val bboxSide = maxOf(maxX - minX + 1, maxY - minY + 1).toDouble()
+            val coverage = (bboxSide * bboxSide) / (w.toDouble() * h.toDouble())
+            val whiteRatio = if (opaque > 0) nearWhite.toDouble() / opaque else 0.0
+            require(!(coverage >= 0.80 && whiteRatio >= 0.40)) {
+                "检测到白圆底 / 大面积白底：请选透明底纯图形 PNG，别自带圆底，" +
+                    "App 会自动补 128×128 白圆底"
+            }
         }
 
         // ③ 按非透明 bbox 裁成正方形（居中扩展），避免图形被拉伸变形。
@@ -184,6 +219,28 @@ object AccountCustomIcons {
         }
         out.recycle()
         "custom:$uuid"
+    }
+
+    /**
+     * 第 152 批：EXIF 方向校正，在抠背景 / bbox 之前应用。
+     * orientation 1 直接返回原 bitmap，MUST NOT 无谓复制。
+     */
+    private fun applyOrientation(src: Bitmap, orientation: Int): Bitmap {
+        if (orientation == 1) return src
+        val m = Matrix()
+        when (orientation) {
+            2 -> m.postScale(-1f, 1f)
+            3 -> m.postRotate(180f)
+            4 -> m.postScale(1f, -1f)
+            5 -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            6 -> m.postRotate(90f)
+            7 -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+            8 -> m.postRotate(270f)
+            else -> return src
+        }
+        val out = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        if (out !== src) src.recycle()
+        return out
     }
 
     /** 供 Composable `remember(key) { ... }` 包住，避免每次重组都 decode。 */

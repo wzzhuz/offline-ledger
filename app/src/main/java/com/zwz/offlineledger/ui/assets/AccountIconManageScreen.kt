@@ -106,7 +106,7 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         if (refs.isEmpty()) {
             Text(
-                "还没有导入过本机图标。到账户详情 → ⋮ → 编辑 → 导入 PNG 添加。",
+                "还没有导入过本机图标。到账户详情 → ⋮ → 编辑 → 导入图片添加。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = LedgerColors.Neutral
             )
