@@ -21,6 +21,7 @@ import com.zwz.offlineledger.data.paging.DetailTimeMode
 import com.zwz.offlineledger.data.paging.RecordPagingSource
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.data.repository.LedgerRepository
+import com.zwz.offlineledger.engine.SettlementNet
 import com.zwz.offlineledger.ui.stats.StatsDrillRange
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,14 +33,23 @@ import kotlinx.coroutines.launch
 
 data class MonthOverview(
     val yearMonth: Int = MonthRange.currentYearMonth(),
-    val expenseCents: Long = 0L,
+    /** 第 148 批：毛支出（真相源），展示用支出由它派生。 */
+    val grossExpenseCents: Long = 0L,
     val incomeCents: Long = 0L,
-    /** localDate -> (支出, 收入)，整月真实聚合值，不随分页加载跳变。 */
+    /** 第 148 批：整月退款合计，结余用它还原现金流口径。 */
+    val settlementCents: Long = 0L,
+    /** localDate -> (净支出, 收入)，整月真实聚合值，不随分页加载跳变。 */
     val dailyTotals: Map<Int, Pair<Long, Long>> = emptyMap(),
     /** 6c-2：当前筛选币种；null = 全部币种。 */
     val currencyCode: String? = null
 ) {
-    val balanceCents: Long get() = incomeCents - expenseCents
+    /** 第 148 批：展示用支出 = 毛支出 − 退款（钳制 >= 0）。 */
+    val expenseCents: Long get() =
+        SettlementNet.netExpense(grossExpenseCents, settlementCents)
+
+    /** 结余 = 收入 − 毛支出 + 退款；跨月纯退款月也能体现现金净流入。 */
+    val balanceCents: Long get() =
+        SettlementNet.balance(incomeCents, grossExpenseCents, settlementCents)
 }
 
 /**
@@ -158,17 +168,35 @@ class DetailViewModel(
 
     private suspend fun refreshOverview(yearMonth: Int, currencyCode: String?) {
         val cc = currencyCode
-        val expense = if (cc == null) recordDao.totalExpense(yearMonth)
+        val gross = if (cc == null) recordDao.totalExpense(yearMonth)
         else recordDao.totalExpenseForCurrency(yearMonth, cc)
         val income = if (cc == null) recordDao.totalIncome(yearMonth)
         else recordDao.totalIncomeForCurrency(yearMonth, cc)
+        // 第 148 批：月退款复用既有 SETTLEMENT 合计；按日退款用于日头冲减。
+        // 两条聚合都带 excludeFromStats = 0，与「原支出被排除」自动自洽。
+        val settle = if (cc == null) recordDao.settlementTotalInRange(yearMonth, yearMonth)
+        else recordDao.settlementTotalForCurrency(yearMonth, yearMonth, cc)
+        val settleByDay = (
+            if (cc == null) recordDao.dailySettlements(yearMonth, null)
+            else recordDao.dailySettlementsForCurrency(yearMonth, cc)
+            ).associate { it.localDate to it.cents }
         val daily = recordDao.dailyTotals(yearMonth, cc).associate {
-            it.localDate to (it.expenseCents to it.incomeCents)
+            val net = SettlementNet.netExpense(
+                it.expenseCents, settleByDay[it.localDate] ?: 0L
+            )
+            it.localDate to (net to it.incomeCents)
+        }.toMutableMap()
+        // 只有退款、没有 EXPENSE/INCOME 的日子也要有日头数字，
+        // 否则列表出现 SETTLEMENT 行时该日合计为空。展示支出钳制为 0，
+        // 现金净流入由概览「结余」承担。
+        settleByDay.keys.forEach { d ->
+            if (!daily.containsKey(d)) daily[d] = 0L to 0L
         }
         _overview.value = MonthOverview(
             yearMonth = yearMonth,
-            expenseCents = expense,
+            grossExpenseCents = gross,
             incomeCents = income,
+            settlementCents = settle,
             dailyTotals = daily,
             currencyCode = cc
         )

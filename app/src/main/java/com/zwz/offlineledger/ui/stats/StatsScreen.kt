@@ -372,7 +372,9 @@ private fun InsightSummaryCard(state: StatsUiState, onAverage: () -> Unit) {
                         style = LedgerType.AmountRow
                     )
                 }
-                val balance = state.totalIncomeCents - state.totalExpenseCents
+                // 第 148 批：结余读单一出口（收入 − 毛支出 + 退款），
+                // MUST NOT 用钳制后的净支出反推，跨月纯退款月会抹平 +470。
+                val balance = state.balanceCents
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "结余",
@@ -421,7 +423,8 @@ private fun InsightSummaryCard(state: StatsUiState, onAverage: () -> Unit) {
                 }
             }
             Text(
-                text = "已报销 / 退款 " + formatCents(state.settlementCents) +
+                text = "毛支出 " + formatCents(state.grossExpenseCents) +
+                    " · 已退 " + formatCents(state.settlementCents) +
                     " · 净支出 " + formatCents(state.netExpenseCents),
                 style = MaterialTheme.typography.bodySmall,
                 color = LedgerColors.Neutral

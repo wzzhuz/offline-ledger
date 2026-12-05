@@ -140,6 +140,14 @@ data class DailyTotalRow(
     val incomeCents: Long
 )
 
+/**
+ * 第 148 批：按日 / 按月聚合的 SETTLEMENT 合计，供展示层按发生期冲减支出。
+ * 既有 6 条收支聚合 SQL 与 3+3 条 SETTLEMENT 聚合 SQL 一行不动。
+ */
+data class DaySettlementRow(val localDate: Int, val cents: Long)
+
+data class MonthSettlementRow(val yearMonth: Int, val cents: Long)
+
 /** 阶段 6c-2：CSV 导出的 SQL 源行，名称由 JOIN 取出，不 inflate Entity。 */
 data class CsvSourceRow(
     val id: Long,
@@ -534,6 +542,25 @@ interface RecordDao {
      */
     @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'SETTLEMENT' AND r.linkedRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
     suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
+
+    // ---------------------------------------------------------------
+    // 第 148 批：展示层按【退款发生期】冲减支出用的只读聚合。
+    // 三条都是新增查询，既有 6 条收支聚合 SQL 与 3+3 条 SETTLEMENT
+    // 聚合 SQL 一行不动；口径统一带 excludeFromStats = 0，
+    // 与「SETTLEMENT 继承原支出 excludeFromStats」自动自洽。
+    // ---------------------------------------------------------------
+
+    /** 明细页日头：cc = null 时不过滤币种。 */
+    @Query("SELECT localDate, SUM(amountCents) AS cents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth = :ym AND (:currencyCode IS NULL OR currencyCode = :currencyCode) GROUP BY localDate")
+    suspend fun dailySettlements(ym: Int, currencyCode: String?): List<DaySettlementRow>
+
+    /** 统计页月度日线：按当前币种，不混算。 */
+    @Query("SELECT localDate, SUM(amountCents) AS cents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth = :ym AND currencyCode = :currencyCode GROUP BY localDate")
+    suspend fun dailySettlementsForCurrency(ym: Int, currencyCode: String): List<DaySettlementRow>
+
+    /** 统计页年度 / 多年趋势：按自然月归并退款。 */
+    @Query("SELECT yearMonth, SUM(amountCents) AS cents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY yearMonth")
+    suspend fun monthlySettlementsForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<MonthSettlementRow>
 
     // ---------------------------------------------------------------
     // 阶段 6c-1：按币种统计的独立查询组。

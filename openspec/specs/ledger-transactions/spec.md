@@ -1,5 +1,18 @@
 # 账务联动与一致性 Specification
 
+> **第 148 批修订（旧文保留，不删除）**：1653 条「明细页顶部支出/收入/结余
+> 月概览」原按毛值聚合，SETTLEMENT 不进结果、结余 = 收入 − 毛支出。
+> 第 148 批改为按退款净额：`MonthOverview` 存
+> `grossExpenseCents` / `settlementCents`，`expenseCents` =
+> `SettlementNet.netExpense`、`balanceCents` = `SettlementNet.balance`，
+> 日头按日扣退款，新增三条只读聚合（既有收支 SQL 一行不动）。
+> 另：571 条生成的 SETTLEMENT 原硬编码 `excludeFromStats = false`，
+> 本批 SHALL 改为继承 `original.excludeFromStats` —— 原支出勾「不计入收支」
+> 时退款也被既有 `excludeFromStats = 0` 聚合过滤，结余 MUST NOT 凭空增加。
+> 余额聚合 SQL / `LedgerEngine` / `rebuildAllBalancesInternal` 零改动。
+> 历史数据里两者标记不一致属既有数据，本批不迁移，登记在 design。
+> 旧文一字未删，以本修订说明留痕。
+
 ## Purpose
 
 定义流水与账户余额的联动、事务边界、余额可重建性、统计口径与删除语义。目标是「任何时刻账本内部都自洽」。

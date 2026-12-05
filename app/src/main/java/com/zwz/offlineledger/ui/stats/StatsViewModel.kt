@@ -17,6 +17,7 @@ import com.zwz.offlineledger.engine.ChartData.ChartSlice
 import com.zwz.offlineledger.data.display.CategoryDisplay
 import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.engine.InsightData
+import com.zwz.offlineledger.engine.SettlementNet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,9 +47,14 @@ data class StatsUiState(
     val currencyCode: String = LedgerCurrency.DEFAULT,
     val currencies: List<String> = listOf(LedgerCurrency.DEFAULT),
     val totalIncomeCents: Long = 0L,
+    /** 第 148 批：净支出（毛 − 退款，钳制 >= 0），不再是毛支出。 */
     val totalExpenseCents: Long = 0L,
+    /** 第 148 批：毛支出，脚注「毛支出 X」用，真相源保留。 */
+    val grossExpenseCents: Long = 0L,
     val settlementCents: Long = 0L,
     val netExpenseCents: Long = 0L,
+    /** 第 148 批：结余单一出口 = 收入 − 毛支出 + 退款。 */
+    val balanceCents: Long = 0L,
     val budgetItems: List<BudgetItem> = emptyList(),
     val rootSlices: List<ChartSlice> = emptyList(),
     val childSlices: List<ChartSlice> = emptyList(),
@@ -283,7 +289,12 @@ class StatsViewModel(
             val settleChild = recordDao.settlementByCategoryForCurrency(from, to, cc)
                 .associate { it.categoryId to it.totalCents }
             val settleTotal = recordDao.settlementTotalForCurrency(from, to, cc)
-            val netTotal = (totalExpense - settleTotal).coerceAtLeast(0L)
+            // 第 148 批：所有展示出口统一走 SettlementNet 单一真相。
+            // 分类切片 / 预算仍是 ChartData.netSlices 局部钳制，一行不动。
+            val netTotal = SettlementNet.netExpense(totalExpense, settleTotal)
+            val monthSettle = recordDao
+                .monthlySettlementsForCurrency(from, to, cc)
+                .associate { it.yearMonth to it.cents }
 
             val roots = ChartData.netSlices(toSlices(rootRows, nameOf, colorOf), settleRoot)
             val children = ChartData.netSlices(toSlices(childRows, nameOfChild, colorOf), settleChild)
@@ -329,17 +340,30 @@ class StatsViewModel(
             }
 
             val daily = if (s.mode == StatsMode.MONTH) {
+                val daySettle = recordDao
+                    .dailySettlementsForCurrency(s.yearMonth, cc)
+                    .associate { (it.localDate % 100) to it.cents }
+                val byDay = recordDao.dailyTotalsForCurrency(s.yearMonth, cc)
+                    .associate {
+                        val day = it.localDate % 100
+                        day to (SettlementNet.netPoint(
+                            it.expenseCents, daySettle[day] ?: 0L
+                        ) to it.incomeCents)
+                    }.toMutableMap()
+                // 纯退款日也补点：支出线画成 0、净结余线显示 +退款。
+                daySettle.keys.forEach { d ->
+                    if (!byDay.containsKey(d)) byDay[d] = (-daySettle.getValue(d)) to 0L
+                }
                 ChartData.fillDailySeries(
                     s.yearMonth,
-                    recordDao.dailyTotalsForCurrency(s.yearMonth, cc).map {
-                        ChartData.DailyPoint(
-                            day = it.localDate % 100,
-                            expenseCents = it.expenseCents,
-                            incomeCents = it.incomeCents
-                        )
-                    }
+                    byDay.map { (d, p) -> ChartData.DailyPoint(d, p.first, p.second) }
                 )
             } else emptyList()
+
+            // 第 148 批：趋势点位按退款发生期冲减，用 netPoint（不钳制），
+            // 让净结余线在纯退款月显示正流入；支出线由 ChartData.normalize 画成 0。
+            val settleByYear = monthSettle.entries.groupBy { it.key / 100 }
+                .mapValues { (_, v) -> v.sumOf { it.value } }
 
             // 第 23 批：多年视图复用同一条 monthlyTrendForCurrency 只读聚合，
             // 在纯 JVM 层按年归并，不新增 SQL、不跨币种混算。
@@ -348,10 +372,12 @@ class StatsViewModel(
                     val inc = yearTrend.filter {
                         it.yearMonth / 100 == y && it.type == "INCOME"
                     }.sumOf { it.totalCents }
-                    val exp = yearTrend.filter {
+                    val grossExp = yearTrend.filter {
                         it.yearMonth / 100 == y && it.type == "EXPENSE"
                     }.sumOf { it.totalCents }
-                    ChartData.YearPoint(y, inc, exp)
+                    ChartData.YearPoint(
+                        y, inc, SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L)
+                    )
                 }
                 ChartData.fillYearlySeries(s.year, s.multiYearCount, rows)
             } else emptyList()
@@ -363,9 +389,11 @@ class StatsViewModel(
                         val ymi = s.year * 100 + m
                         val inc = yearTrend.filter { it.yearMonth == ymi && it.type == "INCOME" }
                             .sumOf { it.totalCents }
-                        val exp = yearTrend.filter { it.yearMonth == ymi && it.type == "EXPENSE" }
+                        val grossExp = yearTrend.filter { it.yearMonth == ymi && it.type == "EXPENSE" }
                             .sumOf { it.totalCents }
-                        ChartData.MonthPoint(m, inc, exp)
+                        ChartData.MonthPoint(
+                            m, inc, SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L)
+                        )
                     }
                 )
             } else emptyList()
@@ -410,17 +438,21 @@ class StatsViewModel(
 
             _state.value = s.copy(
                 recordCount = count,
-                averageCents = InsightData.averageCents(totalExpense, units),
+                // 第 148 批：日均 / 排行分母 / 顶部大数字全部改用净额，
+                // 不再与「净支出」脚注两套真相。
+                averageCents = InsightData.averageCents(netTotal, units),
                 averageUnits = units,
                 averageLabel = avgLabel,
                 topCategories = InsightData.topRows(catItems, netTotal, 5),
-                topCounterparties = InsightData.topRows(cpItems, totalExpense, 5),
-                topAccounts = InsightData.topRows(accItems, totalExpense, 5),
+                topCounterparties = InsightData.topRows(cpItems, netTotal, 5),
+                topAccounts = InsightData.topRows(accItems, netTotal, 5),
                 rankChildren = childrenByRoot,
                 totalIncomeCents = totalIncome,
-                totalExpenseCents = totalExpense,
+                totalExpenseCents = netTotal,
+                grossExpenseCents = totalExpense,
                 settlementCents = settleTotal,
                 netExpenseCents = netTotal,
+                balanceCents = SettlementNet.balance(totalIncome, totalExpense, settleTotal),
                 budgetItems = budgetItems,
                 rootSlices = roots,
                 childSlices = children,

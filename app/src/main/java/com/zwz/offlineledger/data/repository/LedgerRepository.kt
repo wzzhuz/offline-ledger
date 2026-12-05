@@ -1131,7 +1131,10 @@ class LedgerRepository @Inject constructor(
             localDate = ld.localDate,
             yearMonth = ld.yearMonth,
             note = if (original.note.isBlank()) "报销 / 退款" else "报销 / 退款：" + original.note,
-            excludeFromStats = false,
+            // 第 148 批 Q5：继承原支出口径。若原支出被排除而退款被计入，
+            // 展示层扣退款会让结余凭空增加（既有 SETTLEMENT 聚合 SQL 自带
+            // excludeFromStats = 0，继承后自动过滤，账本自洽）。
+            excludeFromStats = original.excludeFromStats,
             linkedRecordId = originalId,
             currencyCode = original.currencyCode,
             counterparty = original.counterparty
