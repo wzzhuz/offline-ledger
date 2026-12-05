@@ -98,6 +98,6 @@
 
 ## 10 出包
 
-- [ ] 10.1 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
-- [ ] 10.2 release 全绿：tag `v0.2.125`、附件、坚果云 step success、`nutstore_skipped=false`
-- [ ] 10.3 实测编号回填（不出包、不升版本）；Release body 追加「改表需卸载重装」醒目提示
+- [x] 10.1 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）：run 47502256449 success
+- [x] 10.2 release 全绿：run 47502853071 success；tag `v0.2.125`；附件 `offline-ledger-v0.2.125-release-e1213a7d.apk`；坚果云 step success、metrics 制品名 `nsfalse` 未跳过
+- [x] 10.3 实测编号回填（不出包、不升版本）；Release body 与 release.yml 均已写明「改表需卸载重装」，并撤掉「可直接覆盖安装」的误导句
