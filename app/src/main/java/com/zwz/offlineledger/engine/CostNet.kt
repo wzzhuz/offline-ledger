@@ -35,12 +35,20 @@ object CostNet {
     ): Long = totalIncomeCents - deduction(costIncomeGrossCents, costCents)
 
     /**
-     * 支出展示值 = 退款净支出 − deduction。
-     * 成本已在 `netExpenseBaseCents` 里，减掉被中奖款覆盖的那部分即净支出；
-     * 钳制只是防御非法数据（合法数据下 `netExpenseBase >= deduction`）。
+     * 趋势点位用的支出，**不钳制**（沿用第 148 批 `SettlementNet.netPoint` 口径）。
+     * 跨月时成本在 t1 月、返款在 t2 月，t2 的支出点位是负值表示「净退回」，
+     * 累计才恒等于「到账 − 成本」，净结余线也才能显示 +到账。
+     * `ChartData.normalize` 本来就把负值画成 0。
+     */
+    fun expensePoint(
+        netExpenseBaseCents: Long, costIncomeGrossCents: Long, costCents: Long
+    ): Long = netExpenseBaseCents - deduction(costIncomeGrossCents, costCents)
+
+    /**
+     * 支出展示值 = 趋势点位钳制到 >= 0（顶部大数字 / 日头 / 分类切片不允许负数）。
      */
     fun expenseDisplay(
         netExpenseBaseCents: Long, costIncomeGrossCents: Long, costCents: Long
-    ): Long = (netExpenseBaseCents - deduction(costIncomeGrossCents, costCents))
+    ): Long = expensePoint(netExpenseBaseCents, costIncomeGrossCents, costCents)
         .coerceAtLeast(0L)
 }

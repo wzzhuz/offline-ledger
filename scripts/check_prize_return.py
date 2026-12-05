@@ -111,7 +111,7 @@ def main():
 
     # ---- 5. 统计：deduction 单一量，成本不再减两次 ----
     for k in ["object CostNet", "fun deduction(", "fun incomeDisplay(",
-              "fun expenseDisplay(", "minOf("]:
+              "fun expenseDisplay(", "fun expensePoint(", "minOf("]:
         if k not in net:
             e.append("CostNet 缺结构锚点：" + k)
     if "fun balance(" in net:
@@ -123,6 +123,8 @@ def main():
             e.append(label + " 未走 deduction 展示出口")
     if "merge(settleRoot, costRoot)" not in svm:
         e.append("分类切片 MUST 把成本抵扣并入退款抵扣表，避免重复计")
+    if "CostNet.expensePoint(" not in svm:
+        e.append("趋势点位 MUST 用不钳制的 expensePoint，跨月累计才等于到账减成本")
 
     # ---- 6. 零改表 + 幂等修复 ----
     if "onOpen(db: SupportSQLiteDatabase)" not in seed or \

@@ -62,9 +62,9 @@ class CostNetTest {
     @Test fun `cross month cumulative is arrival minus cost`() {
         // t1 月只有成本支出 10，t2 月聚合到账 30 / 成本 10
         val t1Income = CostNet.incomeDisplay(0L, 0L, 0L)
-        val t1Expense = CostNet.expenseDisplay(1000L, 0L, 0L)
+        val t1Expense = CostNet.expensePoint(1000L, 0L, 0L)
         val t2Income = CostNet.incomeDisplay(3000L, 3000L, 1000L)
-        val t2Expense = CostNet.expenseDisplay(0L, 3000L, 1000L)
+        val t2Expense = CostNet.expensePoint(0L, 3000L, 1000L)
         // 累计净结果 = 到账 30 − 成本 10 = 20
         assertEquals(2000L, (t1Income + t2Income) - (t1Expense + t2Expense))
     }

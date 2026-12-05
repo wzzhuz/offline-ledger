@@ -389,7 +389,7 @@ class StatsViewModel(
                     .associate {
                         val day = it.localDate % 100
                         val (cg, cv) = dayCost[day] ?: (0L to 0L)
-                        day to (CostNet.expenseDisplay(
+                        day to (CostNet.expensePoint(
                             SettlementNet.netPoint(
                                 it.expenseCents, daySettle[day] ?: 0L
                             ), cg, cv
@@ -428,7 +428,7 @@ class StatsViewModel(
                     ChartData.YearPoint(
                         y,
                         CostNet.incomeDisplay(inc, yearCostGross, yearCostValue),
-                        CostNet.expenseDisplay(
+                        CostNet.expensePoint(
                             SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L),
                             yearCostGross, yearCostValue
                         )
@@ -450,7 +450,7 @@ class StatsViewModel(
                         ChartData.MonthPoint(
                             m,
                             CostNet.incomeDisplay(inc, cg, cv),
-                            CostNet.expenseDisplay(
+                            CostNet.expensePoint(
                                 SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L),
                                 cg, cv
                             )

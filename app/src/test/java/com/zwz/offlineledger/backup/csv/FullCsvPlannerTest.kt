@@ -159,8 +159,8 @@ class FullCsvPlannerTest {
                     "initialBalanceCents" to "0", "currencyCode" to "CNY")
             ),
             FullCsvCodec.CATEGORIES to listOf(
-                row("key" to "EXPENSE|彩票", "name" to "彩票", "type" to "EXPENSE",
-                    "level" to "0", "enabled" to "1")
+                row("key" to "EXPENSE|彩票", "presetId" to "1", "name" to "彩票",
+                    "type" to "EXPENSE", "level" to "0", "enabled" to "1")
             ),
             FullCsvCodec.RECORDS to listOf(
                 row(

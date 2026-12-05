@@ -139,8 +139,12 @@ deduction(cat) = Σ min(grossCents, costCents)   按 costCategoryId 分组
 `deduction(cat)` 恰好等于「该分类下被返款覆盖掉的那部分成本支出」，
 **无需 JOIN 反查成本 EXPENSE** —— 这是四列快照设计的直接收益。
 
-预算 `BudgetScope.ROOT / CATEGORY` 的 spent、日均、排行分母、趋势收入线 /
-支出线 / 净结余线，全部按同一公式替换，MUST NOT 留一处旧口径。
+预算 `BudgetScope.ROOT / CATEGORY` 的 spent、日均、排行分母、
+顶部大数字按 `expenseDisplay`（钳制 >= 0）；**趋势日线 / 月线 / 年线
+MUST 用不钳制的 `expensePoint`**，沿用第 148 批 `netPoint` 口径 ——
+跨月时 t2 月支出点位为负表示净退回，累计才恒等于「到账 − 成本」，
+净结余线也才能显示 +到账。MUST NOT 留一处旧口径。
+（CI 实测：`cross month cumulative` 单测曾因钳制失败，据此修正。）
 
 ## 5 交互层
 
