@@ -1487,3 +1487,10 @@ MUST NOT 再暴露到 UI。读到**旧 16 列 CSV** 时 SHALL 明确提示
 主 spec 零重复标题由 `check_archive_state.py` 守护。
 真机 6.11–6.17 按使用者「验证 ok」组级确认回填 `[x]`。
 本轮不改代码、不升版本、不出包；`v0.2.120` 仍是最新 Release。
+
+
+## 第 149 批修订留痕：本金回收（add-net-income-with-cost）
+
+- BackupRecord 与全量 CSV 增成本四列（稳定键 costRowKey / costCategoryKey / costRootKey），旧备份缺键兼容；改表按稳定版前口径卸载重装。
+- 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
+- 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。

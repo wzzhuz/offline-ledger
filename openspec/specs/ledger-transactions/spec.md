@@ -1682,3 +1682,10 @@ MUST 只保留 timeSummary() 的范围说明与筛选入口。
 - **THEN** 顶部恢复显示当前月的支出 / 收入 / 结余
 
 ---
+
+
+## 第 149 批修订留痕：本金回收（add-net-income-with-cost）
+
+- 带成本净结果以两条银行对齐流水落库；INCOME 自描述 costCents / costRecordId / costCategoryId / costRootCategoryId；成本支出沿用 excludeFromStats；到账小于成本放行并派生净支出。
+- 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
+- 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。

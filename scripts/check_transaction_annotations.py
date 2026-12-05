@@ -44,7 +44,9 @@ WRITE_METHODS = [
     # 第 121 批：老库显式补种预制分类（单事务 + 二次校验 id）
     'importPresetCategories',
     # 第 142 批：全量 CSV 包重建（复用 importBackup，外层仍是 withTransaction）
-    'rebuildFromFullCsvPackage'
+    'rebuildFromFullCsvPackage',
+    # 第 149 批：本金回收一次保存写入恰好两条银行对齐流水
+    'insertNetIncomeWithCost'
 ]
 
 TEMPLATE_SQL_COLS = [

@@ -74,5 +74,12 @@ data class RecordEntity(
     val importSource: String? = null,
     /** 来源系统内的稳定流水号：FF3 用 journal_id，自有 CSV 用去重键。 */
     @ColumnInfo(name = "sourceId")
-    val sourceId: String? = null
+    val sourceId: String? = null,
+    /** 第 149 批：本金回收四列，仅 INCOME 可非空。costCents 恒正、可大于 amountCents（净亏损）。 */
+    @ColumnInfo(name = "costCents") val costCents: Long? = null,
+    /** 指向同事务写入的成本 EXPENSE 行 id，只用于详情页溯源，MUST NOT 参与金额运算。 */
+    @ColumnInfo(name = "costRecordId") val costRecordId: Long? = null,
+    /** 复制成本 EXPENSE 的分类，净支出按它归类；MUST NOT 参与账户余额。 */
+    @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,
+    @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null
 )

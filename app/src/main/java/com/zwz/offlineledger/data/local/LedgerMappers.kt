@@ -32,6 +32,8 @@ fun RecordEntity.toTrash(deletedAt: Long, tagNames: String = ""): TrashEntryEnti
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
+    costCents = costCents, costRecordId = costRecordId,
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     tagNames = tagNames, deletedAt = deletedAt
 )
 
@@ -44,7 +46,9 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
     linkedRecordId = linkedRecordId, currencyCode = currencyCode,
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
-    discountCents = discountCents, feeCents = feeCents
+    discountCents = discountCents, feeCents = feeCents,
+    costCents = costCents, costRecordId = costRecordId,
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
 )
 
 fun AccountEntity.toDto(): BackupAccount = BackupAccount(
@@ -108,7 +112,9 @@ fun RecordEntity.toDto(): BackupRecord = BackupRecord(
     linkedRecordId = linkedRecordId, currencyCode = currencyCode,
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
-    discountCents = discountCents, feeCents = feeCents
+    discountCents = discountCents, feeCents = feeCents,
+    costCents = costCents, costRecordId = costRecordId,
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
 )
 
 fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
@@ -120,7 +126,9 @@ fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
     linkedRecordId = linkedRecordId, currencyCode = currencyCode,
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
-    discountCents = discountCents, feeCents = feeCents
+    discountCents = discountCents, feeCents = feeCents,
+    costCents = costCents, costRecordId = costRecordId,
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
 )
 
 fun BalanceAdjustmentEntity.toDto(): BackupAdjustment = BackupAdjustment(

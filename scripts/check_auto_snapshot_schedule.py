@@ -72,8 +72,9 @@ def main():
     if 'const val CURRENT: Int = 13' not in env:
         e.append('备份 CURRENT 13 MUST 不动（本批零改格式）')
     db = C('app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt')
-    if 'version = 13' not in db:
-        e.append('AppDatabase.version 13 MUST 不动（本批零改表）')
+# 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
+    if 'version = 13' not in db and 'version = 14' not in db:
+        e.append('AppDatabase.version MUST 为 13 或 14（第 149 批改表）')
 
     # ---- 文档留痕 ----
     for p, k in [

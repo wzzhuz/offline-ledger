@@ -536,6 +536,9 @@ class LedgerRepository @Inject constructor(
                 sourceId = it.sourceId,
                 tagNames = splitTagNames(it.tagNames),
                 description = it.description,
+                costCents = it.costCents, costRecordId = it.costRecordId,
+                costCategoryId = it.costCategoryId,
+                costRootCategoryId = it.costRootCategoryId,
                 deletedAt = it.deletedAt
             )
         },
@@ -1144,6 +1147,70 @@ class LedgerRepository @Inject constructor(
         id
     }
 
+    /**
+     * 第 149 批：本金回收（彩票类「先付成本、后收中奖款」）。
+     *
+     * 银行只有两条流水，账本 MUST 也恰好两条：成本 EXPENSE（B / t1 / 不计入收支）
+     * 与到账 INCOME（A / t2 / 自描述成本）。MUST NOT 生成 SETTLEMENT 或第三条流水。
+     * 净结果由 CostNet 在展示层派生：到账 > 成本为净收入、相等为零收入、
+     * 小于为净支出（支出 10 / 中奖 5 → 实际支出 5，本方法 MUST NOT 拒绝）。
+     * 金额恒正 Long 分；两账户同币种；两条流水同事务，失败整体回滚。
+     */
+    suspend fun insertNetIncomeWithCost(
+        costAccountId: Long,
+        costCents: Long,
+        costAtEpochMilli: Long,
+        costCategoryId: Long?,
+        incomeAccountId: Long,
+        incomeCents: Long,
+        incomeAtEpochMilli: Long,
+        incomeCategoryId: Long?,
+        note: String = ""
+    ): Long? = db.withTransaction {
+        if (costCents <= 0L || incomeCents <= 0L) return@withTransaction null
+        val costAccount = accountDao.byId(costAccountId) ?: return@withTransaction null
+        val incomeAccount = accountDao.byId(incomeAccountId) ?: return@withTransaction null
+        if (costAccount.currencyCode != incomeAccount.currencyCode) {
+            return@withTransaction null
+        }
+        val costLd = LedgerClock.fromEpochMilli(costAtEpochMilli)
+        val incomeLd = LedgerClock.fromEpochMilli(incomeAtEpochMilli)
+        val resolvedCost = withResolvedRoot(
+            RecordEntity(
+                type = RecordType.EXPENSE,
+                amountCents = costCents,
+                categoryId = costCategoryId,
+                fromAccountId = costAccountId,
+                timestamp = costAtEpochMilli,
+                localDate = costLd.localDate,
+                yearMonth = costLd.yearMonth,
+                note = note,
+                // 既有「不计入收支」能力：明细可见、余额照算、报表摘出。
+                excludeFromStats = true,
+                currencyCode = costAccount.currencyCode
+            )
+        )
+        val costId = recordDao.insert(resolvedCost)
+        val incomeEntity = RecordEntity(
+            type = RecordType.INCOME,
+            amountCents = incomeCents,
+            categoryId = incomeCategoryId,
+            toAccountId = incomeAccountId,
+            timestamp = incomeAtEpochMilli,
+            localDate = incomeLd.localDate,
+            yearMonth = incomeLd.yearMonth,
+            note = note,
+            costCents = costCents,
+            costRecordId = costId,
+            costCategoryId = costCategoryId,
+            costRootCategoryId = resolvedCost.rootCategoryId,
+            currencyCode = incomeAccount.currencyCode
+        )
+        val incomeId = recordDao.insert(withResolvedRoot(incomeEntity))
+        rebuildAllBalancesInternal()
+        incomeId
+    }
+
     private fun validateBudget(b: BudgetEntity) {
         require(b.name.isNotBlank()) { "预算名不能为空" }
         require(b.limitCents > 0L) { "预算限额必须大于 0" }
@@ -1694,7 +1761,11 @@ class LedgerRepository @Inject constructor(
                 "discountCents" to n(r.discountCents),
                 "feeCents" to n(r.feeCents),
                 "currencyCode" to r.currencyCode,
-                "tagKeys" to tagsForRecord
+                "tagKeys" to tagsForRecord,
+                "costCents" to n(r.costCents),
+                "costRowKey" to (r.costRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
+                "costCategoryKey" to categoryKey(r.costCategoryId),
+                "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId)
             )
         }
         val budgetRows = budgets.map { x ->

@@ -621,7 +621,7 @@ private fun MonthOverviewCard(
                     modifier = Modifier.weight(1f)
                 )
                 OverviewAmount(
-                    label = "收入", cents = overview.incomeCents,
+                    label = "收入", cents = overview.incomeDisplayCents,
                     color = LedgerColors.IncomeGreen,
                     modifier = Modifier.weight(1f)
                 )

@@ -199,7 +199,12 @@ object FullCsvPlanner {
                 tagNames = r["tagKeys"].orEmpty().split('|')
                     .mapNotNull { tagNames[it] }
                     .filter { it.isNotBlank() }
-                    .distinct()
+                    .distinct(),
+                costCents = r.nullableLong("costCents"),
+                costRecordId = if (r["costRowKey"].isNullOrBlank()) null
+                    else rowIds[r["costRowKey"]],
+                costCategoryId = idOf(categoryIds, r["costCategoryKey"]),
+                costRootCategoryId = idOf(categoryIds, r["costRootKey"])
             )
         }
     }

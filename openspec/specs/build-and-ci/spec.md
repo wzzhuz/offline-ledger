@@ -943,3 +943,10 @@ MUST NOT 加载流水实体到内存后分组。
 **理由**：第 4 批起 `check_stat_rules.py` 就是「统计口径唯一出口」的机械防线；
 第 13 批新增 4 条聚合必须一并登记，否则防线出现缺口，与指南 §7.1
 「新 DAO 方法 MUST 继续复用唯一口径」一致。
+
+
+## 第 149 批修订留痕：本金回收（add-net-income-with-cost）
+
+- CostNetTest 纯 JVM 单测、check_cost_recovery.py 静态契约、WRITE_METHODS 增写方法、双 workflow 挂载、版本 0.2.125。
+- 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
+- 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。

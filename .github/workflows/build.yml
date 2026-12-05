@@ -85,6 +85,7 @@ jobs:
           python3 scripts/check_stats_period_picker.py
           python3 scripts/check_refund_settlement.py
           python3 scripts/check_settlement_net_display.py
+          python3 scripts/check_cost_recovery.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

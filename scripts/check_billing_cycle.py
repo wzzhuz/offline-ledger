@@ -30,13 +30,14 @@ def main():
         if '"' + k + '"' not in ent: e.append("AccountEntity 缺列 " + k)
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许两者。
     # 第 132 批修订：锚点快照改表 → version 12→13；允许三者。
-    if not any(("version = %d," % v) in db for v in (11, 12, 13)):
-        e.append("Room version MUST 为 11 / 12 / 13")
+    if not any(("version = %d," % v) in db for v in (11, 12, 13, 14)):
+        e.append("Room version MUST 为 11 / 12 / 13 / 14 / 14")
     if "Migrations.ALL" in db and "emptyArray()" in read(MAIN + "data/local/Migrations.kt"):
         pass  # 测试期卸载重装，ALL 仍空是预期
     # 第 134 批：备份格式 CURRENT 12→13（零改表）。
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12, 13)):
-        e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12 / 13")
+# 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12, 13, 14)):
+        e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12 / 13 / 14 / 14 / 14")
     for k in ['billingDay', 'repaymentMode', 'repaymentValue',
               'billingDayIncluded', 'billingCycleEnabled']:
         if k not in dto: e.append("BackupAccount 缺字段 " + k)

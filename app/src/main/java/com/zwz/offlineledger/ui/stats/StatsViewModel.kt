@@ -18,6 +18,7 @@ import com.zwz.offlineledger.data.display.CategoryDisplay
 import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.engine.InsightData
 import com.zwz.offlineledger.engine.SettlementNet
+import com.zwz.offlineledger.engine.CostNet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -289,15 +290,36 @@ class StatsViewModel(
             val settleChild = recordDao.settlementByCategoryForCurrency(from, to, cc)
                 .associate { it.categoryId to it.totalCents }
             val settleTotal = recordDao.settlementTotalForCurrency(from, to, cc)
+            // 第 149 批：带成本 INCOME 的毛额 / 成本 / 按成本分类净支出。
+            // 成本支出 excludeFromStats=true 不进毛支出，到账已在 totalIncome，
+            // 所以收入展示值要换成净收入、支出展示值要补派生净支出、结余减成本。
+            val costTotals = recordDao.costTotalsForCurrency(from, to, cc)
+            val costRows = recordDao.costByCategoryForCurrency(from, to, cc)
+            fun costNetOf(rows: List<com.zwz.offlineledger.data.local.dao.CostCategoryRow>): Map<Long, Long> =
+                rows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+                    .groupBy { it.rootCategoryId ?: it.categoryId ?: 0L }
+                    .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
+            val costRoot = costNetOf(costRows.filter { it.rootCategoryId != null || it.categoryId != null })
+            val costChild = costRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+                .groupBy { it.categoryId ?: 0L }
+                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
+            val costNetExpense = CostNet.netExpense(costTotals.grossCents, costTotals.costCents)
+            val incomeDisplay = CostNet.incomeDisplay(
+                totalIncome, costTotals.grossCents, costTotals.costCents
+            )
             // 第 148 批：所有展示出口统一走 SettlementNet 单一真相。
             // 分类切片 / 预算仍是 ChartData.netSlices 局部钳制，一行不动。
-            val netTotal = SettlementNet.netExpense(totalExpense, settleTotal)
+            val netTotal = SettlementNet.netExpense(totalExpense, settleTotal) + costNetExpense
             val monthSettle = recordDao
                 .monthlySettlementsForCurrency(from, to, cc)
                 .associate { it.yearMonth to it.cents }
 
-            val roots = ChartData.netSlices(toSlices(rootRows, nameOf, colorOf), settleRoot)
-            val children = ChartData.netSlices(toSlices(childRows, nameOfChild, colorOf), settleChild)
+            val rootRowsWithCost = (rootRows + costRoot.toList())
+                .groupBy { it.first }.mapValues { (_, v) -> v.sumOf { it.second } }.toList()
+            val childRowsWithCost = (childRows + costChild.toList())
+                .groupBy { it.first }.mapValues { (_, v) -> v.sumOf { it.second } }.toList()
+            val roots = ChartData.netSlices(toSlices(rootRowsWithCost, nameOf, colorOf), settleRoot)
+            val children = ChartData.netSlices(toSlices(childRowsWithCost, nameOfChild, colorOf), settleChild)
             val check = ChartData.checkTotals(roots, children, netTotal)
 
             // 第 27 批：排行卡「点一级展开二级」复用已有 childSlices 聚合，
@@ -324,17 +346,26 @@ class StatsViewModel(
                 .associate { it.categoryId to it.totalCents }
             val mGrossChild = recordDao.expenseByCategoryForCurrency(ym, cc)
                 .associate { it.categoryId to it.totalCents }
+            val mCostTotals = recordDao.costTotalsForCurrency(ym, ym, cc)
+            val mCostRows = recordDao.costByCategoryForCurrency(ym, ym, cc)
+            val mCostRoot = mCostRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+                .groupBy { it.rootCategoryId ?: it.categoryId }
+                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
+            val mCostChild = mCostRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+                .groupBy { it.categoryId }
+                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
             val mNetTotal = (recordDao.totalExpenseForCurrency(ym, cc)
-                - recordDao.settlementTotalForCurrency(ym, ym, cc)).coerceAtLeast(0L)
+                - recordDao.settlementTotalForCurrency(ym, ym, cc)).coerceAtLeast(0L) +
+                CostNet.netExpense(mCostTotals.grossCents, mCostTotals.costCents)
             val budgetItems = budgetDao.active().map { b ->
                 val spent = when (b.scope) {
                     BudgetScope.TOTAL -> mNetTotal
                     BudgetScope.ROOT ->
-                        ((mGrossRoot[b.categoryId] ?: 0L) - (mSettleRoot[b.categoryId] ?: 0L))
-                            .coerceAtLeast(0L)
+                        ((mGrossRoot[b.categoryId] ?: 0L) + (mCostRoot[b.categoryId] ?: 0L)
+                            - (mSettleRoot[b.categoryId] ?: 0L)).coerceAtLeast(0L)
                     BudgetScope.CATEGORY ->
-                        ((mGrossChild[b.categoryId] ?: 0L) - (mSettleChild[b.categoryId] ?: 0L))
-                            .coerceAtLeast(0L)
+                        ((mGrossChild[b.categoryId] ?: 0L) + (mCostChild[b.categoryId] ?: 0L)
+                            - (mSettleChild[b.categoryId] ?: 0L)).coerceAtLeast(0L)
                 }
                 BudgetItem(b.id, b.name, b.limitCents, BudgetEngine.progress(b.limitCents, spent))
             }
@@ -343,12 +374,16 @@ class StatsViewModel(
                 val daySettle = recordDao
                     .dailySettlementsForCurrency(s.yearMonth, cc)
                     .associate { (it.localDate % 100) to it.cents }
+                val dayCost = recordDao.dailyCostsForCurrency(s.yearMonth, cc)
+                    .associate { (it.localDate % 100) to (it.grossCents to it.costCents) }
                 val byDay = recordDao.dailyTotalsForCurrency(s.yearMonth, cc)
                     .associate {
                         val day = it.localDate % 100
-                        day to (SettlementNet.netPoint(
+                        val (cg, cv) = dayCost[day] ?: (0L to 0L)
+                        day to ((SettlementNet.netPoint(
                             it.expenseCents, daySettle[day] ?: 0L
-                        ) to it.incomeCents)
+                        ) + CostNet.netExpense(cg, cv)) to
+                            (it.incomeCents - cg + CostNet.netIncome(cg, cv)))
                     }.toMutableMap()
                 // 纯退款日也补点：支出线画成 0、净结余线显示 +退款。
                 daySettle.keys.forEach { d ->
@@ -364,6 +399,8 @@ class StatsViewModel(
             // 让净结余线在纯退款月显示正流入；支出线由 ChartData.normalize 画成 0。
             val settleByYear = monthSettle.entries.groupBy { it.key / 100 }
                 .mapValues { (_, v) -> v.sumOf { it.value } }
+            val costByMonth = recordDao.monthlyCostsForCurrency(from, to, cc)
+                .associate { it.yearMonth to (it.grossCents to it.costCents) }
 
             // 第 23 批：多年视图复用同一条 monthlyTrendForCurrency 只读聚合，
             // 在纯 JVM 层按年归并，不新增 SQL、不跨币种混算。
@@ -375,8 +412,14 @@ class StatsViewModel(
                     val grossExp = yearTrend.filter {
                         it.yearMonth / 100 == y && it.type == "EXPENSE"
                     }.sumOf { it.totalCents }
+                    val yearCostRows = costByMonth.filter { it.key / 100 == y }.values
+                    val yearCostGross = yearCostRows.sumOf { it.first }
+                    val yearCostValue = yearCostRows.sumOf { it.second }
                     ChartData.YearPoint(
-                        y, inc, SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L)
+                        y,
+                        inc - yearCostGross + CostNet.netIncome(yearCostGross, yearCostValue),
+                        SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L) +
+                            CostNet.netExpense(yearCostGross, yearCostValue)
                     )
                 }
                 ChartData.fillYearlySeries(s.year, s.multiYearCount, rows)
@@ -391,8 +434,12 @@ class StatsViewModel(
                             .sumOf { it.totalCents }
                         val grossExp = yearTrend.filter { it.yearMonth == ymi && it.type == "EXPENSE" }
                             .sumOf { it.totalCents }
+                        val (cg, cv) = costByMonth[ymi] ?: (0L to 0L)
                         ChartData.MonthPoint(
-                            m, inc, SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L)
+                            m,
+                            inc - cg + CostNet.netIncome(cg, cv),
+                            SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L) +
+                                CostNet.netExpense(cg, cv)
                         )
                     }
                 )
@@ -447,12 +494,15 @@ class StatsViewModel(
                 topCounterparties = InsightData.topRows(cpItems, netTotal, 5),
                 topAccounts = InsightData.topRows(accItems, netTotal, 5),
                 rankChildren = childrenByRoot,
-                totalIncomeCents = totalIncome,
+                totalIncomeCents = incomeDisplay,
                 totalExpenseCents = netTotal,
                 grossExpenseCents = totalExpense,
                 settlementCents = settleTotal,
                 netExpenseCents = netTotal,
-                balanceCents = SettlementNet.balance(totalIncome, totalExpense, settleTotal),
+                balanceCents = CostNet.balance(
+                    SettlementNet.balance(totalIncome, totalExpense, settleTotal),
+                    costTotals.costCents
+                ),
                 budgetItems = budgetItems,
                 rootSlices = roots,
                 childSlices = children,

@@ -68,6 +68,11 @@ data class BackupRecord(
     val feeCents: Long? = null,
     /** 第 75 批：标签名列表；旧备份缺键解析为空列表。 */
     val tagNames: List<String> = emptyList(),
+    /** 第 149 批：本金回收四列，带默认值让旧备份缺键解析为 null。 */
+    val costCents: Long? = null,
+    val costRecordId: Long? = null,
+    val costCategoryId: Long? = null,
+    val costRootCategoryId: Long? = null,
     /** 第 134 批 P0：回收站原删除时间；v12 及更早备份缺键按「恢复时刻」兼容。 */
     val deletedAt: Long? = null
 )

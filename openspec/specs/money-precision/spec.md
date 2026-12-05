@@ -351,3 +351,10 @@ CSV 导出 SHALL 由 `Long` 分经 `BigDecimal` 换算成元两位小数，
 - **AND** 所有求和仍只取 `amountCents`，优惠不参与统计
 
 ---
+
+
+## 第 149 批修订留痕：本金回收（add-net-income-with-cost）
+
+- 金额恒正 Long 分；account 余额按银行原值；CostNet 派生净收入 / 零收入 / 净支出；结余 = 第 148 批结余 − 成本。
+- 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
+- 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。

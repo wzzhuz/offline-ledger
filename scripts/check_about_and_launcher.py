@@ -22,6 +22,13 @@ def main():
         e.append("AppFacts MUST 纯 JVM")
 
     # 第 133 批：关于页 MUST 用一个具体数字例子讲清「校准之后怎么用」。
+    # 第 149 批：本金回收举例（净收入 / 零收入 / 净亏损三种边界）
+    if '"本金回收怎么记" to' not in facts:
+        e.append("机制速查 MUST 新增「本金回收怎么记」举例")
+    for k in ["B 付款 10，A 到账 30", "统计只认净收入 20，支出 0",
+              "中奖 10 记零收入，中奖 5 记支出 5"]:
+        if k not in facts:
+            e.append("本金回收举例缺关键要素：" + k)
     if '"余额调整怎么用" to' not in facts:
         e.append("机制速查 MUST 新增「余额调整怎么用」举例")
     for k in ["也叫余额校准", "1,000.00", "998.50", "-1.50", "上次核对",

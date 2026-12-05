@@ -760,4 +760,51 @@ interface RecordDao {
     @Query("UPDATE records SET counterparty = :standard WHERE counterparty = :fragment")
     suspend fun replaceCounterparty(fragment: String, standard: String): Int
 
+    // ---- 第 149 批：本金回收只读聚合（既有 6 条收支 SQL 与 SETTLEMENT 聚合零改动）----
+    @Query("SELECT COALESCE(SUM(amountCents), 0) AS grossCents, COALESCE(SUM(costCents), 0) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm")
+    suspend fun costTotalsInRange(fromYm: Int, toYm: Int): CostTotalsRow
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) AS grossCents, COALESCE(SUM(costCents), 0) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :cc")
+    suspend fun costTotalsForCurrency(fromYm: Int, toYm: Int, cc: String): CostTotalsRow
+
+    @Query("SELECT localDate AS localDate, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm GROUP BY localDate")
+    suspend fun dailyCostsInRange(fromYm: Int, toYm: Int): List<DayCostRow>
+
+    @Query("SELECT localDate AS localDate, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth = :ym AND currencyCode = :cc GROUP BY localDate")
+    suspend fun dailyCostsForCurrency(ym: Int, cc: String): List<DayCostRow>
+
+    @Query("SELECT yearMonth AS yearMonth, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :cc GROUP BY yearMonth")
+    suspend fun monthlyCostsForCurrency(fromYm: Int, toYm: Int, cc: String): List<MonthCostRow>
+
+    @Query("SELECT costCategoryId AS categoryId, costRootCategoryId AS rootCategoryId, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :cc GROUP BY costCategoryId, costRootCategoryId")
+    suspend fun costByCategoryForCurrency(fromYm: Int, toYm: Int, cc: String): List<CostCategoryRow>
+
 }
+
+/** 第 149 批：带成本 INCOME 的区间毛额与成本，CostNet 的两个输入。 */
+data class CostTotalsRow(
+    @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
+    @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)
+
+/** 第 149 批：按日聚合，明细页日头扣减用。 */
+data class DayCostRow(
+    @androidx.room.ColumnInfo(name = "localDate") val localDate: Int,
+    @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
+    @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)
+
+/** 第 149 批：按月聚合，统计趋势线用。 */
+data class MonthCostRow(
+    @androidx.room.ColumnInfo(name = "yearMonth") val yearMonth: Int,
+    @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
+    @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)
+
+/** 第 149 批：按成本分类聚合，净支出归类用。 */
+data class CostCategoryRow(
+    @androidx.room.ColumnInfo(name = "categoryId") val categoryId: Long?,
+    @androidx.room.ColumnInfo(name = "rootCategoryId") val rootCategoryId: Long?,
+    @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
+    @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)

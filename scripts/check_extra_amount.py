@@ -75,8 +75,8 @@ def main():
     # 3. 升表口径
     m = re.search(r"version = (\d+)", db)
     # 第 132 批修订：锚点快照改表 → version 12→13。
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13):
-        errors.append("AppDatabase.version 应为 7~13（第132批升表为 13）")
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13, 14):
+        errors.append("AppDatabase.version 应为 7~14（第149批改表为 14）")
     if "emptyArray()" not in migrations:
         errors.append("Migrations.ALL 不再为空，与「测试数据不考虑迁移」口径冲突")
 

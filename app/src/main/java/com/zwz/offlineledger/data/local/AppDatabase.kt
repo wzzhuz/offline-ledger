@@ -87,7 +87,9 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 不注册 Migration，覆盖安装 v0.2.94 会开库失败，MUST 卸载重装并恢复备份。
     // 第 117 批 2A：accounts 增 billingCycleTimelineRaw 列 → version 12。
     // Migrations.ALL 仍空，覆盖安装 v0.2.95 会开库失败，MUST 卸载重装并恢复备份。
-    version = 13,  // 第 132 批：balance_adjustments 加锚点快照 3 列。稳定版前不注册
+    // 第 149 批：records / trash 增本金回收 4 列 → version 14。仍按稳定版前口径
+    // 不注册 Migration（ALL 仍为空），覆盖安装会开库失败，MUST 卸载重装、装前先导出。
+    version = 14,  // 第 132 批：balance_adjustments 加锚点快照 3 列。稳定版前不注册
                  // Migration（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
     exportSchema = false
 )
