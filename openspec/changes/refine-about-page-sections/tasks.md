@@ -8,8 +8,8 @@
 - [x] 0.1 阶段 0 五项对齐结论经使用者确认（四块分区 / 整行可点 / 压缩留白 / 案例含彩票与退款）
 - [x] 0.2 步骤 1 判定「需要建 change」并经使用者确认（change-id `refine-about-page-sections`）
 - [x] 0.3 一次性新建 `proposal.md` / `design.md` / `tasks.md` / `specs/*/spec.md`
-- [ ] 0.4 四件套经使用者确认后，推送前回显目标仓库与本地源目录并等确认
-- [ ] 0.5 推送后用 GitHub API 按 commit sha 逐文件比对
+- [x] 0.4 四件套经使用者确认；推送前已回显目标仓库与本地源目录
+- [x] 0.5 推送 `58ebf4a` 后 API 校验四件套顶层与 2 个 delta 模块齐全
 
 ## 1 数据层：AppFacts 拆案例 + 单一解析出口
 
@@ -52,6 +52,17 @@
 - [x] 5.2 活文档 §7.125 登记「展开卡 → 整行可点新页」与留白压缩教训
 - [x] 5.3 真机清单加 6 条；`openspec/project.md` 登记第 151 批
 - [x] 5.4 `defaultVersionName` / `EXPECTED_VERSION` → `0.2.127`
-- [ ] 5.5 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
-- [ ] 5.6 手动 release：`v0.2.127`、R8、坚果云 `/my-apps/offline-ledger-releases/`
-- [ ] 5.7 实测编号回填（不出包、不升版本）
+- [x] 5.5 push CI `47524304520` conclusion=success（静态检查 / 单测 / Debug / Release lintVital）
+- [x] 5.6 release `47524845742` success；tag `v0.2.127`；附件
+       `offline-ledger-v0.2.127-release-88c954f8.apk`；坚果云 step success
+- [x] 5.7 实测编号回填（不出包、不升版本）
+
+
+---
+
+## 真机确认回填（2026-12-05）
+
+- [x] 使用者回复「看到新包了，验证 ok」，按第 140 / 150 批口径
+      **组级确认，非逐条点验**：未逐条回报 8 项真机结果。
+- [x] 本轮只回填实测编号与确认状态：不出包、不升版本、不改代码。
+- [x] 本 change 仍在进行中，归档等使用者明确说「可以归档」再做。
