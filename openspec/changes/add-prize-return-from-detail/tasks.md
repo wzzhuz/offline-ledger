@@ -77,6 +77,9 @@
 
 - [x] 9.1 `openspec/project.md` 登记第 150 批；真机验收清单加 5 条
 - [x] 9.2 Release body 撤掉「必须卸载重装」，改为「零改表可直接覆盖安装」
-- [ ] 9.3 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
-- [ ] 9.4 手动触发 release：`v0.2.126`、R8、坚果云 `/my-apps/offline-ledger-releases/`
-- [ ] 9.5 实测编号回填（不出包、不升版本）
+- [x] 9.3 push CI 全绿：首次 run 47507762003 两个单测失败（跨月钳制 / CSV presetId），
+       已修；run 47508390273 conclusion=success（静态检查 / 单测 / Debug / Release lintVital）
+- [x] 9.4 release run 47509006667 success；tag `v0.2.126`；附件
+       `offline-ledger-v0.2.126-release-4d9435b2.apk`；坚果云 step success、
+       metrics 制品名 `nsfalse` 未跳过；Release body 已写明「零改表可直接覆盖安装」
+- [x] 9.5 实测编号回填（不出包、不升版本）
