@@ -91,7 +91,7 @@ def main():
     if "第 142 批修订" not in spec or "全量 CSV 包导出与清库重建" not in spec:
         e.append("backup-restore 主 spec 缺第 142 批修订 Requirement")
     for rel in ("proposal.md", "design.md", "tasks.md", "specs/backup-restore/spec.md"):
-        if not (ROOT / "openspec/changes/full-csv-roundtrip" / rel).exists():
+        if not (ROOT / "openspec/changes/archive/2026-12-04-full-csv-roundtrip" / rel).exists():
             e.append("四件套缺：" + rel)
     for rel in (
         "app/src/test/java/com/zwz/offlineledger/backup/csv/FullCsvCodecTest.kt",

@@ -30,7 +30,8 @@ def main():
     # 把「0」写成永久断言会把正常开发流程判成回归（第 141 批 design 登记的
     # 「活跃期 vs 归档期语义相反」教训）。守护改为：只允许白名单当期批次，
     # 且四件套齐全；历史 17 个 change 回流一律报错。
-    CURRENT_ACTIVE = {"full-csv-roundtrip": "第 142 批当期"}
+    # 第 144 批：full-csv-roundtrip 已归档，活跃重新归 0。
+    CURRENT_ACTIVE = {}
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
     for n in active:
@@ -44,7 +45,7 @@ def main():
         if not (d / "specs").is_dir():
             e.append("当期活跃 change 缺 specs/：%s" % n)
 
-    # ---- 2. 17 个归档目录四件套齐 ----
+    # ---- 2. 18 个归档目录四件套齐 ----
     for n in NAMES:
         d = CH / "archive" / (DATE + "-" + n)
         if not d.is_dir():
@@ -96,7 +97,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 / 归档 17 / 主 spec 零重复标题 / "
+    print("check_archive_state: PASS（活跃 0 / 归档 18 / 主 spec 零重复标题 / "
           "脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 

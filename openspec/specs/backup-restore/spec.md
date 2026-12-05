@@ -1474,3 +1474,16 @@ MUST NOT 再暴露到 UI。读到**旧 16 列 CSV** 时 SHALL 明确提示
 
 - **WHEN** 恢复第 134 批的裸 `.olbk`、第 142 批前的 `.ledgerbak`，或用「导入账单」吃第三方 CSV
 - **THEN** 三者行为与本批前一致；只有自有旧 CSV 回灌被移除
+
+
+---
+
+## 第 144 批归档（活跃 change 1 → 0）
+
+`full-csv-roundtrip` 四件套与 delta 全文移入
+`openspec/changes/archive/2026-12-04-full-csv-roundtrip/`，留痕不删。
+归档时逐条核对 delta 5 条 Requirement：**全部已在第 142 / 143 批修订章节落地**，
+因此按第 141 批保守策略**零覆盖、零新增 Requirement**，不把旧结论写回去。
+主 spec 零重复标题由 `check_archive_state.py` 守护。
+真机 6.11–6.17 按使用者「验证 ok」组级确认回填 `[x]`。
+本轮不改代码、不升版本、不出包；`v0.2.120` 仍是最新 Release。

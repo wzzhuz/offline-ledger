@@ -4141,3 +4141,12 @@ tag `v0.2.119`，附件 3,755,664 B；实现 commit `23e8cc8b`。
 tag `v0.2.120`，附件 `offline-ledger-v0.2.120-release-3c9217e3.apk` 3,755,664 B，
 坚果云 step 21 success。实现期两处编译错误（重复 import / 函数体用 context 但签名没带）
 与一次 pyc 误推均已在本地自查补记，最终 HEAD 单次全绿。真机七项留 `[ ]`。
+
+
+## 第 144 批：归档 full-csv-roundtrip（v0.2.120 不变）
+
+使用者「验证 ok，可以归档了」。活跃 change 1 → 0；delta 5 条 Requirement
+全部已在主 spec 第 142/143 批章节落地，零覆盖零追加；四件套移入
+`archive/2026-12-04-full-csv-roundtrip/`；`check_full_csv.py` 路径迁移、
+`check_archive_state.py` 白名单翻转回活跃 0 且 NAMES 扩到 18 个。
+真机七项组级回填 `[x]`。不出包、不升版本，最新仍是 `v0.2.120`。
