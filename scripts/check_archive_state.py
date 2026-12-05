@@ -37,6 +37,7 @@ def main():
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
         "add-net-income-with-cost": "第 149 批当期",
+        "add-prize-return-from-detail": "第 150 批当期",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
