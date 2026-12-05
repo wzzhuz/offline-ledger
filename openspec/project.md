@@ -4150,3 +4150,15 @@ tag `v0.2.120`，附件 `offline-ledger-v0.2.120-release-3c9217e3.apk` 3,755,664
 `archive/2026-12-04-full-csv-roundtrip/`；`check_full_csv.py` 路径迁移、
 `check_archive_state.py` 白名单翻转回活跃 0 且 NAMES 扩到 18 个。
 真机七项组级回填 `[x]`。不出包、不升版本，最新仍是 `v0.2.120`。
+
+
+## 第 145 批：统计页接回公共年月浮层（v0.2.121）
+
+使用者「统计页只能 ◀▶、明细页能选年月，能不能 / 应不应该做成公共组件」。
+核查结论：**组件早就有了**——`YearMonthPickerDialog` 是第 41 批公共浮层，
+统计页是第 125 批压标题行时摘掉的。本批只把它接回，不新建第二套抽象。
+
+`9aad2f22` push CI `47454162304` 全绿；release `47455004087` 全绿，
+tag `v0.2.121`，附件 `offline-ledger-v0.2.121-release-9aad2f22.apk` 3,755,664 B，
+坚果云 step 21 success。新建 change `stats-period-picker`，真机七项留 `[ ]`。
+零改表、零改统计口径、`v0.2.120` 可直接覆盖。

@@ -39,3 +39,20 @@
 - [ ] 5.5 `◀ / ▶` 相邻切换零回归；⋮ 内「月度 / 年度 / 多年」与币种切换零回归
 - [ ] 5.6 取消 / 点外部关闭不刷新数据、不改 mode
 - [ ] 5.7 明细页月份条、记一笔日期、筛选面板起止日期三处 picker 零回归
+
+
+## 第 145 批实测编号（v0.2.121 已发）
+
+| 项 | 值 |
+|---|---|
+| 实现 commit | `9aad2f22`（13 改 / 5 新增 / 0 删除） |
+| push CI | `47454162304` 全绿（单测 / Debug APK / Release lintVital / 静态检查） |
+| 制品清理 | `47454162262` 全绿 |
+| release | `47455004087` 全绿（R8 / 单测 / 静态检查 / 签名 / tag 与 Release / **坚果云 step 21 success**） |
+| tag | `v0.2.121` |
+| 附件 | `offline-ledger-v0.2.121-release-9aad2f22.apk`（**3,755,664 B**，与 v0.2.114–120 同量级） |
+| Release 页 | https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.121 |
+
+**单次提交、零修复、零实现期 FAIL**：本地先跑全量静态（含未挂载脚本）、
+`yaml.safe_load` 双 workflow、以及新脚本自查，推上去 Kotlin/Compose 一次编译通过。
+版本号按 P3-a 只改 `gradle` + `version_contract` 两处，29 个脚本零改动。
