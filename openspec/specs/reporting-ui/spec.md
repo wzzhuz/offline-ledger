@@ -4243,3 +4243,12 @@ MUST NOT 因此升备份 `CURRENT`。重启回默认 5 年。
 - **THEN** 文案描述的路径与真机「记一笔 → 详情页并列入口」一致
 
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：记一笔新增「本金回收」入口（第 149 批）。
+
+
+## 第 151 批修订留痕：关于页四块分区（refine-about-page-sections）
+
+- 关于页四块分区：版本说明 / 机制说明 / 案例 / 常见问题；版本与权限收进第一块，机制标题由「机制速查」改名。
+- 所有条目整行可点进同一套 `AboutDetailScreen`，路由 `about-detail/{group}/{index}`；MUST NOT 残留 `ExpandableCard` / 「展开」小按钮。
+- 详情页正文 MUST 用 `bodyLarge`；行距压缩但触控高度保底 40dp；`AppFacts` 新增 `CASE_STUDIES` 三条与 `resolve` 四块单一出口。
+- 理由：使用者真机反馈版本与权限混在机制里、展开按钮点区太小、行留白过大、案例缺位；换页后长文才有足够宽度与字号。
+- 实施批次 v0.2.127；`AppFacts` 纯 JVM 口径、`CATEGORY_PRIORITY` 单一真相、`BuildConfig.VERSION_NAME` 版本号来源、DB version 14 零改表。

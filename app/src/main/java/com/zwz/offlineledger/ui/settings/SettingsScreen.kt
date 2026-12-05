@@ -89,7 +89,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
         // 第 108 批：隐私基线搬进「关于」页，设置页不再重复一整段灰字。
         SettingGroupCard(
             title = "关于",
-            summary = "版本 / 隐私基线 / 机制速查 / 常见问题"
+            summary = "版本说明 / 机制说明 / 案例 / 常见问题"
         ) { onOpen("about") }
 
         Spacer(modifier = Modifier.padding(bottom = 12.dp))

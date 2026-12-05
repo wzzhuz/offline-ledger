@@ -36,7 +36,7 @@
 从 `MECHANISMS` 移到 `CASE_STUDIES`，并新增：
 `resolve` 四个 group 各自可解析、未知 group 与越界 index 返回 null、
 三条案例各 6~9 行且每行 ≤28 字、关键数字齐全。
-`MECHANISMS.size == 12` / `CASE_STUDIES.size == 3` / `FAQS.size == 6`
+`MECHANISMS.size == 11` / `CASE_STUDIES.size == 3` / `FAQS.size == 6`
 SHALL 有显式断言。
 
 `check_kotlin_strings.py` SHALL 保持零奇数引号（转义 `\n` 口径不变）。

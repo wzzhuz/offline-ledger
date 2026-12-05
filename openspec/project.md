@@ -4211,3 +4211,13 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
   5 条 REMOVED 不进；6 份第 149 批留痕改写为「历史留痕（已推翻）」。
 - `check_archive_state.py` 新增「主 spec MUST 已合入」断言，防「只挪目录不合并」。
 - 本轮只归档与合并 spec：不出包、不升版本、不改代码。
+
+
+## 第 151 批登记（关于页四块分区 / v0.2.127）
+
+- 版本说明 / 机制说明 / 案例 / 常见问题四块；版本与权限收进第一块。
+- 所有条目整行可点进同一套 `AboutDetailScreen`，`ExpandableCard` 与小按钮作废。
+- `AppFacts` 拆出 `CASE_STUDIES`（中奖返款 / 报销退款 / 余额调整）与
+  `resolve(group, index)` 四块单一出口；纯 JVM 口径不变。
+- 行留白压缩但触控高度保底 40dp；静态契约整体翻转并锁住副文案。
+- 零改表（DB version 14）→ 可直接覆盖安装。

@@ -1009,3 +1009,11 @@ MUST NOT 把旧边界锁成永久规则。
 - **THEN** 两者 conclusion 均为 success，坚果云 step 未跳过
 
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：check_cost_recovery.py 锁双录页结构（第 149 批）。
+
+
+## 第 151 批修订留痕：关于页四块分区（refine-about-page-sections）
+
+- `check_about_and_launcher.py` 关于页断言整体翻转：正面锁四块标题 / 整行 clickable / bodyLarge / 新路由，反面主动拦 `ExpandableCard` / 「展开」/「收起」/「机制速查」。
+- `AppFactsTest` 新增 resolve 四 group 与越界、三条案例短行测试；版本升 0.2.127，双 workflow 挂载不变。
+- 理由：使用者真机反馈版本与权限混在机制里、展开按钮点区太小、行留白过大、案例缺位；换页后长文才有足够宽度与字号。
+- 实施批次 v0.2.127；`AppFacts` 纯 JVM 口径、`CATEGORY_PRIORITY` 单一真相、`BuildConfig.VERSION_NAME` 版本号来源、DB version 14 零改表。

@@ -3,7 +3,7 @@
 ## 1 现状核查（本地 HEAD `0bf5867`）
 
 - `AboutScreen.kt`：`Card` 顶部放版本 + 离线说明 + `PRIVACY_BASELINE`；
-  「机制速查」14 条与「常见问题」6 条都用私有 `ExpandableCard`
+  「机制速查」13 条与「常见问题」6 条都用私有 `ExpandableCard`
   （`TextButton` + `expanded` state + `bodySmall` 正文）。
 - `AppFacts.kt`：纯 JVM；`CATEGORY_PRIORITY` / `PRIVACY_BASELINE` /
   `MECHANISMS`（14） / `FAQS`（6）。「余额调整怎么用」「中奖返款怎么记」
@@ -23,7 +23,7 @@
 const val VERSION_NOTES = "纯本地离线记账，不依赖账号与云服务。\n" +
     "版本、权限与隐私基线都在这里。"      // 版本号由 UI 从 BuildConfig 读
 
-val MECHANISMS: List<Pair<String, String>> = listOf(/* 12 条，文案零改动 */)
+val MECHANISMS: List<Pair<String, String>> = listOf(/* 11 条，文案零改动 */)
 val CASE_STUDIES: List<Pair<String, String>> = listOf(
     "中奖返款怎么记" to ...,     // 从 MECHANISMS 平移
     "报销 / 退款怎么记" to ...,  // 新增
@@ -93,7 +93,7 @@ composable("about-detail/{group}/{index}") { entry ->
 | 底部说明 | `padding(top=12, bottom=20)` | `padding(top=8, bottom=12)` |
 | 版本说明区块 | 一张 `Card` 里 4 行文字 | 一行整行可点（同其他三块） |
 
-行高从约 56dp 降到约 40dp；22 条条目累计省下约 350dp 纵向滚动。
+行高从约 56dp 降到约 40dp；21 条条目累计省下约 350dp 纵向滚动。
 
 ## 5 案例文案（§7.114）
 
@@ -169,7 +169,7 @@ composable("about-detail/{group}/{index}") { entry ->
 |---|---|
 | 放大「展开」TextButton | 点区仍局限右侧一小块，正文仍 `bodySmall` 挤在 Card 里 |
 | 展开区改全宽点击（不换页） | 长文受卡片宽度限制，8 行案例会挤成一团；字号仍不敢放大 |
-| 每条目各建一个详情页 | 22 个 composable + 22 条路由，维护爆炸，且会复制文案 |
+| 每条目各建一个详情页 | 21 个 composable + 21 条路由，维护爆炸，且会复制文案 |
 | 把正文放进路由参数 | 中文 + `\n` + 长文本的 URL 编码坑，且绕开单一真相 |
 | 案例塞回机制列表 | 又混一起，正是使用者第 1 点要解决的 |
 | 版本号写进 `AppFacts` | 破坏纯 JVM；`BuildConfig` 才是唯一来源，发版必漂 |

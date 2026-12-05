@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第 108 批：三段式关于页 + 自有自适应图标 静态契约。"""
+"""第 108 批：自有自适应图标；第 151 批：关于页四块分区 + 整行可点新页 静态契约。"""
 from version_contract import EXPECTED_VERSION, gradle_matches
 import pathlib, sys
 
@@ -21,36 +21,65 @@ def main():
     if "import android" in facts or "androidx" in facts:
         e.append("AppFacts MUST 纯 JVM")
 
-    # 第 133 批：关于页 MUST 用一个具体数字例子讲清「校准之后怎么用」。
-    # 第 149 批：本金回收举例（净收入 / 零收入 / 净亏损三种边界）
-    if '"中奖返款怎么记" to' not in facts:
-        e.append("机制速查 MUST 改为「中奖返款怎么记」举例")
-    for k in ["买彩票先付 10 元", "没中奖就结束", "中奖了进这笔的详情页",
-              "统计只认净收入 20，支出 0", "中奖 10 记零收入，中奖 5 记支出 5"]:
+    # ---- 第 151 批：案例独立成块、四块单一解析出口 ----
+    for k in ["const val VERSION_NOTES", "const val GROUP_VERSION",
+              "const val GROUP_MECHANISM", "const val GROUP_CASE",
+              "const val GROUP_FAQ", "fun resolve(group: String, index: Int)",
+              "val CASE_STUDIES", "MECHANISMS.getOrNull(index)",
+              "CASE_STUDIES.getOrNull(index)", "FAQS.getOrNull(index)"]:
         if k not in facts:
-            e.append("中奖返款举例缺关键要素：" + k)
+            e.append("AppFacts 缺第 151 批锚点：" + k)
+    # 两条举例 MUST 从机制移到案例；机制文案本身零改动
+    mech = facts.split("val MECHANISMS", 1)[1].split("val CASE_STUDIES", 1)[0]
+    for bad in ["中奖返款怎么记", "余额调整怎么用"]:
+        if bad in mech:
+            e.append("MECHANISMS MUST NOT 再混案例：" + bad)
+    cases = facts.split("val CASE_STUDIES", 1)[1].split("val FAQS", 1)[0]
+    for k in ["中奖返款怎么记", "报销 / 退款怎么记", "余额调整怎么用",
+              "买彩票先付 10 元", "没中奖就结束",
+              "统计只认净收入 20，支出 0", "中奖 5 记支出 5",
+              "垫付 100 元，报销到账 100", "剩余可报 40", "统计支出 0，收入不增加",
+              "也叫余额校准", "1,000.00", "998.50", "-1.50", "上次核对",
+              "撤销", "彻底删除"]:
+        if k not in cases:
+            e.append("案例缺关键要素：" + k)
     if '"本金回收怎么记" to' in facts:
         e.append("旧双录页文案 MUST 清除")
-    if '"余额调整怎么用" to' not in facts:
-        e.append("机制速查 MUST 新增「余额调整怎么用」举例")
-    for k in ["也叫余额校准", "1,000.00", "998.50", "-1.50", "上次核对",
-             "撤销", "彻底删除"]:
-        if k not in facts:
-            e.append("余额调整举例缺关键要素：" + k)
-    if facts.count("\\n") < 6 and "余额调整怎么用" in facts:
-        e.append("举例 MUST 拆成短行（转义换行），MUST NOT 堆成一大段")
+    if facts.count("\\n") < 12:
+        e.append("案例 MUST 拆成短行（转义换行），MUST NOT 堆成一大段")
     # MUST NOT 把完整设计口径搬进关于页（第 108 批单一真相约束）
-    if "尾差阈值" in facts or "hasAnchorSnapshot" in facts:
-        e.append("关于页 MUST NOT 承载阈值 / 快照字段等设计口径")
+    for bad in ["尾差阈值", "hasAnchorSnapshot", "deduction", "costRowKey"]:
+        if bad in facts:
+            e.append("关于页 MUST NOT 承载设计口径：" + bad)
 
+    # ---- 第 151 批：关于页四块 + 整行可点 + 详情页 ----
     about = read(MAIN + "ui/settings/AboutScreen.kt")
-    for k in ["BuildConfig.VERSION_NAME", "AppFacts.PRIVACY_BASELINE",
-              "AppFacts.MECHANISMS", "AppFacts.FAQS", "机制速查", "常见问题",
-              "ExpandableCard", "SettingsPageTopBar"]:
+    for k in ["BuildConfig.VERSION_NAME", "AppFacts.MECHANISMS",
+              "AppFacts.CASE_STUDIES", "AppFacts.FAQS", "AppFacts.GROUP_VERSION",
+              "AppFacts.GROUP_MECHANISM", "AppFacts.GROUP_CASE", "AppFacts.GROUP_FAQ",
+              '"版本说明"', '"机制说明"', '"案例"', '"常见问题"',
+              ".clickable(onClick = onClick)", "ListDivider()",
+              "SettingsPageTopBar", "onOpenDetail: (String, Int) -> Unit"]:
         if k not in about:
             e.append("AboutScreen 缺: " + k)
+    for bad in ["ExpandableCard", '"展开"', '"收起"', '"机制速查"',
+                "mutableStateOf(false)"]:
+        if bad in about:
+            e.append("关于页 MUST NOT 残留旧交互：" + bad)
     if "0.2." in about:
         e.append("关于页 MUST NOT 硬编码版本号")
+
+    detail = read(MAIN + "ui/settings/AboutDetailScreen.kt")
+    for k in ["AppFacts.resolve(group, index)", "bodyLarge", "SettingsPageTopBar",
+              '"内容不存在"', "AppFacts.PRIVACY_BASELINE",
+              "versionName: String", '"版本 " + versionName']:
+        if k not in detail:
+            e.append("AboutDetailScreen 缺: " + k)
+    app = read(MAIN + "ui/LedgerApp.kt")
+    if 'composable("about-detail/{group}/{index}")' not in app:
+        e.append("NavHost 缺 about-detail 路由")
+    if "versionName = BuildConfig.VERSION_NAME" not in app:
+        e.append("NavHost MUST 传 BuildConfig.VERSION_NAME 进详情页")
 
     # 口径单一真相：规则页与提示词 MUST 引用常量，不得再写一份完整链
     act = read(MAIN + "ui/intake/TextIntakeActivity.kt")
@@ -73,6 +102,10 @@ def main():
         e.append("设置一级缺「关于」卡")
     if "隐私基线：不声明 INTERNET" in settings:
         e.append("隐私基线 MUST 搬进关于页，设置页不再重复")
+    if "机制速查" in settings:
+        e.append("设置一级「关于」卡副文案 MUST 随四块分区更新")
+    if "版本说明 / 机制说明 / 案例 / 常见问题" not in settings:
+        e.append("设置一级「关于」卡副文案缺四块标题")
     app = read(MAIN + "ui/LedgerApp.kt")
     if 'composable("about")' not in app or "AboutScreen(" not in app:
         e.append("NavHost 未接 about 路由")
@@ -124,7 +157,9 @@ def main():
     else:
         t = test.read_text(encoding="utf-8")
         for k in ["priorityChainIsSingleTruth", "mechanismsEmbedPriority", "noAndroidImport",
-                  "balanceAdjustmentExampleIsShortAndConcrete"]:
+                  "balanceAdjustmentExampleIsShortAndConcrete",
+                  "caseStudiesAreIndependentAndConcrete",
+                  "resolveCoversFourGroupsAndBounds"]:
             if k not in t:
                 e.append("单测未覆盖: " + k)
 
@@ -144,7 +179,8 @@ def main():
             print("  FAIL", x)
         print("check_about_and_launcher: %d 项失败" % len(e))
         return 1
-    print("check_about_and_launcher: PASS（三段式关于页 / 口径单一真相 / 自适应矢量图标 / 双入口可区分 / 版本 " + EXPECTED_VERSION + "）")
+    print("check_about_and_launcher: PASS（四块分区 / 整行可点新页 / 三条案例 / "
+          "resolve 单一出口 / 口径单一真相 / 自适应矢量图标 / 版本 " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

@@ -62,6 +62,9 @@ import com.zwz.offlineledger.ui.settings.CounterpartyCleanupScreen
 import com.zwz.offlineledger.ui.settings.PreferenceSettingsScreen
 import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
 import com.zwz.offlineledger.ui.settings.AboutScreen
+import com.zwz.offlineledger.ui.settings.AboutDetailScreen
+import com.zwz.offlineledger.core.AppFacts
+import com.zwz.offlineledger.BuildConfig
 import com.zwz.offlineledger.ui.settings.SettingsScreen
 import com.zwz.offlineledger.ui.settings.SnapshotSettingsScreen
 import com.zwz.offlineledger.ui.settings.TagManagerScreen
@@ -272,8 +275,25 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("settings") {
                 SettingsScreen(onOpen = { route -> navController.navigate(route) })
             }
-            // 第 108 批：三段式「关于」独立页，版本号从 BuildConfig 读。
-            composable("about") { AboutScreen(onBack = { goBack() }) }
+            // 第 151 批：关于页四块分区，整行可点进同一套详情页。
+            composable("about") {
+                AboutScreen(
+                    onBack = { goBack() },
+                    onOpenDetail = { group, index ->
+                        navController.navigate("about-detail/$group/$index")
+                    }
+                )
+            }
+            composable("about-detail/{group}/{index}") { entry ->
+                val group = entry.arguments?.getString("group") ?: AppFacts.GROUP_VERSION
+                val index = entry.arguments?.getString("index")?.toIntOrNull() ?: 0
+                AboutDetailScreen(
+                    group = group,
+                    index = index,
+                    versionName = BuildConfig.VERSION_NAME,
+                    onBack = { goBack() }
+                )
+            }
             composable("backup") {
                 BackupSettingsScreen(
                     onBack = { goBack() },
