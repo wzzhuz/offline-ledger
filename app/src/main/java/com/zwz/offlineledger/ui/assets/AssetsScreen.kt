@@ -87,8 +87,10 @@ import com.zwz.offlineledger.ui.components.AmountMask
 import com.zwz.offlineledger.ui.components.rememberKeyedReorder
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -1214,9 +1216,15 @@ fun EditAccountDialog(
         }
     }
     var showPreset by remember { mutableStateOf(false) }
+    // 第 153 批：已导入的本机图标网格，与预置网格互斥。
+    var showLocal by remember { mutableStateOf(false) }
+    var localRefs by remember { mutableStateOf(emptyList<String>()) }
     var showCurrencySheet by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        localRefs = withContext(Dispatchers.IO) { AccountCustomIcons.listRefs(context) }
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -1224,7 +1232,10 @@ fun EditAccountDialog(
         AccountCustomIcons.import(context, uri)
             .onSuccess {
                 collectOldCustom(iconRef)
-                iconRef = it; importError = null; showPreset = false
+                iconRef = it
+                // 第 153 批：新 ref 立刻进「本机」网格，不用重开对话框。
+                localRefs = localRefs + it
+                importError = null; showPreset = false; showLocal = false
             }
             .onFailure {
                 val msg = it.message ?: "导入失败，请换透明底 PNG / WebP，或纯色背景图片"
@@ -1420,9 +1431,19 @@ fun EditAccountDialog(
                         }
                         Row(modifier = Modifier.fillMaxWidth()) {
                             TextButton(
-                                onClick = { showPreset = !showPreset },
+                                onClick = {
+                                    showLocal = false
+                                    showPreset = !showPreset
+                                },
                                 modifier = Modifier.weight(1f)
                             ) { Text(if (showPreset) "收起预置" else "预置") }
+                            TextButton(
+                                onClick = {
+                                    showPreset = false
+                                    showLocal = !showLocal
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (showLocal) "收起本机" else "本机") }
                             TextButton(
                                 onClick = { importLauncher.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
                                 modifier = Modifier.weight(1f)
@@ -1430,7 +1451,9 @@ fun EditAccountDialog(
                             TextButton(
                                 onClick = {
                                     collectOldCustom(iconRef)
-                                    iconRef = null; showPreset = false; importError = null
+                                    iconRef = null
+                                    showPreset = false; showLocal = false
+                                    importError = null
                                 },
                                 modifier = Modifier.weight(1f)
                             ) { Text("自动") }
@@ -1477,6 +1500,51 @@ fun EditAccountDialog(
                                 }
                             }
                         }
+                        // 第 153 批：已导入图标网格。与预置同构，点选直接复用 ref，
+                        // MUST NOT 生成新文件；不套内层滚动（外层全页滚动已能带到）。
+                        if (showLocal) {
+                            if (localRefs.isEmpty()) {
+                                Text(
+                                    "还没有本机图标，先点「导入图片」添加。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            } else {
+                                localRefs.chunked(5).forEach { row ->
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        row.forEach { ref ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 44.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(
+                                                        if (iconRef == ref)
+                                                            LedgerColors.Primary.copy(alpha = 0.12f)
+                                                        else Color.Transparent
+                                                    )
+                                                    .clickable {
+                                                        collectOldCustom(iconRef)
+                                                        iconRef = ref
+                                                        showLocal = false
+                                                        importError = null
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                AccountIconBox(
+                                                    name = "",
+                                                    cardKind = null,
+                                                    iconKey = null,
+                                                    iconRef = ref,
+                                                    size = 30
+                                                )
+                                            }
+                                        }
+                                        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
                         // 第 111 批 3A：删除入口。只对 custom 显示，回退自动识别；
                         // 文件不在这里删，随保存成功才删（取消 MUST NOT 留悬空引用）。
                         if (iconRef?.startsWith("custom:") == true) {
@@ -1484,6 +1552,7 @@ fun EditAccountDialog(
                                 onClick = {
                                     collectOldCustom(iconRef)
                                     iconRef = null
+                                    showLocal = false
                                     importError = null
                                 },
                                 modifier = Modifier.fillMaxWidth()

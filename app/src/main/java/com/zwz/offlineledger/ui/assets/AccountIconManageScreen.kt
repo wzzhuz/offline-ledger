@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,7 @@ import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.settings.SettingsPageTopBar
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,6 +49,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AccountIconManageScreen(onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { LedgerDi.entryPoint(context).accountDao() }
     var tick by remember { mutableStateOf(0) }
     var refs by remember { mutableStateOf(emptyList<String>()) }
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
@@ -77,6 +81,7 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
                 Text("本机导入图标", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "共 " + refs.size + " 个文件 · " + unused.size + " 个未使用。" +
+                        "同一图标可给多个账户用，不会重复落盘；" +
                         "预制 26 个银行 / 平台图标随 APK 内置，不在此列。",
                     style = MaterialTheme.typography.bodySmall,
                     color = LedgerColors.Neutral
@@ -96,8 +101,11 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
                 )
                 if (unused.isNotEmpty()) {
                     TextButton(onClick = {
-                        unused.forEach { AccountCustomIcons.delete(context, it) }
-                        tick++
+                        // 第 153 批：统一出口，逐个按最新引用计数判定。
+                        scope.launch {
+                            unused.forEach { AccountCustomIcons.deleteIfUnused(context, it, dao) }
+                            tick++
+                        }
                     }) { Text("清理全部未使用（" + unused.size + "）", color = LedgerColors.ExpenseRed) }
                 }
             }
@@ -106,7 +114,8 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         if (refs.isEmpty()) {
             Text(
-                "还没有导入过本机图标。到账户详情 → ⋮ → 编辑 → 导入图片添加。",
+                "还没有导入过本机图标。到账户详情 → ⋮ → 编辑 → 导入图片添加；" +
+                    "已有图标可在其他账户的「本机」里直接选用。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = LedgerColors.Neutral
             )
@@ -140,8 +149,10 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
                         }
                         if (users.isEmpty()) {
                             TextButton(onClick = {
-                                AccountCustomIcons.delete(context, ref)
-                                tick++
+                                scope.launch {
+                                    AccountCustomIcons.deleteIfUnused(context, ref, dao)
+                                    tick++
+                                }
                             }) { Text("删除", color = LedgerColors.ExpenseRed) }
                         } else {
                             Text(
@@ -156,8 +167,9 @@ fun AccountIconManageScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "被使用的图标请到对应账户详情 → ⋮ → 编辑 → 「移除本机图标」换掉，" +
-                "保存后文件会自动清理；这里不直接删，避免留下悬空引用。",
+            "换掉某个账户的图标不会删文件；最后一个账户也换掉后，" +
+                "文件才会在「清理全部未使用」里出现。这里按当前引用计数判定，" +
+                "不会留下悬空引用。",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral,
             modifier = Modifier.padding(top = 12.dp, bottom = 20.dp)

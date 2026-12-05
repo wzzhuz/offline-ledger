@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.zwz.offlineledger.core.icon.IconFormat
 import com.zwz.offlineledger.core.icon.IconImagePolicy
+import com.zwz.offlineledger.core.icon.IconRefPolicy
+import com.zwz.offlineledger.data.local.dao.AccountDao
 import java.io.File
 import java.util.UUID
 
@@ -50,6 +52,9 @@ import java.util.UUID
  * 文件落在应用私有 `filesDir/account-icons/`，不随 APK 分发。
  * 第 134 批起：不进加密主备份 DTO，但导出到文件夹时可选打成同目录
  * 同名 `.icons.zip` 明文伴随包；图标是可选增强，漏拷只降级关联、不阻断数据恢复。
+ * 第 153 批：同一 `custom:` 引用可给多个账户复用；删文件 MUST 走
+ * `deleteIfUnused` 引用计数出口，MUST NOT 再无条件删。
+ *
  * 第 111 批新增 `listRefs` 与「移除本机图标」入口，换图标 / 删账户会同步清旧文件，
  * 也可以在「记账配置 → 账户图标」里集中查看引用并清理未使用文件。
  */
@@ -273,8 +278,29 @@ object AccountCustomIcons {
         }.getOrNull()
     }
 
-    fun delete(context: Context, ref: String) {
+    /**
+     * 第 153 批：降为 private。调用方 MUST NOT 再直接删文件 —— 共享后
+     * 无条件删会让其他账户的图标变空白。唯一出口是 deleteIfUnused。
+     */
+    private fun delete(context: Context, ref: String) {
         if (!ref.startsWith("custom:")) return
         runCatching { file(context, ref.removePrefix("custom:")).delete() }
+    }
+
+    /**
+     * 第 153 批：删除自定义图标文件的**唯一出口**。
+     *
+     * 落库成功之后再调：此时 `dao.all()` 读到的已是「换完 / 删完」的最新状态，
+     * 没有「查时还在用、保存后换了」的竞态窗口。`all()` 不带归档过滤，
+     * 已归档账户仍算引用（取消归档后图标不空白）。
+     *
+     * 三个调用点：账户编辑保存成功、删除账户成功、图标管理页单删/批量清理。
+     */
+    suspend fun deleteIfUnused(context: Context, ref: String, dao: AccountDao) {
+        if (!ref.startsWith("custom:")) return
+        val allIconRefs = dao.all().map { it.iconRef }
+        if (IconRefPolicy.shouldDelete(ref, allIconRefs)) {
+            delete(context, ref)
+        }
     }
 }

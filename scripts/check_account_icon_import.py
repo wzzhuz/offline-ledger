@@ -52,16 +52,22 @@ def main():
               "iconRef, pendingDeleteRefs", "List<String>, BillingCycleConfig?) -> Unit"]:
         if k not in assets:
             e.append("编辑表单缺: " + k)
-    if "AccountCustomIcons.delete(context, it)" not in detail:
-        e.append("详情页 MUST 在保存成功后删旧文件")
+    # 第 153 批：删除边界整体翻转 —— 共享后 MUST 走引用计数出口。
+    if "AccountCustomIcons.deleteIfUnused(context, it, dao)" not in detail:
+        e.append("详情页 MUST 在保存成功后走 deleteIfUnused")
     if "deletedIconRefs.forEach" not in detail:
         e.append("MUST 遍历待删引用；取消 / 失败 MUST NOT 悬空")
-    if "acc.iconRef?.let { AccountCustomIcons.delete(context, it) }" not in detail:
-        e.append("删账户 MUST 同步清 custom 文件")
-    # 取消路径绝不裸删
+    if "acc.iconRef?.let { AccountCustomIcons.deleteIfUnused(context, it, dao) }" not in detail:
+        e.append("删账户 MUST 走 deleteIfUnused")
+    for f, name in [(detail, "AccountDetailScreen"), (assets, "AssetsScreen")]:
+        if "AccountCustomIcons.delete(context," in f:
+            e.append(name + " MUST NOT 残留裸 delete（共享会误删其他账户图标）")
+    # 取消路径绝不裸删（两种写法都拦）
     seg = assets[assets.index("fun EditAccountDialog("):assets.index("fun AddAccountDialog(")] if "fun AddAccountDialog(" in assets else assets[assets.index("fun EditAccountDialog("):]
-    if "onDismiss = { AccountCustomIcons.delete" in seg:
-        e.append("onDismiss MUST NOT 删文件")
+    for bad in ["onDismiss = { AccountCustomIcons.delete",
+                "onDismiss = { AccountCustomIcons.deleteIfUnused"]:
+        if bad in seg:
+            e.append("onDismiss MUST NOT 删文件")
 
     # ---- 集中管理页与层级 ----
     if not manage.is_file():
@@ -69,11 +75,13 @@ def main():
     else:
         m = manage.read_text(encoding="utf-8")
         for k in ["fun AccountIconManageScreen(", "listRefs(context)", "accountDao().all()",
-                  "被 \" + users.size", "清理全部未使用", "AccountCustomIcons.delete(context, ref)"]:
+                  "被 \" + users.size", "清理全部未使用", "AccountCustomIcons.deleteIfUnused(context, ref, dao)"]:
             if k not in m:
                 e.append("管理页缺: " + k)
         if "users.isEmpty()" not in m:
             e.append("被引用文件 MUST NOT 直接删")
+        if "AccountCustomIcons.delete(context," in m:
+            e.append("管理页 MUST NOT 残留裸 delete")
     if '"账户图标"' not in settings or 'onOpen("account-icons")' not in settings:
         e.append("记账配置 MUST 有第六项「账户图标」")
     if 'composable("account-icons")' not in app:
@@ -112,7 +120,8 @@ def main():
         for x in e: print("  FAIL", x)
         print("check_account_icon_import: %d 项失败" % len(e))
         return 1
-    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / 删除与取消保护 / 孤儿清理 / 记账配置第六项 / " + EXPECTED_VERSION + "）")
+    print("check_account_icon_import: PASS（保留原色 / 白圆底拒绝 / deleteIfUnused 引用计数 / "
+          "取消保护 / 孤儿清理 / 记账配置第六项 / " + EXPECTED_VERSION + "）")
     return 0
 
 if __name__ == "__main__":

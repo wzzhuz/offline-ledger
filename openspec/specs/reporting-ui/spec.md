@@ -4403,3 +4403,12 @@ MUST NOT 自行复制一份文案或自行 `when` 分派列表。
 - 修复：`copy(ARGB_8888, true)`；系统英文异常统一包装成中文可读提示，
   并在账户编辑页失败时弹 Toast，MUST NOT 再出现「没有失败原因」。
 - 使用者三张验证图均为 **JPEG 内容 / `.png` 后缀**，印证「按 magic bytes 而非扩展名识别」的必要性。
+
+
+## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+
+- 账户编辑图标区由 3 按钮扩为「预置 / 本机 / 导入图片 / 自动」4 按钮；`showLocal` 与 `showPreset` 互斥。
+- 「本机」展开 `listRefs(context)` 网格，`chunked(5)` + `AccountIconBox` + 44dp 触控行，与预置同款点选；点选直接复用 `custom:<uuid>`，MUST NOT 生成新文件。
+- 导入成功后 `localRefs + it` 即时可见；管理页文案改为「换掉某个账户不会删文件，最后一个也换掉后才可清理」。
+- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
+- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。

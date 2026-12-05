@@ -4252,3 +4252,17 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
   三张验证图实测为 JPEG 内容 / `.png` 后缀 / 无 alpha / 带 EXIF。
 - 修复：mutable copy、中文异常兜底、失败弹 Toast；静态契约正反断言锁死。
 - 本轮只修 bug、不扩需求边界、不建 change；零改表可直接覆盖安装。
+
+
+## 第 153 批登记（图标多账户复用 / v0.2.130）
+
+- 账户编辑图标区扩为「预置 / 本机 / 导入图片 / 自动」4 按钮，两个网格互斥；
+  「本机」点选直接复用 `custom:<uuid>`，不生成新文件。
+- 删文件收口到 `suspend deleteIfUnused(context, ref, dao)`：
+  `AccountCustomIcons.delete` 降为 private，三个调用点全改走出口；
+  落库成功后按 `dao.all()` 引用计数判定，归档账户算引用。
+- 新增纯 JVM `IconRefPolicy` / `IconRefPolicyTest` 与
+  `check_custom_icon_reuse.py`（双 workflow）；
+  `check_account_icon_import.py` 三处 delete 断言整体翻转。
+- 已存在的重复文件不自动合并，由管理页「清理全部未使用」手动清。
+- 零改表（DB version 14）→ 可直接覆盖安装。

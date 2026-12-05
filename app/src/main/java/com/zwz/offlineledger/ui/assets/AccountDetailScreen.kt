@@ -51,6 +51,7 @@ import com.zwz.offlineledger.core.time.RecordTimeText
 import com.zwz.offlineledger.data.local.dao.RecordBriefRow
 import com.zwz.offlineledger.ui.components.RecordRowCard
 import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.reconcile.ReconcileDialog
 import com.zwz.offlineledger.ui.theme.LedgerColors
@@ -99,6 +100,8 @@ fun AccountDetailScreen(
     )
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
+    // 第 153 批：删除自定义图标文件 MUST 经引用计数出口；共享后不能裸删。
+    val dao = remember { LedgerDi.entryPoint(context).accountDao() }
 
     val prefs = remember { LedgerPrefs(context) }
     var planVersion by remember { mutableStateOf(0) }
@@ -547,8 +550,9 @@ fun AccountDetailScreen(
                         acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef, billing
                     )
                     if (err == null) {
-                        // 第 111 批 3A：落库成功才删旧文件；取消 / 失败 MUST NOT 悬空。
-                        deletedIconRefs.forEach { AccountCustomIcons.delete(context, it) }
+                        // 第 153 批：落库成功才尝试删；共享时引用计数会拦下。
+                        // 取消 / 失败 MUST NOT 悬空（第 111 批 3A 保持）。
+                        deletedIconRefs.forEach { AccountCustomIcons.deleteIfUnused(context, it, dao) }
                         showEdit = false
                         editError = null
                         vm.load(accountId)
@@ -587,8 +591,8 @@ fun AccountDetailScreen(
                     scope.launch {
                         val err = assetsVm.deleteAccount(accountId)
                         if (err == null) {
-                            // 第 111 批 3A：账户没了，挂它的本机图标 MUST NOT 留孤儿。
-                            acc.iconRef?.let { AccountCustomIcons.delete(context, it) }
+                            // 第 153 批：账户没了才算少一个引用；若仍被别的账户共用则不删。
+                            acc.iconRef?.let { AccountCustomIcons.deleteIfUnused(context, it, dao) }
                             showDelete = false
                             onChanged()
                             onBack()

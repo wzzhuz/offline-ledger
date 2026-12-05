@@ -1559,3 +1559,13 @@ WHERE type = 'EXPENSE' AND excludeFromStats = 1
 - `listRefs` / `load` / `delete` / `.icons.zip` 伴随包 / 孤儿清理零改动；加密主备份仍不携带图标文件，漏拷只降级关联。
 - 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
 - 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。
+
+
+## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+
+- `AccountCustomIcons.delete` 降为 `private`，新增唯一出口 `suspend fun deleteIfUnused(context, ref, dao)`；落库成功后读 `dao.all().map { iconRef }` 再按 `IconRefPolicy.shouldDelete` 判定。
+- 三个调用点（编辑保存成功 / 删账户成功 / 管理页单删与批量清理）全改走出口；`pendingDeleteRefs` 仍只记录不删，取消 / 失败不删保护不变。
+- 归档账户仍算引用（`all()` 不带归档过滤）；`preset:` 永不触发文件删除。
+- 零改表（DB version 14），`iconRef` 语义 / `custom:<uuid>` 命名 / 输出 `.png` / `.icons.zip` / 全量 CSV / 恢复链路全部零改动。
+- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
+- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。

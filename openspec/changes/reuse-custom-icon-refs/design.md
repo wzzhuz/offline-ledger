@@ -101,7 +101,7 @@ LaunchedEffect(Unit) {
 |---|---|
 | 预置 | `showLocal = false; showPreset = !showPreset` |
 | 本机 | `showPreset = false; showLocal = !showLocal` |
-| 导入 | 原 `importLauncher`；**成功回调补 `localRefs = localRefs + it`** 并 `showLocal = false; showPreset = false` |
+| 导入图片 | 原 `importLauncher`；**成功回调补 `localRefs = localRefs + it`** 并 `showLocal = false; showPreset = false` |
 | 自动 | `collectOldCustom(iconRef); iconRef = null; showPreset = false; showLocal = false` |
 
 本机网格与预制网格同构（`chunked(5)`、`heightIn(min = 44.dp)`、
@@ -110,12 +110,16 @@ LaunchedEffect(Unit) {
 点选时 `collectOldCustom(iconRef); iconRef = ref; showLocal = false`。
 MUST NOT 加内层 `verticalScroll`（外层全页滚动已能带到，第 59 批同款）。
 
+> 实现注记：第 3 个按钮沿用既有字面「导入图片」而非「导入」，
+> 保留 `check_icon_formats.py` 的正面锚点，使第 152 批契约零改动
+> （见 design 第 6.2 节）。四个按钮均 `weight(1f)`，窄屏观感由真机验收项第 1 条确认。
+
 **为什么用两个互斥布尔而不是一个 `mode` 枚举**：预置网格的既有静态契约
 `if (showPreset) {` 要求字面量在位（`check_account_edit_form.py`），
 改动面最小；两个布尔在按钮点击处显式关另一个，语义也够清楚。
 
 **4 个按钮宽度**：手机 360dp 宽减去页面 32dp padding = 328dp，
-每个约 82dp；「预置 / 本机 / 导入 / 自动」都是 2 字，`TextButton` 默认内边距
+每个约 82dp；「预置 / 本机 / 导入图片 / 自动」都是 2 字，`TextButton` 默认内边距
 下不换行。真机观感仍需使用者确认（验收项第 1 条）。
 
 ## 5 文案（单一真相）

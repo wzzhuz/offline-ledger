@@ -1100,3 +1100,12 @@ SHALL 有显式断言。
 - 修复：`copy(ARGB_8888, true)`；系统英文异常统一包装成中文可读提示，
   并在账户编辑页失败时弹 Toast，MUST NOT 再出现「没有失败原因」。
 - 使用者三张验证图均为 **JPEG 内容 / `.png` 后缀**，印证「按 magic bytes 而非扩展名识别」的必要性。
+
+
+## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+
+- 新增 `core/icon/IconRefPolicy`（纯 JVM）与 `IconRefPolicyTest`：0/1/2 引用、`preset:`、null、归档账户、换回自身。
+- 新增 `check_custom_icon_reuse.py` 挂双 workflow：正面锁本机网格 / 互斥 / `deleteIfUnused` / 单测，反面拦裸 delete、非 private delete、`icon_library` 表、网格内层滚动。
+- `check_account_icon_import.py` 三处旧 `AccountCustomIcons.delete` 正面断言整体翻转为 `deleteIfUnused` 并补反面断言；版本升 0.2.130，零改表可直接覆盖安装。
+- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
+- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。
