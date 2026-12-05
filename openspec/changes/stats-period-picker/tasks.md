@@ -81,3 +81,23 @@
 - [ ] 7.3 切到月度 / 年度时「跨度」段消失，切回多年保留上次选的年数
 - [ ] 7.4 点某年数据点仍回该年年度视图；◀▶、币种切换、年月浮层零回归
 - [ ] 7.5 冷启动重启后回默认 5 年（查看态不持久化）
+
+
+## 第 146 批实测编号（v0.2.122 已发）
+
+| 项 | 值 |
+|---|---|
+| 实现 commit | `d3988a31`（15 改 / 0 新增 / 0 删除） |
+| push CI | `47459721090` 全绿（单测含 3 个新 `StatsDrillRangeTest` / Debug / Release lintVital / 静态检查） |
+| 制品清理 | `47459721184` 全绿 |
+| release | `47460481450` 全绿（R8 / 单测 / 静态检查 / 签名 / tag 与 Release / **坚果云 step 21 success**） |
+| tag | `v0.2.122` |
+| 附件 | `offline-ledger-v0.2.122-release-d3988a31.apk`（**3,755,664 B**，与 v0.2.114–121 同量级） |
+| Release 页 | https://github.com/wzzhuz/offline-ledger/releases/tag/v0.2.122 |
+
+**单次提交、零修复、零实现期 FAIL**：推前本地跑全量静态（含未挂载脚本）、
+AST 解析自查（不落 pyc）、en dash 字符一致性核对；Kotlin/Compose 一次编译通过，
+`supportingText` / `KeyboardType.Number` 在 BOM 2026.06 下均可用。
+版本号按 P3-a 只改 `gradle` + `version_contract` 两处，29 个脚本零改动。
+
+真机 7.1–7.5 仍留 `[ ]`；第 145 批 5.1–5.7 已按「其他没问题」组级回填 `[x]`。
