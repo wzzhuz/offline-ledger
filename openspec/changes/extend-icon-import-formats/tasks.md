@@ -8,8 +8,8 @@
 - [x] 0.1 阶段 0 五项对齐结论经使用者确认
 - [x] 0.2 步骤 1 判定「需要建 change」并经使用者确认（change-id `extend-icon-import-formats`）
 - [x] 0.3 一次性新建 `proposal.md` / `design.md` / `tasks.md` / `specs/*/spec.md`
-- [ ] 0.4 四件套经使用者确认后，推送前回显目标仓库与本地源目录并等确认
-- [ ] 0.5 推送后用 GitHub API 按 commit sha 逐文件比对
+- [x] 0.4 四件套经使用者确认；推送前已回显目标仓库与本地源目录
+- [x] 0.5 推送 `da2da02` 后 API 校验四件套顶层与 3 个 delta 模块齐全
 
 ## 1 纯 JVM 策略对象
 
@@ -54,6 +54,23 @@
 - [x] 5.2 活文档 §7.126 登记「无 alpha 输入 → 纯色背景抠透明」与 EXIF 手写解析
 - [x] 5.3 真机清单加 8 条；`openspec/project.md` 登记第 152 批
 - [x] 5.4 `defaultVersionName` / `EXPECTED_VERSION` → `0.2.128`
-- [ ] 5.5 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
-- [ ] 5.6 手动 release：`v0.2.128`、R8、坚果云 `/my-apps/offline-ledger-releases/`
-- [ ] 5.7 实测编号回填（不出包、不升版本）
+- [x] 5.5 push CI `47533112875` conclusion=success（静态检查 / 单测 / Debug / Release lintVital）
+- [x] 5.6 release `47533624092` success；tag `v0.2.128`；附件 `offline-ledger-v0.2.128-release-31e07586.apk`（3,788,544 B）；坚果云 step success
+- [x] 5.7 实测编号回填（不出包、不升版本）
+
+
+---
+
+## 实测结果（2026-12-05）
+
+- 实现 commit `524bdf0`（含第 151 批归档 + 第 152 批实现）；
+  Trees API 按该 sha 逐文件比对 26 个文件 blob 全一致。
+- **首次 push CI `47532429736` 失败**：`:app:compileDebugUnitTestKotlin` 编译错，
+  `IconImagePolicyTest.kt:88` 对 `Int` 调了 `roundToInt()`（只支持 Float/Double）。
+  修复 commit `31e0758`：整数除法直接取整，移除多余 import。
+- 复跑 push CI `47533112875` **success**；按 `31e0758` 逐文件比对 PASS。
+- release `47533624092` **success**：单元测试 / R8 Release / 创建 tag / 坚果云
+  四步全绿；`v0.2.128` 附件 `offline-ledger-v0.2.128-release-31e07586.apk`。
+- 本轮**真机 8 项仍未确认**：抠图白边、EXIF 方向、与预制并排观感、
+  复杂背景拒绝、WebP 两张、旧 PNG 回归、覆盖安装，均需装到手机看。
+  等使用者明确确认后再按「组级确认」回填，届时再归档本 change。
