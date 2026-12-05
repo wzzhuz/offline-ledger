@@ -55,6 +55,14 @@
 
 ## 8 出包
 
-- [ ] 8.1 push CI 全绿
-- [ ] 8.2 手动触发 release workflow（勾上传坚果云）→ tag / Release / 坚果云
-- [ ] 8.3 实测编号回填（以真实 run 为准，不预填）
+- [x] 8.1 push CI `47493348389` 全绿（本地全量静态脚本 46 PASS / 0 FAIL，
+      单测含新增 5 个 `SettlementNetTest`，Debug 与 Release lintVital 全过）
+- [x] 8.2 release `47493826091` 全绿：静态检查 / 单测 / R8 / 签名 /
+      「创建 tag 并发布 Release」/「上传到坚果云」全部 success；
+      tag `v0.2.124`，附件
+      `offline-ledger-v0.2.124-release-33f98f9b.apk` 3,755,664 B；
+      构建指标制品名 `offline-ledger-metrics-v0.2.124-p-m-nsfalse`
+      证实 `nutstore_skipped=false`，未走「未配置 Secrets 跳过」分支
+- [x] 8.3 实测编号回填（本 commit，不出包、不升版本）
+
+> 实现提交 `33f98f9b`（20 文件），零实现期 FAIL、零回滚。
