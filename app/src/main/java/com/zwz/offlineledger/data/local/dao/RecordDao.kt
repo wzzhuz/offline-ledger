@@ -22,6 +22,18 @@ data class InsightCountRow(val categoryId: Long, val cnt: Int)
 /** 阶段 8：账户最近使用频次，用于记账页常用账户置顶。 */
 data class AccountUsageRow(val id: Long, val uses: Int)
 
+/**
+ * 第 147 批：原支出详情页「退款记录」逐笔行。
+ * 一次 LEFT JOIN 取回到账账户名与尾号，MUST NOT 渲染时逐行查库。
+ */
+data class SettlementLinkRow(
+    val id: Long,
+    val amountCents: Long,
+    val timestamp: Long,
+    val toAccountName: String?,
+    val toAccountLast4: String?
+)
+
 
 /** 明细行：一次 LEFT JOIN 取回分类与账户名，避免列表渲染时逐行查库（O(n²)）。 */
 data class RecordRow(
@@ -515,6 +527,13 @@ interface RecordDao {
     /** 累计已报销：recordSettlement 校验「累计 + 本次 <= 原支出」用。 */
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM records WHERE type = 'SETTLEMENT' AND linkedRecordId = :originalId")
     suspend fun settlementTotalFor(originalId: Long): Long
+
+    /**
+     * 第 147 批：原支出详情页逐笔展示关联退款。
+     * 与 settlementTotalFor 同口径（不过滤 excludeFromStats），只按 linkedRecordId 反查。
+     */
+    @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'SETTLEMENT' AND r.linkedRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
+    suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
 
     // ---------------------------------------------------------------
     // 阶段 6c-1：按币种统计的独立查询组。

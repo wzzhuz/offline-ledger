@@ -3,6 +3,7 @@ package com.zwz.offlineledger.ui.detail
 import com.zwz.offlineledger.data.display.CategoryDisplay
 import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.ui.components.RecordRowCard
+import com.zwz.offlineledger.ui.components.AccountSelectDialog
 import com.zwz.offlineledger.data.paging.DetailGranularity
 import com.zwz.offlineledger.data.paging.DetailTimeMode
 import com.zwz.offlineledger.data.paging.FilterField
@@ -56,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -109,6 +111,10 @@ fun DetailScreen(
     var settleRow by remember { mutableStateOf<RecordRow?>(null) }
     var settleAmount by remember { mutableStateOf("") }
     var settleError by remember { mutableStateOf<String?>(null) }
+    /** 第 147 批：退款到账账户（null = 原支出账户，原路退回）。 */
+    var settleToAccountId by remember { mutableStateOf<Long?>(null) }
+    /** 模态壳不嵌套模态壳：选账户时先收起 AlertDialog，选完再重开。 */
+    var showSettleAccountPicker by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     /** 第 24 批：官方 PullToRefreshBox，手势只在列表已到顶部时接管；
@@ -246,6 +252,13 @@ fun DetailScreen(
         } catch (e: IllegalArgumentException) {
             false
         }
+        // 第 147 批：打开原支出详情时一次查回逐笔退款；refreshTick 变化时重查，
+        // 保证刚确认的退款立刻反映到「已退累计 / 剩余可报」。
+        val settlementSummary by produceState<SettlementSummary?>(
+            null, target.id, refreshTick
+        ) {
+            value = if (canSettle) vm.settlementSummary(target.id) else null
+        }
         // 只消费事件，不接管返回动画、不拦 predictive back 预览；
         // 编辑表单是外部 Dialog，其自身 onDismiss 处理未保存改动，无需在此重复拦截。
         BackHandler(enabled = true, onBack = closeDetail)
@@ -254,12 +267,15 @@ fun DetailScreen(
             onClose = closeDetail,
             onEdit = { id -> actionRow = null; onEdit(id) },
             onDelete = { actionRow = null; pendingDelete = target },
+            settlementSummary = settlementSummary,
             onSettle = if (canSettle) {
                 {
                     actionRow = null
                     scope.launch {
                         settleAmount = Cents(vm.remainingSettlement(target.id)).toYuanString()
                         settleError = null
+                        settleToAccountId = target.fromAccountId
+                        showSettleAccountPicker = false
                         settleRow = target
                     }
                 }
@@ -267,14 +283,22 @@ fun DetailScreen(
         )
     }
 
-    settleRow?.let { target ->
+    val settleTarget = settleRow
+    // 第 147 批：到账账户可改、默认原路；模态壳不嵌套，
+    // 选账户时先收起 AlertDialog，选完（金额 state 在顶层，不丢）再重开。
+    if (settleTarget != null && !showSettleAccountPicker) {
+        val settleAccount = accounts.firstOrNull { it.id == settleToAccountId }
         AlertDialog(
-            onDismissRequest = { settleRow = null },
+            onDismissRequest = {
+                settleRow = null
+                settleToAccountId = null
+                showSettleAccountPicker = false
+            },
             title = { Text("报销 / 退款") },
             text = {
                 Column {
                     Text(
-                        text = "原支出 " + formatCents(target.amountCents) +
+                        text = "原支出 " + formatCents(settleTarget.amountCents) +
                             " 元；输入框已填剩余可报金额。",
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -286,6 +310,20 @@ fun DetailScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "到账账户：" +
+                                (settleAccount?.let { accountBaseLabel(it) } ?: "—"),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showSettleAccountPicker = true }) {
+                            Text("更改")
+                        }
+                    }
                     settleError?.let {
                         Text(
                             text = it,
@@ -308,18 +346,47 @@ fun DetailScreen(
                         return@TextButton
                     }
                     scope.launch {
-                        val ok = vm.settle(target.id, cents)
+                        val ok = vm.settle(settleTarget.id, cents, settleToAccountId)
                         if (ok) {
                             settleRow = null
+                            settleToAccountId = null
+                            showSettleAccountPicker = false
                         } else {
-                            settleError = "报销失败：累计已报可能超过原支出金额"
+                            settleError =
+                                "报销失败：累计已报可能超过原支出金额，或到账账户币种不一致"
                         }
                     }
                 }) { Text("确认") }
             },
             dismissButton = {
-                TextButton(onClick = { settleRow = null }) { Text("取消") }
+                TextButton(onClick = {
+                    settleRow = null
+                    settleToAccountId = null
+                    showSettleAccountPicker = false
+                }) { Text("取消") }
             }
+        )
+    }
+
+    if (settleTarget != null && showSettleAccountPicker) {
+        // SETTLEMENT 仍复制原支出币种（主 spec 646 条）：只列同币种、未归档账户；
+        // Repository 内再校验一次，防绕过 UI 直接传跨币种 id。
+        val originalCurrency = accounts
+            .firstOrNull { it.id == settleTarget.fromAccountId }?.currencyCode
+        val candidates = accounts.filter { a ->
+            !a.isArchived &&
+                (originalCurrency == null || a.currencyCode == originalCurrency)
+        }
+        AccountSelectDialog(
+            accounts = candidates,
+            selectedId = settleToAccountId,
+            allowNone = false,
+            title = "退款到账账户",
+            onSelect = { id ->
+                if (id != null) settleToAccountId = id
+                showSettleAccountPicker = false
+            },
+            onDismiss = { showSettleAccountPicker = false }
         )
     }
 

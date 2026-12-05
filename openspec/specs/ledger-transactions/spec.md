@@ -572,10 +572,16 @@ MUST NOT 引入 WorkManager 或任何含网络行为的依赖。
 
 `RecordType` SHALL 增加 `SETTLEMENT`，`RecordEntity` SHALL 增加
 可空 `linkedRecordId`。SETTLEMENT 金额 MUST 恒为正整数分，
-生成时 `fromAccountId = null`、`toAccountId = 原支出账户`、
-`linkedRecordId = 原流水 id`。
+生成时 `fromAccountId = null`、`linkedRecordId = 原流水 id`。
+`toAccountId` SHALL 为**退款到账账户**：默认取原支出 `fromAccountId`
+（原路退回），使用者可在退款弹窗改为其它账户；系统 MUST 校验到账账户币种
+与原支出 `currencyCode` 一致，不一致 MUST 拒绝且不写入任何流水。
 系统 MUST NOT 修改 `aggregateAccountDeltas`、`LedgerEngine`
 或 `rebuildAllBalancesInternal()`。
+
+**第 147 批修订（旧文留痕）**：本 Requirement 原写死
+「`toAccountId = 原支出账户`」，只允许原路退回。本批翻转为可选到账账户、
+默认仍原路，并补同币种校验；旧结论不删除，以修订说明形式保留。
 
 #### Scenario: 报销后净资产回到垫付前
 
@@ -593,6 +599,21 @@ MUST NOT 引入 WorkManager 或任何含网络行为的依赖。
 
 **理由**：`toAccountId += amount` 已经能表达「钱回来了」，
 改余额算法会引入新分支；新增 type 天然被既有统计口径排除。
+
+#### Scenario: 退款到账账户改为其它账户
+
+- **GIVEN** 银行卡支付 500 元车票支出，微信零钱与银行卡同为 CNY
+- **WHEN** 对该支出发起 470 元退款并把到账账户改为微信零钱
+- **THEN** 生成一条 SETTLEMENT 470，`toAccountId` = 微信零钱
+- **AND** 银行卡余额为 −500、微信零钱为 +470，统计净支出仍为 30 元
+- **AND** 年度收入不增加、分类仍沿用原支出分类
+
+#### Scenario: 跨币种到账账户被拒
+
+- **GIVEN** 原支出币种为 CNY，账本里存在一个 HKD 账户
+- **WHEN** 发起退款并尝试把到账账户选为该 HKD 账户，或绕过 UI 直接传其 id
+- **THEN** 系统拒绝写入、两账户余额不变、原支出不变
+- **AND** 账户选择器 MUST NOT 列出该 HKD 账户
 
 ---
 
@@ -632,6 +653,9 @@ SHALL 校验「累计已报销 + 本次金额 <= 原支出金额」，
 SETTLEMENT 流水 SHALL 保留对原支出的关联，
 明细页 SHALL 能据此识别「已报销」关系，
 且归档 / 删除原分类 MUST NOT 改写历史流水的 `rootCategoryId`。
+**第 147 批**：原支出的只读详情页 SHALL 逐笔展示关联退款
+（金额 / 时间 / 到账账户），并显示「已退累计」与「剩余可报」；
+三者 MUST 来自同一查询组装，MUST NOT 由 UI 自行按行数推算。
 
 #### Scenario: 查看关联
 
@@ -642,6 +666,14 @@ SETTLEMENT 流水 SHALL 保留对原支出的关联，
 
 **理由**：报销不是凭空出现的一笔收入，
 要能回答「这笔钱是冲哪笔垫付的」。
+
+#### Scenario: 多次部分退款在原支出详情页可见
+
+- **GIVEN** 一笔 100 元支出，先后发起 30 元与 70 元两次退款
+- **WHEN** 打开原支出的只读详情页
+- **THEN** 「退款记录」块逐笔列出 30 / 70 及各自时间与到账账户
+- **AND** 显示「已退累计 100」「剩余可报 0」
+- **AND** 统计净支出仍为 0、收入不增加
 
 ### Requirement: 流水币种从账户继承且转账须同币种
 

@@ -11,6 +11,7 @@ import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
 import com.zwz.offlineledger.data.local.dao.RecordRow
+import com.zwz.offlineledger.data.local.dao.SettlementLinkRow
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.paging.RecordFilter
@@ -40,6 +41,17 @@ data class MonthOverview(
 ) {
     val balanceCents: Long get() = incomeCents - expenseCents
 }
+
+/**
+ * 第 147 批：原支出详情页的关联退款摘要。
+ * rows 逐笔、settledCents 累计、remainingCents 剩余可报，三者同源，
+ * MUST NOT 由 UI 自行用「原支出 − 显示行数」推算。
+ */
+data class SettlementSummary(
+    val rows: List<SettlementLinkRow> = emptyList(),
+    val settledCents: Long = 0L,
+    val remainingCents: Long = 0L
+)
 
 /** 筛选面板的取值，与 Room 查询参数一一对应。 */
 data class FilterValues(
@@ -344,9 +356,27 @@ class DetailViewModel(
         return (original.amountCents - recordDao.settlementTotalFor(id)).coerceAtLeast(0L)
     }
 
-    /** 返回是否真的写入；超额或原记录非法时 Repository 返回 null。 */
-    suspend fun settle(id: Long, amountCents: Long): Boolean {
-        val newId = repository.recordSettlement(id, amountCents, System.currentTimeMillis())
+    /** 第 147 批：原支出详情页逐笔退款 + 累计 + 剩余，一次查询组装。 */
+    suspend fun settlementSummary(id: Long): SettlementSummary {
+        val original = recordDao.byId(id) ?: return SettlementSummary()
+        if (original.type != RecordType.EXPENSE) return SettlementSummary()
+        val rows = recordDao.settlementLinksFor(id)
+        val settled = rows.sumOf { it.amountCents }
+        return SettlementSummary(
+            rows = rows,
+            settledCents = settled,
+            remainingCents = (original.amountCents - settled).coerceAtLeast(0L)
+        )
+    }
+
+    /**
+     * 返回是否真的写入；超额、原记录非法或到账账户跨币种时 Repository 返回 null。
+     * toAccountId = null 表示原路退回（默认）。
+     */
+    suspend fun settle(id: Long, amountCents: Long, toAccountId: Long? = null): Boolean {
+        val newId = repository.recordSettlement(
+            id, amountCents, System.currentTimeMillis(), toAccountId
+        )
         if (newId != null) bumpRevision()
         return newId != null
     }

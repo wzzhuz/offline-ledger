@@ -30,8 +30,11 @@ def main():
     # 把「0」写成永久断言会把正常开发流程判成回归（第 141 批 design 登记的
     # 「活跃期 vs 归档期语义相反」教训）。守护改为：只允许白名单当期批次，
     # 且四件套齐全；历史 17 个 change 回流一律报错。
-    # 第 145 批：新建 stats-period-picker，活跃重新为 1（当期白名单）。
-    CURRENT_ACTIVE = {"stats-period-picker": "第 145 批当期"}
+    # 第 145 批：新建 stats-period-picker；第 147 批：新建 refund-settlement-detail。
+    CURRENT_ACTIVE = {
+        "stats-period-picker": "第 145 批当期",
+        "refund-settlement-detail": "第 147 批当期",
+    }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
     for n in active:

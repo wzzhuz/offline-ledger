@@ -48,7 +48,9 @@ fun RecordDetailPage(
     onClose: () -> Unit,
     onEdit: (Long) -> Unit,
     onDelete: () -> Unit,
-    onSettle: (() -> Unit)?
+    onSettle: (() -> Unit)?,
+    /** 第 147 批：原支出详情页的关联退款摘要；非支出传 null。 */
+    settlementSummary: SettlementSummary? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -147,6 +149,33 @@ fun RecordDetailPage(
                     DetailLine(
                         "来源",
                         row.importSource + if (row.sourceId.isNotBlank()) " · " + row.sourceId else ""
+                    )
+                }
+                // 第 147 批：linkedRecordId 一直存着，差的只是渲染。
+                // 逐笔 + 累计 + 剩余全部来自 SettlementSummary 单一出口。
+                val summary = settlementSummary
+                if (type == RecordType.EXPENSE && summary != null
+                    && summary.rows.isNotEmpty()
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "退款记录",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    summary.rows.forEach { r ->
+                        DetailLine(
+                            RecordTimeText.detail(r.timestamp, false) + " · " +
+                                (accountLabel(r.toAccountName, r.toAccountLast4) ?: "—"),
+                            "+" + Cents(r.amountCents).toYuanString() + " 元"
+                        )
+                    }
+                    DetailLine(
+                        "已退累计",
+                        Cents(summary.settledCents).toYuanString() + " 元"
+                    )
+                    DetailLine(
+                        "剩余可报",
+                        Cents(summary.remainingCents).toYuanString() + " 元"
                     )
                 }
                 Spacer(Modifier.height(16.dp))

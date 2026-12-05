@@ -1093,19 +1093,32 @@ class LedgerRepository @Inject constructor(
      * 对一笔 EXPENSE 发起退款 / 报销，生成一条 SETTLEMENT 流水。
      * 与 insertRecord / recordFromTemplate 完全同构：
      * withResolvedRoot -> recordDao.insert -> rebuildAllBalancesInternal。
-     * fromAccountId 留空、toAccountId 用原支出账户，
+     * fromAccountId 留空、toAccountId 为退款到账账户，
      * 于是既有余额聚合 SQL 会把钱加回该账户，一行都不用改。
+     *
+     * 第 147 批：到账账户可由调用方指定（默认原支出账户＝原路退回）。
+     * SETTLEMENT 仍复制原支出 currencyCode（主 spec 646 条），故到账账户
+     * MUST 与原支出同币种，否则拒绝写入、账本不变。
      */
     suspend fun recordSettlement(
         originalId: Long,
         amountCents: Long,
-        atEpochMilli: Long
+        atEpochMilli: Long,
+        /** null = 原支出账户（原路退回）。 */
+        toAccountId: Long? = null
     ): Long? = db.withTransaction {
         if (amountCents <= 0L) return@withTransaction null
         val original = recordDao.byId(originalId) ?: return@withTransaction null
         if (original.type != RecordType.EXPENSE) return@withTransaction null
         val already = recordDao.settlementTotalFor(originalId)
         if (already + amountCents > original.amountCents) return@withTransaction null
+        val targetAccountId = toAccountId ?: original.fromAccountId
+            ?: return@withTransaction null
+        val targetAccount = accountDao.byId(targetAccountId)
+            ?: return@withTransaction null
+        if (targetAccount.currencyCode != original.currencyCode) {
+            return@withTransaction null
+        }
         val ld = LedgerClock.fromEpochMilli(atEpochMilli)
         val entity = RecordEntity(
             type = RecordType.SETTLEMENT,
@@ -1113,7 +1126,7 @@ class LedgerRepository @Inject constructor(
             categoryId = original.categoryId,
             rootCategoryId = original.rootCategoryId,
             fromAccountId = null,
-            toAccountId = original.fromAccountId,
+            toAccountId = targetAccountId,
             timestamp = atEpochMilli,
             localDate = ld.localDate,
             yearMonth = ld.yearMonth,
