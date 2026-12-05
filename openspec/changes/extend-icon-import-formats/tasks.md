@@ -87,3 +87,14 @@
 - [x] `check_icon_formats.py` 加正反断言锁死；主 spec 与 design 第 10 节留痕
 - [x] 版本升 `0.2.129`；Release 模板去掉写死的「v0.2.126」旧批次号
 - [ ] 真机 8 项仍待使用者重新确认（本轮只修 bug，不代替真机验收）
+
+
+### 实测编号（v0.2.129 · 2026-12-05）
+
+- 修复 commit `92c6e94`；push CI `47537658664` conclusion=success
+  （静态检查 / 单测 / Debug / Release lintVital 全绿）。
+- release `47538169997` conclusion=success：单元测试 / R8 Release /
+  创建 tag / 坚果云四步全绿。
+- tag `v0.2.129`，附件 `offline-ledger-v0.2.129-release-92c6e948.apk`
+  （3,788,544 B）；Release 说明已去掉写死的旧批次号。
+- 真机 8 项仍待使用者重新验证；本轮**不出包之外无额外改动、不升更多版本**。
