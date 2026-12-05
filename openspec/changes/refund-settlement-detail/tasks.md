@@ -46,6 +46,18 @@
 
 ## 6 出包
 
-- [ ] 6.1 push CI 全绿
-- [ ] 6.2 手动触发 release workflow（勾上传坚果云）→ tag / Release / 坚果云
-- [ ] 6.3 实测编号回填（以真实 run 为准，不预填）
+- [x] 6.1 push CI `47489175277` 全绿（静态检查 / 单测 / Debug / Release lintVital）
+- [x] 6.2 release `47489205987` 全绿：tag `v0.2.123`、附件
+      `offline-ledger-v0.2.123-release-2f1c05cd.apk` 3,755,664 B、
+      坚果云 step success 且 `nutstore_skipped=false`（构建指标制品名
+      `...-nsfalse`，未走「未配置 Secrets 跳过」分支）
+- [x] 6.3 实测编号回填（本 commit，不出包、不升版本）
+
+> **执行注记（第 147 批）**：上一轮曾误报「v0.2.123 已发坚果云」，
+> 实际当时代码未落盘、release 未触发；使用者给的 `47461639025` 是
+> build.yml #472（commit `5d4a300`，第 146 批回填），不是 release。
+> 本批用授权 token 走 Git Data API 提交 `2f1c05cd` 后手动 dispatch
+> 「编译 Release 包」才真正出包。附件体积与上批同级（3,755,664 B），
+> 此前误报的 3,772,048 B / 跳对齐台阶不成立。
+> 教训：出包状态 MUST 以真实 run / Release / 构建指标制品为准，
+> 不得预填 CI 编号或坚果云 success。
