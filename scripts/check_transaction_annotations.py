@@ -45,8 +45,8 @@ WRITE_METHODS = [
     'importPresetCategories',
     # 第 142 批：全量 CSV 包重建（复用 importBackup，外层仍是 withTransaction）
     'rebuildFromFullCsvPackage',
-    # 第 149 批：本金回收一次保存写入恰好两条银行对齐流水
-    'insertNetIncomeWithCost'
+    # 第 150 批：中奖返款由详情页发起，单事务只新增一条 INCOME
+    'recordPrizeReturn'
 ]
 
 TEMPLATE_SQL_COLS = [

@@ -290,36 +290,41 @@ class StatsViewModel(
             val settleChild = recordDao.settlementByCategoryForCurrency(from, to, cc)
                 .associate { it.categoryId to it.totalCents }
             val settleTotal = recordDao.settlementTotalForCurrency(from, to, cc)
-            // 第 149 批：带成本 INCOME 的毛额 / 成本 / 按成本分类净支出。
-            // 成本支出 excludeFromStats=true 不进毛支出，到账已在 totalIncome，
-            // 所以收入展示值要换成净收入、支出展示值要补派生净支出、结余减成本。
+            // 第 150 批：成本支出是普通支出，已在 totalExpense 与分类聚合里。
+            // deduction = min(到账毛额, 成本) 是「中奖款冲抵掉的本金」，
+            // 收入侧与支出侧各减一次；分类维度作为额外抵扣并入 SETTLEMENT 抵扣表，
+            // MUST NOT 把成本再算一遍（第 149 批 design 的 + netExpense 是笔误）。
             val costTotals = recordDao.costTotalsForCurrency(from, to, cc)
             val costRows = recordDao.costByCategoryForCurrency(from, to, cc)
-            fun costNetOf(rows: List<com.zwz.offlineledger.data.local.dao.CostCategoryRow>): Map<Long, Long> =
-                rows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
-                    .groupBy { it.rootCategoryId ?: it.categoryId ?: 0L }
-                    .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
-            val costRoot = costNetOf(costRows.filter { it.rootCategoryId != null || it.categoryId != null })
-            val costChild = costRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
-                .groupBy { it.categoryId ?: 0L }
-                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
-            val costNetExpense = CostNet.netExpense(costTotals.grossCents, costTotals.costCents)
+            fun merge(a: Map<Long, Long>, b: Map<Long, Long>): Map<Long, Long> =
+                (a.toList() + b.toList()).groupBy { it.first }
+                    .mapValues { (_, v) -> v.sumOf { it.second } }
+            fun deductions(rows: List<com.zwz.offlineledger.data.local.dao.CostCategoryRow>,
+                           key: (com.zwz.offlineledger.data.local.dao.CostCategoryRow) -> Long?): Map<Long, Long> =
+                rows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
+                    .groupBy { key(it) ?: 0L }
+                    .mapValues { (_, v) -> v.sumOf { CostNet.deduction(it.grossCents, it.costCents) } }
+            val costRoot = deductions(costRows) { it.rootCategoryId ?: it.categoryId }
+            val costChild = deductions(costRows) { it.categoryId }
             val incomeDisplay = CostNet.incomeDisplay(
                 totalIncome, costTotals.grossCents, costTotals.costCents
             )
             // 第 148 批：所有展示出口统一走 SettlementNet 单一真相。
             // 分类切片 / 预算仍是 ChartData.netSlices 局部钳制，一行不动。
-            val netTotal = SettlementNet.netExpense(totalExpense, settleTotal) + costNetExpense
+            val netTotal = CostNet.expenseDisplay(
+                SettlementNet.netExpense(totalExpense, settleTotal),
+                costTotals.grossCents, costTotals.costCents
+            )
             val monthSettle = recordDao
                 .monthlySettlementsForCurrency(from, to, cc)
                 .associate { it.yearMonth to it.cents }
 
-            val rootRowsWithCost = (rootRows + costRoot.toList())
-                .groupBy { it.first }.mapValues { (_, v) -> v.sumOf { it.second } }.toList()
-            val childRowsWithCost = (childRows + costChild.toList())
-                .groupBy { it.first }.mapValues { (_, v) -> v.sumOf { it.second } }.toList()
-            val roots = ChartData.netSlices(toSlices(rootRowsWithCost, nameOf, colorOf), settleRoot)
-            val children = ChartData.netSlices(toSlices(childRowsWithCost, nameOfChild, colorOf), settleChild)
+            // 成本抵扣与退款抵扣合并成一张表，netSlices 直接从毛支出里扣；
+            // 成本支出本身不再单独加项，避免重复计一次。
+            val rootDeductions = merge(settleRoot, costRoot)
+            val childDeductions = merge(settleChild, costChild)
+            val roots = ChartData.netSlices(toSlices(rootRows, nameOf, colorOf), rootDeductions)
+            val children = ChartData.netSlices(toSlices(childRows, nameOfChild, colorOf), childDeductions)
             val check = ChartData.checkTotals(roots, children, netTotal)
 
             // 第 27 批：排行卡「点一级展开二级」复用已有 childSlices 聚合，
@@ -348,24 +353,28 @@ class StatsViewModel(
                 .associate { it.categoryId to it.totalCents }
             val mCostTotals = recordDao.costTotalsForCurrency(ym, ym, cc)
             val mCostRows = recordDao.costByCategoryForCurrency(ym, ym, cc)
-            val mCostRoot = mCostRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+            val mCostRoot = mCostRows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
                 .groupBy { it.rootCategoryId ?: it.categoryId }
-                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
-            val mCostChild = mCostRows.filter { CostNet.netExpense(it.grossCents, it.costCents) > 0L }
+                .mapValues { (_, v) -> v.sumOf { CostNet.deduction(it.grossCents, it.costCents) } }
+            val mCostChild = mCostRows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
                 .groupBy { it.categoryId }
-                .mapValues { (_, v) -> v.sumOf { CostNet.netExpense(it.grossCents, it.costCents) } }
-            val mNetTotal = (recordDao.totalExpenseForCurrency(ym, cc)
-                - recordDao.settlementTotalForCurrency(ym, ym, cc)).coerceAtLeast(0L) +
-                CostNet.netExpense(mCostTotals.grossCents, mCostTotals.costCents)
+                .mapValues { (_, v) -> v.sumOf { CostNet.deduction(it.grossCents, it.costCents) } }
+            val mNetTotal = CostNet.expenseDisplay(
+                (recordDao.totalExpenseForCurrency(ym, cc)
+                    - recordDao.settlementTotalForCurrency(ym, ym, cc)).coerceAtLeast(0L),
+                mCostTotals.grossCents, mCostTotals.costCents
+            )
             val budgetItems = budgetDao.active().map { b ->
                 val spent = when (b.scope) {
                     BudgetScope.TOTAL -> mNetTotal
                     BudgetScope.ROOT ->
-                        ((mGrossRoot[b.categoryId] ?: 0L) + (mCostRoot[b.categoryId] ?: 0L)
-                            - (mSettleRoot[b.categoryId] ?: 0L)).coerceAtLeast(0L)
+                        ((mGrossRoot[b.categoryId] ?: 0L)
+                            - (mSettleRoot[b.categoryId] ?: 0L)
+                            - (mCostRoot[b.categoryId] ?: 0L)).coerceAtLeast(0L)
                     BudgetScope.CATEGORY ->
-                        ((mGrossChild[b.categoryId] ?: 0L) + (mCostChild[b.categoryId] ?: 0L)
-                            - (mSettleChild[b.categoryId] ?: 0L)).coerceAtLeast(0L)
+                        ((mGrossChild[b.categoryId] ?: 0L)
+                            - (mSettleChild[b.categoryId] ?: 0L)
+                            - (mCostChild[b.categoryId] ?: 0L)).coerceAtLeast(0L)
                 }
                 BudgetItem(b.id, b.name, b.limitCents, BudgetEngine.progress(b.limitCents, spent))
             }
@@ -380,10 +389,11 @@ class StatsViewModel(
                     .associate {
                         val day = it.localDate % 100
                         val (cg, cv) = dayCost[day] ?: (0L to 0L)
-                        day to ((SettlementNet.netPoint(
-                            it.expenseCents, daySettle[day] ?: 0L
-                        ) + CostNet.netExpense(cg, cv)) to
-                            (it.incomeCents - cg + CostNet.netIncome(cg, cv)))
+                        day to (CostNet.expenseDisplay(
+                            SettlementNet.netPoint(
+                                it.expenseCents, daySettle[day] ?: 0L
+                            ), cg, cv
+                        ) to CostNet.incomeDisplay(it.incomeCents, cg, cv))
                     }.toMutableMap()
                 // 纯退款日也补点：支出线画成 0、净结余线显示 +退款。
                 daySettle.keys.forEach { d ->
@@ -417,9 +427,11 @@ class StatsViewModel(
                     val yearCostValue = yearCostRows.sumOf { it.second }
                     ChartData.YearPoint(
                         y,
-                        inc - yearCostGross + CostNet.netIncome(yearCostGross, yearCostValue),
-                        SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L) +
-                            CostNet.netExpense(yearCostGross, yearCostValue)
+                        CostNet.incomeDisplay(inc, yearCostGross, yearCostValue),
+                        CostNet.expenseDisplay(
+                            SettlementNet.netPoint(grossExp, settleByYear[y] ?: 0L),
+                            yearCostGross, yearCostValue
+                        )
                     )
                 }
                 ChartData.fillYearlySeries(s.year, s.multiYearCount, rows)
@@ -437,9 +449,11 @@ class StatsViewModel(
                         val (cg, cv) = costByMonth[ymi] ?: (0L to 0L)
                         ChartData.MonthPoint(
                             m,
-                            inc - cg + CostNet.netIncome(cg, cv),
-                            SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L) +
-                                CostNet.netExpense(cg, cv)
+                            CostNet.incomeDisplay(inc, cg, cv),
+                            CostNet.expenseDisplay(
+                                SettlementNet.netPoint(grossExp, monthSettle[ymi] ?: 0L),
+                                cg, cv
+                            )
                         )
                     }
                 )
@@ -499,10 +513,7 @@ class StatsViewModel(
                 grossExpenseCents = totalExpense,
                 settlementCents = settleTotal,
                 netExpenseCents = netTotal,
-                balanceCents = CostNet.balance(
-                    SettlementNet.balance(totalIncome, totalExpense, settleTotal),
-                    costTotals.costCents
-                ),
+                balanceCents = SettlementNet.balance(totalIncome, totalExpense, settleTotal),
                 budgetItems = budgetItems,
                 rootSlices = roots,
                 childSlices = children,

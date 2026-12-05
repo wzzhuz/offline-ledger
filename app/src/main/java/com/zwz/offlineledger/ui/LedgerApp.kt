@@ -51,7 +51,6 @@ import com.zwz.offlineledger.ui.detail.DetailScreen
 import com.zwz.offlineledger.ui.detail.DetailFilterLauncher
 import com.zwz.offlineledger.ui.detail.DetailViewModel
 import com.zwz.offlineledger.ui.record.RecordEditorDialog
-import com.zwz.offlineledger.ui.record.CostRecoveryScreen
 import com.zwz.offlineledger.ui.settings.BackupSettingsScreen
 import com.zwz.offlineledger.ui.settings.CategoryManagerScreen
 import com.zwz.offlineledger.ui.settings.CategoryPickerScreen
@@ -275,13 +274,6 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             }
             // 第 108 批：三段式「关于」独立页，版本号从 BuildConfig 读。
             composable("about") { AboutScreen(onBack = { goBack() }) }
-            // 第 149 批：本金回收独立页，两条银行对齐流水一次保存。
-            composable("cost-recovery") {
-                CostRecoveryScreen(
-                    onBack = { goBack() },
-                    onSaved = { goBack(); refreshTick += 1 }
-                )
-            }
             composable("backup") {
                 BackupSettingsScreen(
                     onBack = { goBack() },
@@ -410,10 +402,6 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             presetTagNames = editorPreset?.tagNames ?: emptyList(),
             presetExcludeFromStats = editorPreset?.excludeFromStats ?: false,
             presetCategoryId = editorPreset?.categoryId,
-            onOpenCostRecovery = {
-                showEditor = false
-                navController.navigate("cost-recovery")
-            },
             onDismiss = { showEditor = false },
             onSaved = {
                 showEditor = false

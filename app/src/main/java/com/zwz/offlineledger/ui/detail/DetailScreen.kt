@@ -3,6 +3,7 @@ package com.zwz.offlineledger.ui.detail
 import com.zwz.offlineledger.data.display.CategoryDisplay
 import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.ui.components.RecordRowCard
+import com.zwz.offlineledger.ui.record.PrizeReturnScreen
 import com.zwz.offlineledger.ui.components.AccountSelectDialog
 import com.zwz.offlineledger.data.paging.DetailGranularity
 import com.zwz.offlineledger.data.paging.DetailTimeMode
@@ -115,7 +116,19 @@ fun DetailScreen(
     var settleToAccountId by remember { mutableStateOf<Long?>(null) }
     /** 模态壳不嵌套模态壳：选账户时先收起 AlertDialog，选完再重开。 */
     var showSettleAccountPicker by remember { mutableStateOf(false) }
+    /** 第 150 批：中奖返款独立全屏页，命中时整页让位（early return）。 */
+    var prizeReturnRow by remember { mutableStateOf<RecordRow?>(null) }
     val scope = rememberCoroutineScope()
+
+    val prizeTarget = prizeReturnRow
+    if (prizeTarget != null) {
+        PrizeReturnScreen(
+            original = prizeTarget,
+            onBack = { prizeReturnRow = null },
+            onSaved = { prizeReturnRow = null; vm.bumpRevision() }
+        )
+        return
+    }
 
     /** 第 24 批：官方 PullToRefreshBox，手势只在列表已到顶部时接管；
      *  刻意不加 TopAppBar 无障碍刷新按钮（使用者明确要求不多出业务按钮）。
@@ -259,6 +272,13 @@ fun DetailScreen(
         ) {
             value = if (canSettle) vm.settlementSummary(target.id) else null
         }
+        // 第 150 批：中奖返款摘要，与退款摘要并列但独立；refreshTick 变化即重查，
+        // 刚保存的返款会立刻把入口收起并显示摘要。
+        val prizeReturnSummary by produceState<PrizeReturnSummary?>(
+            null, target.id, refreshTick
+        ) {
+            value = if (canSettle) vm.prizeReturnSummary(target.id) else null
+        }
         // 只消费事件，不接管返回动画、不拦 predictive back 预览；
         // 编辑表单是外部 Dialog，其自身 onDismiss 处理未保存改动，无需在此重复拦截。
         BackHandler(enabled = true, onBack = closeDetail)
@@ -268,6 +288,13 @@ fun DetailScreen(
             onEdit = { id -> actionRow = null; onEdit(id) },
             onDelete = { actionRow = null; pendingDelete = target },
             settlementSummary = settlementSummary,
+            prizeReturn = prizeReturnSummary,
+            onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
+                {
+                    actionRow = null
+                    prizeReturnRow = target
+                }
+            } else null,
             onSettle = if (canSettle) {
                 {
                     actionRow = null

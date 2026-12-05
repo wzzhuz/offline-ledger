@@ -42,7 +42,7 @@ data class TrashEntryEntity(
     @ColumnInfo(name = "sourceId") val sourceId: String? = null,
     /** 第 75 批：删除瞬间的标签名快照（逗号分隔）；恢复时按名重新绑定。 */
     @ColumnInfo(name = "tagNames", defaultValue = "''") val tagNames: String = "",
-    /** 第 149 批：与 records 本金回收四列同步，删除→恢复不丢配对与净支出归类。 */
+    /** 第 150 批：与 records 返款四列同步，删除→恢复不丢配对与净支出归类。 */
     @ColumnInfo(name = "costCents") val costCents: Long? = null,
     @ColumnInfo(name = "costRecordId") val costRecordId: Long? = null,
     @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,

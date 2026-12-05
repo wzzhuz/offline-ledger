@@ -124,7 +124,7 @@ jobs:
           python3 scripts/check_stats_period_picker.py
           python3 scripts/check_refund_settlement.py
           python3 scripts/check_settlement_net_display.py
-          python3 scripts/check_cost_recovery.py
+          python3 scripts/check_prize_return.py
           python3 scripts/check_firefly_mapping.py
 
       - name: 校验固定签名密钥存在
@@ -397,9 +397,9 @@ jobs:
             echo "自动编译的 Release 版本（默认已开启 R8 混淆与资源压缩）。"
             echo ""
             echo "**安装提示**"
-            echo "- ⚠️ v0.2.125 改表（本金回收 4 列）：装前 MUST 先导出加密备份或全量 CSV，卸载重装后导入重建；覆盖安装会开库失败"
+            echo "- v0.2.126 零改表：可直接覆盖安装，与历次包同签名、数据不丢"
+            echo "- 装前仍建议先导出加密备份或全量 CSV（沿用一贯习惯）"
             echo "- 下载下方 APK 传到手机，允许「未知来源应用」后安装"
-            echo "- 与历次 debug 包同签名；若本批已改表（见上方提示），MUST 卸载重装，不可覆盖安装"
             echo ""
             echo "**安全提示**"
             if [ -n "$RELEASE_KEYSTORE_B64" ]; then

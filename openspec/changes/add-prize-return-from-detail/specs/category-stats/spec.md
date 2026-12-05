@@ -8,16 +8,18 @@
 为避免它被计两次，系统 SHALL 按成本分类对返款流水做分组抵扣：
 
 ```
-slice(cat) = (grossExpense(cat) − deduction(cat) − settlement(cat)
-              + netExpense(cat)).coerceAtLeast(0)
-deduction(cat)  = Σ min(grossCents, costCents)  按 costCategoryId 分组
-netExpense(cat) = Σ max(costCents − grossCents, 0) 按 costCategoryId 分组
+slice(cat) = (grossExpense(cat) − settlement(cat) − deduction(cat)).coerceAtLeast(0)
+deduction(cat) = Σ min(grossCents, costCents)  按 costCategoryId 分组
 ```
+
+> **公式勘误（实施时修正）**：初版 delta 曾多写一项 `+ netExpense(cat)`，
+> 会把中奖 5 / 成本 10 算成支出 10（正确是 5）。成本支出已在
+> `grossExpense(cat)` 里，减得不够留下的余数即净亏损，MUST NOT 重复加项。
 
 `grossCents` / `costCents` SHALL 来自既有 `CostCategoryRow` 只读聚合。
 因为 `costCents` 是成本支出的金额快照、`costCategoryId` 是它的分类，
 `deduction(cat)` 恰好等于「该分类下被返款覆盖掉的那部分成本支出」，
-系统 MUST NOT 额外 JOIN 反查成本 `EXPENSE` 行。
+系统 MUST NOT 额外 JOIN 反查成本 `EXPENSE` 行，MUST NOT 把成本再单独加项。
 
 预算 `BudgetScope.ROOT` / `CATEGORY` 的 spent、日均、排行分母、
 日线 / 月线 / 年线的收入线与支出线 SHALL 全部按同一公式替换，

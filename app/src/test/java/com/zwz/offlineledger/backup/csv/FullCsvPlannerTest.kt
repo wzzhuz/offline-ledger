@@ -2,6 +2,7 @@ package com.zwz.offlineledger.backup.csv
 
 import com.zwz.offlineledger.backup.dto.BackupSchema
 import com.zwz.offlineledger.core.PresetCategorySync
+import com.zwz.offlineledger.engine.CostNet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -148,4 +149,45 @@ class FullCsvPlannerTest {
         assertEquals(2, file.envelope.counts.accounts)
         assertEquals(2, file.envelope.counts.records)
     }
+
+    /** 第 150 批：返款四列经全量 CSV 往返不丢，净结果仍按快照派生。 */
+    @Test
+    fun `prize return four columns survive full CSV rebuild`() {
+        val tables = mapOf(
+            FullCsvCodec.ACCOUNTS to listOf(
+                row("key" to "A", "name" to "A", "type" to "ASSET",
+                    "initialBalanceCents" to "0", "currencyCode" to "CNY")
+            ),
+            FullCsvCodec.CATEGORIES to listOf(
+                row("key" to "EXPENSE|彩票", "name" to "彩票", "type" to "EXPENSE",
+                    "level" to "0", "enabled" to "1")
+            ),
+            FullCsvCodec.RECORDS to listOf(
+                row(
+                    "rowKey" to "r1", "type" to "EXPENSE", "amountCents" to "1000",
+                    "accountKey" to "A", "rootKey" to "EXPENSE|彩票",
+                    "timestamp" to "1", "localDate" to "20261201", "yearMonth" to "202612"
+                ),
+                row(
+                    "rowKey" to "r2", "type" to "INCOME", "amountCents" to "500",
+                    "toAccountKey" to "A", "timestamp" to "2",
+                    "localDate" to "20261205", "yearMonth" to "202612",
+                    "costCents" to "1000", "costRowKey" to "r1",
+                    "costCategoryKey" to "EXPENSE|彩票", "costRootKey" to "EXPENSE|彩票"
+                )
+            )
+        )
+        val file = FullCsvPlanner.toBackupFile(
+            FullCsvCodec.decode(FullCsvCodec.encode(tables, 123L))
+        )
+        val prize = file.payload.records.first { it.type == "INCOME" }
+        assertEquals(1000L, prize.costCents)
+        assertEquals(1L, prize.costRecordId)
+        assertEquals(1L, prize.costCategoryId)
+        assertEquals(1L, prize.costRootCategoryId)
+        // 中奖 5 / 成本 10：收入不显示负数，净支出 5
+        assertEquals(0L, CostNet.incomeDisplay(prize.amountCents, prize.amountCents, 1000L))
+        assertEquals(500L, CostNet.netExpense(prize.amountCents, 1000L))
+    }
+
 }

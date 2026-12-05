@@ -1494,3 +1494,10 @@ MUST NOT 再暴露到 UI。读到**旧 16 列 CSV** 时 SHALL 明确提示
 - BackupRecord 与全量 CSV 增成本四列（稳定键 costRowKey / costCategoryKey / costRootKey），旧备份缺键兼容；改表按稳定版前口径卸载重装。
 - 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
 - 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。
+
+
+## 第 150 批修订留痕：中奖返款（add-prize-return-from-detail）
+
+- DB version 保持 14 零改表，可直接覆盖安装；SeedCallback.onOpen 幂等修复 v0.2.125 被返款关联的成本支出排除标记。
+- 理由：真机验证双录页表单难用、没中奖也要双录，且成本被排除会让支出凭空消失；新流程把成本还原为普通支出，只在中奖时补一条关联 INCOME。
+- 实施批次 v0.2.126；四列数据模型、SettlementNet、既有 6 条收支聚合 SQL 与 StatRules 零改动。

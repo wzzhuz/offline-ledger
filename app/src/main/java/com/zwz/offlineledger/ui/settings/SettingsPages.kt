@@ -595,10 +595,6 @@ fun RecordConfigSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = LedgerColors.Neutral
         )
-        SettingGroupCard(
-            "本金回收",
-            "成本与到账分记两个账户 · 明细 2 条 · 统计只认净结果"
-        ) { onOpen("cost-recovery") }
         SettingGroupCard("分类管理", "两级 · 新增 / 改名 / 排序 / 归档") {
             onOpen("categories")
         }

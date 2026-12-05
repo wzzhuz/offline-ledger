@@ -75,11 +75,18 @@ data class RecordEntity(
     /** 来源系统内的稳定流水号：FF3 用 journal_id，自有 CSV 用去重键。 */
     @ColumnInfo(name = "sourceId")
     val sourceId: String? = null,
-    /** 第 149 批：本金回收四列，仅 INCOME 可非空。costCents 恒正、可大于 amountCents（净亏损）。 */
+    /**
+     * 第 150 批：返款 INCOME 专用的四列**历史快照**，定义唯一。
+     * 仅 INCOME 可非空；成本 EXPENSE 是记一笔原页面写出的普通流水，四列恒 null。
+     * costCents 恒正 Long 分，MUST 可大于 amountCents（中奖 5 / 成本 10 为合法净亏损）。
+     * linkedRecordId 是 SETTLEMENT 专用（冲减原支出），与返款方向相反，
+     * 两者 MUST NOT 复用或混用；返款行上该列 MUST 保持 null。
+     */
     @ColumnInfo(name = "costCents") val costCents: Long? = null,
-    /** 指向同事务写入的成本 EXPENSE 行 id，只用于详情页溯源，MUST NOT 参与金额运算。 */
+    /** 指向成本 EXPENSE 的 id，仅用于溯源与跳详情，MUST NOT 参与金额运算。 */
     @ColumnInfo(name = "costRecordId") val costRecordId: Long? = null,
-    /** 复制成本 EXPENSE 的分类，净支出按它归类；MUST NOT 参与账户余额。 */
+    /** 成本支出的分类快照，净支出抵扣按它归类；MUST NOT 参与账户余额。 */
     @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,
+    /** 成本支出的一级分类快照；与 categoryId 配对，避免 JOIN 反查。 */
     @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null
 )

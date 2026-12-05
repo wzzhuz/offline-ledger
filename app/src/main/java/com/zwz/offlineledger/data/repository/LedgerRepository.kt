@@ -1148,67 +1148,55 @@ class LedgerRepository @Inject constructor(
     }
 
     /**
-     * 第 149 批：本金回收（彩票类「先付成本、后收中奖款」）。
+     * 第 150 批：中奖返款 —— 由支出详情页发起，**只新增一条** INCOME。
      *
-     * 银行只有两条流水，账本 MUST 也恰好两条：成本 EXPENSE（B / t1 / 不计入收支）
-     * 与到账 INCOME（A / t2 / 自描述成本）。MUST NOT 生成 SETTLEMENT 或第三条流水。
-     * 净结果由 CostNet 在展示层派生：到账 > 成本为净收入、相等为零收入、
-     * 小于为净支出（支出 10 / 中奖 5 → 实际支出 5，本方法 MUST NOT 拒绝）。
-     * 金额恒正 Long 分；两账户同币种；两条流水同事务，失败整体回滚。
+     * 成本支出是记一笔原页面写出的普通 EXPENSE，本方法 MUST NOT 改动它、
+     * MUST NOT 硬编码任何排除标记。银行两笔流水因此与账本两笔逐笔一致，
+     * 且没中奖时用户零后续操作（统计里那笔支出正常可见）。
+     *
+     * 四列由原支出自动带出为历史快照，顶层与分类维度的净结果都能单表
+     * SUM 派生；到账填**毛额**，无上界（可远大于成本），到账小于成本放行。
+     * 单事务内插恰好一条流水，末尾重算余额；任一校验失败整体回滚。
      */
-    suspend fun insertNetIncomeWithCost(
-        costAccountId: Long,
-        costCents: Long,
-        costAtEpochMilli: Long,
-        costCategoryId: Long?,
-        incomeAccountId: Long,
+    suspend fun recordPrizeReturn(
+        originalId: Long,
         incomeCents: Long,
-        incomeAtEpochMilli: Long,
+        toAccountId: Long,
+        atEpochMilli: Long,
         incomeCategoryId: Long?,
-        note: String = ""
+        counterparty: String,
+        description: String,
+        note: String,
+        tagNames: List<String>
     ): Long? = db.withTransaction {
-        if (costCents <= 0L || incomeCents <= 0L) return@withTransaction null
-        val costAccount = accountDao.byId(costAccountId) ?: return@withTransaction null
-        val incomeAccount = accountDao.byId(incomeAccountId) ?: return@withTransaction null
-        if (costAccount.currencyCode != incomeAccount.currencyCode) {
-            return@withTransaction null
-        }
-        val costLd = LedgerClock.fromEpochMilli(costAtEpochMilli)
-        val incomeLd = LedgerClock.fromEpochMilli(incomeAtEpochMilli)
-        val resolvedCost = withResolvedRoot(
-            RecordEntity(
-                type = RecordType.EXPENSE,
-                amountCents = costCents,
-                categoryId = costCategoryId,
-                fromAccountId = costAccountId,
-                timestamp = costAtEpochMilli,
-                localDate = costLd.localDate,
-                yearMonth = costLd.yearMonth,
-                note = note,
-                // 既有「不计入收支」能力：明细可见、余额照算、报表摘出。
-                excludeFromStats = true,
-                currencyCode = costAccount.currencyCode
-            )
-        )
-        val costId = recordDao.insert(resolvedCost)
-        val incomeEntity = RecordEntity(
+        if (incomeCents <= 0L) return@withTransaction null
+        val original = recordDao.byId(originalId) ?: return@withTransaction null
+        if (original.type != RecordType.EXPENSE) return@withTransaction null
+        if (recordDao.prizeReturnFor(originalId) != null) return@withTransaction null
+        val account = accountDao.byId(toAccountId) ?: return@withTransaction null
+        if (account.currencyCode != original.currencyCode) return@withTransaction null
+        val ld = LedgerClock.fromEpochMilli(atEpochMilli)
+        val entity = RecordEntity(
             type = RecordType.INCOME,
             amountCents = incomeCents,
             categoryId = incomeCategoryId,
-            toAccountId = incomeAccountId,
-            timestamp = incomeAtEpochMilli,
-            localDate = incomeLd.localDate,
-            yearMonth = incomeLd.yearMonth,
+            toAccountId = toAccountId,
+            timestamp = atEpochMilli,
+            localDate = ld.localDate,
+            yearMonth = ld.yearMonth,
             note = note,
-            costCents = costCents,
-            costRecordId = costId,
-            costCategoryId = costCategoryId,
-            costRootCategoryId = resolvedCost.rootCategoryId,
-            currencyCode = incomeAccount.currencyCode
+            counterparty = counterparty,
+            description = description,
+            currencyCode = original.currencyCode,
+            costCents = original.amountCents,
+            costRecordId = originalId,
+            costCategoryId = original.categoryId,
+            costRootCategoryId = original.rootCategoryId
         )
-        val incomeId = recordDao.insert(withResolvedRoot(incomeEntity))
+        val id = recordDao.insert(withResolvedRoot(entity))
+        bindTags(id, tagNames)
         rebuildAllBalancesInternal()
-        incomeId
+        id
     }
 
     private fun validateBudget(b: BudgetEntity) {

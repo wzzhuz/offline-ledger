@@ -358,3 +358,10 @@ CSV 导出 SHALL 由 `Long` 分经 `BigDecimal` 换算成元两位小数，
 - 金额恒正 Long 分；account 余额按银行原值；CostNet 派生净收入 / 零收入 / 净支出；结余 = 第 148 批结余 − 成本。
 - 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
 - 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。
+
+
+## 第 150 批修订留痕：中奖返款（add-prize-return-from-detail）
+
+- 净结果收敛为 deduction = min(到账毛额, 成本)；收入与支出展示值各减一次；结余直接用 SettlementNet.balance，MUST NOT 再减成本。
+- 理由：真机验证双录页表单难用、没中奖也要双录，且成本被排除会让支出凭空消失；新流程把成本还原为普通支出，只在中奖时补一条关联 INCOME。
+- 实施批次 v0.2.126；四列数据模型、SettlementNet、既有 6 条收支聚合 SQL 与 StatRules 零改动。

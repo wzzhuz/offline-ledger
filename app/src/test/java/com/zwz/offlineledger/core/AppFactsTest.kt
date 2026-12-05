@@ -56,10 +56,11 @@ class AppFactsTest {
     }
 
     @Test fun costRecoveryExampleIsShortAndConcrete() {
-        val m = AppFacts.MECHANISMS.first { it.first == "本金回收怎么记" }
+        val m = AppFacts.MECHANISMS.first { it.first == "中奖返款怎么记" }
         assertTrue(m.second.contains("中奖 5 记支出 5"))
+        assertTrue(m.second.contains("没中奖就结束"))
         val lines = m.second.split("\n")
-        assertTrue("举例应为 6~8 行短句，实际 " + lines.size, lines.size in 6..8)
+        assertTrue("举例应为 6~9 行短句，实际 " + lines.size, lines.size in 6..9)
         assertTrue("每行 MUST <= 28 字", lines.all { it.length <= 28 })
     }
 

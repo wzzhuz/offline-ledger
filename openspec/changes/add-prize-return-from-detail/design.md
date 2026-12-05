@@ -124,12 +124,17 @@ deduction(gross, cost) = min(gross, cost)   // 中奖款先冲抵掉的本金
 按成本分类归集后：
 
 ```
-slice(cat) = (grossExpense(cat) − deduction(cat) − settlement(cat)
-              + netExpense(cat)).coerceAtLeast(0)
+slice(cat) = (grossExpense(cat) − settlement(cat) − deduction(cat)).coerceAtLeast(0)
+deduction(cat) = Σ min(grossCents, costCents)   按 costCategoryId 分组
 ```
 
-其中 `deduction(cat) = min(grossCents, costCents)` 分组求和后取 min 等价，
-`netExpense(cat) = max(costCents − grossCents, 0)`。
+> **公式勘误（实施时修正）**：proposal / 初版 design 曾写成
+> `+ netExpense(cat)`，那会把中奖 5 / 成本 10 算成 10（正确是 5）。
+> 因为成本支出**已经**在 `grossExpense(cat)` 里，「减得不够」留下的
+> 余数本身就是净亏损，MUST NOT 再加一次 `netExpense`。
+> 实现里把成本抵扣与退款抵扣合并成一张表交给 `ChartData.netSlices`
+> 从毛支出里扣，语义与顶层 `expenseDisplay` 完全一致。
+
 因为 `costCents` 是成本支出的金额快照、`costCategoryId` 是它的分类，
 `deduction(cat)` 恰好等于「该分类下被返款覆盖掉的那部分成本支出」，
 **无需 JOIN 反查成本 EXPENSE** —— 这是四列快照设计的直接收益。

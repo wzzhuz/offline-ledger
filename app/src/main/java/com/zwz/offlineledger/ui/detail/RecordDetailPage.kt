@@ -31,6 +31,7 @@ import com.zwz.offlineledger.data.local.dao.RecordRow
 import com.zwz.offlineledger.ui.components.TagChips
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.components.amountColor
+import com.zwz.offlineledger.engine.CostNet
 import com.zwz.offlineledger.ui.components.signedAmount
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.theme.LedgerType
@@ -50,7 +51,11 @@ fun RecordDetailPage(
     onDelete: () -> Unit,
     onSettle: (() -> Unit)?,
     /** 第 147 批：原支出详情页的关联退款摘要；非支出传 null。 */
-    settlementSummary: SettlementSummary? = null
+    settlementSummary: SettlementSummary? = null,
+    /** 第 150 批：中奖返款摘要；null = 尚无返款，入口才可见。 */
+    prizeReturn: PrizeReturnSummary? = null,
+    /** 第 150 批：与「报销 / 退款」并列的独立入口。 */
+    onPrizeReturn: (() -> Unit)? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -178,10 +183,44 @@ fun RecordDetailPage(
                         Cents(summary.remainingCents).toYuanString() + " 元"
                     )
                 }
+                // 第 150 批：中奖返款摘要，与第 147 批「退款记录」独立，
+                // MUST NOT 混进 SettlementSummary。
+                val prize = prizeReturn
+                if (type == RecordType.EXPENSE && prize != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("中奖返款", style = MaterialTheme.typography.titleSmall)
+                    DetailLine("到账金额（毛额）", Cents(prize.amountCents).toYuanString() + " 元")
+                    DetailLine("其中本金", Cents(prize.costCents).toYuanString() + " 元")
+                    val ni = CostNet.netIncome(prize.amountCents, prize.costCents)
+                    val ne = CostNet.netExpense(prize.amountCents, prize.costCents)
+                    DetailLine(
+                        "净结果",
+                        when {
+                            ni > 0L -> "净收入 " + Cents(ni).toYuanString() + " 元"
+                            ne > 0L -> "净支出 " + Cents(ne).toYuanString() + " 元"
+                            else -> "零收入 0.00 元"
+                        }
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
-                if (onSettle != null) {
-                    TextButton(onClick = { onSettle?.invoke() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("报销 / 退款")
+                // 第 150 批：两个入口并列，各自独立文案，MUST NOT 合并成同一个选择器。
+                if (onSettle != null || onPrizeReturn != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (onSettle != null) {
+                            TextButton(
+                                onClick = { onSettle.invoke() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("报销 / 退款") }
+                        }
+                        if (onPrizeReturn != null) {
+                            TextButton(
+                                onClick = { onPrizeReturn.invoke() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("中奖返款") }
+                        }
                     }
                 }
                 TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {

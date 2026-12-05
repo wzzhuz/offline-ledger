@@ -779,6 +779,10 @@ interface RecordDao {
     @Query("SELECT costCategoryId AS categoryId, costRootCategoryId AS rootCategoryId, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :cc GROUP BY costCategoryId, costRootCategoryId")
     suspend fun costByCategoryForCurrency(fromYm: Int, toYm: Int, cc: String): List<CostCategoryRow>
 
+    /** 第 150 批：同一原支出只允许一条返款；存在即返回该行供详情页跳查看。 */
+    @Query("SELECT * FROM records WHERE type = 'INCOME' AND costRecordId = :originalId LIMIT 1")
+    suspend fun prizeReturnFor(originalId: Long): RecordEntity?
+
 }
 
 /** 第 149 批：带成本 INCOME 的区间毛额与成本，CostNet 的两个输入。 */

@@ -1689,3 +1689,10 @@ MUST 只保留 timeSummary() 的范围说明与筛选入口。
 - 带成本净结果以两条银行对齐流水落库；INCOME 自描述 costCents / costRecordId / costCategoryId / costRootCategoryId；成本支出沿用 excludeFromStats；到账小于成本放行并派生净支出。
 - 理由：银行只有两条流水，账本 MUST 也恰好两条；统计只认净结果，10 元本金不单独作为支出；到账小于成本（支出 10 / 中奖 5）是合法业务。
 - 实施批次 v0.2.125；既有 6 条收支聚合 SQL、SettlementNet 与 StatRules 零改动。
+
+
+## 第 150 批修订留痕：中奖返款（add-prize-return-from-detail）
+
+- 中奖返款由支出详情页并列入口发起，只新增一条 INCOME；成本支出是记一笔原页面的普通 EXPENSE，MUST NOT 硬编码 excludeFromStats。
+- 理由：真机验证双录页表单难用、没中奖也要双录，且成本被排除会让支出凭空消失；新流程把成本还原为普通支出，只在中奖时补一条关联 INCOME。
+- 实施批次 v0.2.126；四列数据模型、SettlementNet、既有 6 条收支聚合 SQL 与 StatRules 零改动。

@@ -102,9 +102,7 @@ fun RecordEditorDialog(
     presetTagNames: List<String> = emptyList(),
     presetExcludeFromStats: Boolean = false,
     /** 第 94 批：场景模板给出的默认分类，停用项也可（只校验存在 + type 一致）。 */
-    presetCategoryId: Long? = null,
-    /** 第 149 批：从记一笔一步进本金回收（默认空实现，编辑态不显示）。 */
-    onOpenCostRecovery: () -> Unit = {}
+    presetCategoryId: Long? = null
 ) {
     val context = LocalContext.current
     val vm: RecordEditorViewModel = viewModel(
@@ -176,10 +174,6 @@ fun RecordEditorDialog(
                             }
                         )
                     }) { Text("剪贴板记账") }
-                    // 第 149 批：只在新增态提供，编辑态不出现，避免误改历史流水。
-                    if (recordId == null) {
-                        TextButton(onClick = onOpenCostRecovery) { Text("本金回收") }
-                    }
                 }
 
                 Column(
@@ -467,7 +461,7 @@ private fun AllCategoriesDialog(
  * 「今天」只在当前不是今天时出现，常态下这一行只有「11月16日 14:30」。
  */
 @Composable
-private fun DateTimeRow(
+internal fun DateTimeRow(
     localDate: Int,
     timeLabel: String,
     isToday: Boolean,
@@ -502,7 +496,7 @@ private fun DateTimeRow(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LedgerDatePicker(
+internal fun LedgerDatePicker(
     timestamp: Long,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit

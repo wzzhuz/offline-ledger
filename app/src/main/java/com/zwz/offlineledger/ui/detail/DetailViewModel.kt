@@ -47,21 +47,20 @@ data class MonthOverview(
     /** 6c-2：当前筛选币种；null = 全部币种。 */
     val currencyCode: String? = null
 ) {
-    /** 第 148 批：展示用支出 = 毛支出 − 退款 + 本金回收派生净支出。 */
+    /** 第 150 批：展示用支出 = 退款净支出 − 中奖款抵扣掉的本金。 */
     val expenseCents: Long get() =
-        SettlementNet.netExpense(grossExpenseCents, settlementCents) +
-            CostNet.netExpense(costIncomeGrossCents, costCents)
+        CostNet.expenseDisplay(
+            SettlementNet.netExpense(grossExpenseCents, settlementCents),
+            costIncomeGrossCents, costCents
+        )
 
-    /** 收入展示值 = 普通收入 + 带成本部分净收入（中奖 5 不显示负收入）。 */
+    /** 收入展示值 = 总收入 − deduction；中奖 5 不显示负收入。 */
     val incomeDisplayCents: Long get() =
         CostNet.incomeDisplay(incomeCents, costIncomeGrossCents, costCents)
 
-    /** 结余 = 收入 − 毛支出 + 退款 − 成本；跨月纯退款月也能体现现金净流入。 */
+    /** 结余 = 收入 − 毛支出 + 退款；成本已在毛支出里，MUST NOT 再减一次。 */
     val balanceCents: Long get() =
-        CostNet.balance(
-            SettlementNet.balance(incomeCents, grossExpenseCents, settlementCents),
-            costCents
-        )
+        SettlementNet.balance(incomeCents, grossExpenseCents, settlementCents)
 }
 
 /**
@@ -73,6 +72,12 @@ data class SettlementSummary(
     val rows: List<SettlementLinkRow> = emptyList(),
     val settledCents: Long = 0L,
     val remainingCents: Long = 0L
+)
+
+/** 第 150 批：原支出详情页的中奖返款摘要，与退款摘要独立。 */
+data class PrizeReturnSummary(
+    val amountCents: Long = 0L,
+    val costCents: Long = 0L
 )
 
 /** 筛选面板的取值，与 Room 查询参数一一对应。 */
@@ -200,10 +205,12 @@ class DetailViewModel(
             ).associate { it.localDate to (it.grossCents to it.costCents) }
         val daily = recordDao.dailyTotals(yearMonth, cc).associate {
             val (costGross, costValue) = costByDay[it.localDate] ?: (0L to 0L)
-            val net = SettlementNet.netExpense(
-                it.expenseCents, settleByDay[it.localDate] ?: 0L
-            ) + CostNet.netExpense(costGross, costValue)
-            val inc = it.incomeCents - costGross + CostNet.netIncome(costGross, costValue)
+            val net = CostNet.expenseDisplay(
+                SettlementNet.netExpense(
+                    it.expenseCents, settleByDay[it.localDate] ?: 0L
+                ), costGross, costValue
+            )
+            val inc = CostNet.incomeDisplay(it.incomeCents, costGross, costValue)
             it.localDate to (net to inc)
         }.toMutableMap()
         // 只有退款、没有 EXPENSE/INCOME 的日子也要有日头数字，
@@ -392,6 +399,12 @@ class DetailViewModel(
         _filter.value = _filter.value.bumped()
         // 新记一笔可能带来新的交易对方，刷新筛选面板的联想候选。
         viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
+    }
+
+    /** 第 150 批：同一原支出最多一条返款；无则 null，供详情页决定入口是否可见。 */
+    suspend fun prizeReturnSummary(id: Long): PrizeReturnSummary? {
+        val r = recordDao.prizeReturnFor(id) ?: return null
+        return PrizeReturnSummary(r.amountCents, r.costCents ?: 0L)
     }
 
     suspend fun delete(id: Long) {

@@ -13,6 +13,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * MUST NOT 在这里之外自动重种，以免复活使用者主动归档 / 停用 / 改名的分类。
  */
 class SeedCallback(private val context: Context) : RoomDatabase.Callback() {
+    /**
+     * 第 150 批：v0.2.125 双录页把成本支出硬编码 `excludeFromStats = 1`，
+     * 本批成本回归「记一笔原页面的普通支出」。这条幂等修复只作用于
+     * **确实被返款 INCOME 关联过的**成本支出，MUST NOT 误伤使用者主动
+     * 排除的其它流水；无匹配行时零变化，重复执行零变化。
+     * 零改表（DB version 仍 14）→ 可直接覆盖安装，无需卸载重装。
+     */
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE records SET excludeFromStats = 0 " +
+                "WHERE type = 'EXPENSE' AND excludeFromStats = 1 " +
+                "AND id IN (SELECT costRecordId FROM records " +
+                "WHERE type = 'INCOME' AND costRecordId IS NOT NULL)"
+        )
+    }
+
     override fun onCreate(db: SupportSQLiteDatabase) {
         val json = runCatching {
             context.assets.open("default_categories.json").bufferedReader().use { it.readText() }
