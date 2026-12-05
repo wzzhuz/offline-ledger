@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.roundToInt
 
 /** 第 152 批：格式 / EXIF / 纯色背景 / 去白边 的纯 JVM 契约。 */
 class IconImagePolicyTest {
@@ -85,7 +84,7 @@ class IconImagePolicyTest {
         val white = argb(255, 255, 255, 255)
         val red = argb(255, 220, 20, 20)
         // 抗锯齿边缘像素：50% 红 + 50% 白
-        val half = argb(255, ((220 + 255) / 2), ((20 + 255) / 2).roundToInt(), ((20 + 255) / 2).roundToInt())
+        val half = argb(255, (220 + 255) / 2, (20 + 255) / 2, (20 + 255) / 2)
         val px = IntArray(n * n) { i ->
             val x = i % n; val y = i / n
             if (x in 8..11 && y in 8..11) red
