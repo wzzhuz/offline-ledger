@@ -1,0 +1,57 @@
+# 任务（第 151 批 · v0.2.127）
+
+> 阶段 0 五项对齐结论与三项推荐已经使用者确认；步骤 1 判定「需要建 change」。
+> **实施尚未开始**，逐项完成并勾选；被打断可从断点继续。
+
+## 0 四件套与门禁
+
+- [x] 0.1 阶段 0 五项对齐结论经使用者确认（四块分区 / 整行可点 / 压缩留白 / 案例含彩票与退款）
+- [x] 0.2 步骤 1 判定「需要建 change」并经使用者确认（change-id `refine-about-page-sections`）
+- [x] 0.3 一次性新建 `proposal.md` / `design.md` / `tasks.md` / `specs/*/spec.md`
+- [ ] 0.4 四件套经使用者确认后，推送前回显目标仓库与本地源目录并等确认
+- [ ] 0.5 推送后用 GitHub API 按 commit sha 逐文件比对
+
+## 1 数据层：AppFacts 拆案例 + 单一解析出口
+
+- [ ] 1.1 新增 `VERSION_NOTES`；`PRIVACY_BASELINE` / `CATEGORY_PRIORITY` 零改动
+- [ ] 1.2 `MECHANISMS` 移出「中奖返款怎么记」「余额调整怎么用」→ 12 条，其余文案零改动
+- [ ] 1.3 新增 `CASE_STUDIES` 三条：中奖返款（平移）、报销 / 退款（新增）、余额调整（平移）
+- [ ] 1.4 新增四个 `GROUP_*` 常量与 `resolve(group, index)`，越界 / 未知 group 返回 null
+- [ ] 1.5 `AppFacts` MUST 保持纯 JVM，MUST NOT 读 `BuildConfig` / 引入 Android 依赖
+- [ ] 1.6 三条案例均转义 `\n`、6~9 行、每行 ≤28 字、词与 UI 逐词对齐
+
+## 2 交互层：整行可点 + 新页
+
+- [ ] 2.1 删除 `ExpandableCard`、`expanded` state、`TextButton`、「展开 / 收起」文案
+- [ ] 2.2 `AboutScreen` 四块：版本说明（1 行）/ 机制说明（12）/ 案例（3）/ 常见问题（6）
+- [ ] 2.3 每行 `Row(Modifier.fillMaxWidth().clickable{...})`，右侧 chevron 仅作视觉提示
+- [ ] 2.4 新增 `AboutDetailScreen`，用 `SettingsPageTopBar` 二级页壳，正文 `bodyLarge`
+- [ ] 2.5 详情页走 `AppFacts.resolve(group, index)`，解析失败显示「内容不存在」并可返回
+- [ ] 2.6 `LedgerApp` 新增 `composable("about-detail/{group}/{index}")`，传 `BuildConfig.VERSION_NAME`
+- [ ] 2.7 版本说明详情页顶部渲染「版本 x.x.x」+ `VERSION_NOTES` + `PRIVACY_BASELINE`
+- [ ] 2.8 返回键与顶栏返回都回关于页，MUST NOT 拦截 predictive back 预览
+
+## 3 留白压缩
+
+- [ ] 3.1 页面 padding `vertical=8`；区块标题 `top=10, bottom=2`
+- [ ] 3.2 条目行 `padding(horizontal=12, vertical=9)`，去掉 Card 与卡片阴影
+- [ ] 3.3 区块之间改 `HorizontalDivider` 细线；底部说明 `top=8, bottom=12`
+- [ ] 3.4 MUST NOT 因压缩导致 40dp 以下触控高度（单行文字 + 上下 padding 保底）
+
+## 4 静态契约与单测
+
+- [ ] 4.1 `check_about_and_launcher.py` 关于页断言整体翻转（正 / 反清单见 design 第 6 节）
+- [ ] 4.2 `AppFactsTest` 两条举例断言移到 `CASE_STUDIES`，新增 resolve 四 group 与越界测试
+- [ ] 4.3 三条案例单测锁 6~9 行 / ≤28 字 / 关键数字（10,30,20 / 100,60,40 / 1,000.00）
+- [ ] 4.4 `check_kotlin_strings.py` 零奇数引号；`check_archive_state.py` 白名单加本 change
+- [ ] 4.5 本地 `scripts/check_*.py` 全量零失败
+
+## 5 文档与发版
+
+- [ ] 5.1 主 spec `reporting-ui` / `build-and-ci` 补第 151 批修订留痕
+- [ ] 5.2 活文档 §7.125 登记「展开卡 → 整行可点新页」与留白压缩教训
+- [ ] 5.3 真机清单加 6 条；`openspec/project.md` 登记第 151 批
+- [ ] 5.4 `defaultVersionName` / `EXPECTED_VERSION` → `0.2.127`
+- [ ] 5.5 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
+- [ ] 5.6 手动 release：`v0.2.127`、R8、坚果云 `/my-apps/offline-ledger-releases/`
+- [ ] 5.7 实测编号回填（不出包、不升版本）
