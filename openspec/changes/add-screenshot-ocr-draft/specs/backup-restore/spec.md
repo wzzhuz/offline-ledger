@@ -45,3 +45,12 @@ MUST NOT 因截图来源新增备份 DTO 字段、全量 CSV 列或表结构变�
 模型与 SDK 源码随包，零改表（DB version 14）、零改备份 DTO / 全量 CSV；`v0.2.131` 可直接覆盖安装。
 
 本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。
+
+## 主线封存修订（第 156 批，v0.2.133）
+
+使用者真机确认 OCR 提升有限，主线封存能力：本 delta 描述的完整 OCR
+行为**不再是 main 的现行行为**，仅作为存档分支
+`archive/screenshot-ocr-full` 的设计档案保留。
+main 现行契约 = `scripts/check_screenshot_ocr.py`（接口与护栏保留、
+零 OCR 依赖）；启用步骤见 `docs/OCR封存与启用.md`。
+本补充与上方 Requirement 冲突时，以本补充为准。

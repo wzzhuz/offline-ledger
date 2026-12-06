@@ -4297,3 +4297,10 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
 改为显式按依赖顺序加载 native 库、错误带完整 cause、OpenCV 收敛
 `4.5.3.0`、构建期诊断 NEEDED / LOAD 对齐。零新增依赖与权限，零改表。
 根因尚未证实，详见 `tasks.md` §14。
+
+第 156 批（v0.2.133）：使用者真机确认截图 OCR 可提取文本，但账单信息
+有限、支付宝文本分享已够用，提升有限。主线封存 OCR 能力：接口、护栏、
+分享入口与唯一切换点 `OcrEngineProvider` 保留；运行库依赖、vendor SDK、
+实现文件与模型下载步骤移出 main，完整版存 `archive/screenshot-ocr-full`。
+包体回到基线量级。零改表、零新增权限、文本入口零回归。
+启用步骤见 `docs/OCR封存与启用.md`，本 change 未归档。

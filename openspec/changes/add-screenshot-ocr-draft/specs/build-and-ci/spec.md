@@ -133,3 +133,12 @@ native 打包方式，必须靠真机与逐文件比对确认「只减体积、�
 裁剪降级：本批只做 arm64 单 ABI + R8 + 低内存 + 16KB 静态登记，算子级 ONNX / OpenCV 交叉编译移到二期；38 次 / 19 张图集回归改为 1 张图 + 变体冒烟；体积精确值实测回填，不承诺数字。
 
 本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。
+
+## 主线封存修订（第 156 批，v0.2.133）
+
+使用者真机确认 OCR 提升有限，主线封存能力：本 delta 描述的完整 OCR
+行为**不再是 main 的现行行为**，仅作为存档分支
+`archive/screenshot-ocr-full` 的设计档案保留。
+main 现行契约 = `scripts/check_screenshot_ocr.py`（接口与护栏保留、
+零 OCR 依赖）；启用步骤见 `docs/OCR封存与启用.md`。
+本补充与上方 Requirement 冲突时，以本补充为准。

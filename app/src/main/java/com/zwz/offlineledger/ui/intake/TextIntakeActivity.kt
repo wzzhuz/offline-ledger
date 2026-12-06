@@ -56,9 +56,10 @@ import androidx.lifecycle.lifecycleScope
 import com.zwz.offlineledger.MainActivity
 import com.zwz.offlineledger.core.AppFacts
 import com.zwz.offlineledger.core.ocr.OcrImageInput
+import com.zwz.offlineledger.core.ocr.OcrEngineProvider
+import com.zwz.offlineledger.core.ocr.OcrEngine
 import com.zwz.offlineledger.core.ocr.OcrResult
 import com.zwz.offlineledger.core.ocr.OcrSourcePolicy
-import com.zwz.offlineledger.core.ocr.PpOcrV6TinyEngine
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
@@ -115,7 +116,7 @@ class TextIntakeActivity : FragmentActivity() {
     private var ocrForcedManual = false
     private var ocrPendingUri: Uri? = null
     private var ocrStarted = false
-    private var ocrEngine: PpOcrV6TinyEngine? = null
+    private var ocrEngine: OcrEngine? = null
     private val ocrRawText = mutableStateOf("")
     private val ocrNotice = mutableStateOf("")
 
@@ -860,20 +861,26 @@ class TextIntakeActivity : FragmentActivity() {
         triggerAutoCommit()
     }
 
-    /** 第 154 批：单张分享图 → 内存 Bitmap → 本地 OCR → 预填草稿（MUST NOT 写库）。 */
+    /** 第 154 批：单张分享图 → 内存 Bitmap → 本地 OCR → 预填草稿（MUST NOT 写库）。
+     *  第 156 批：主线封存时实现不在包里，走 provider 拿到 null 即给明确中文提示，
+     *  MUST NOT 抛英文异常、MUST NOT 假装识别成功。 */
     private fun startOcr(): Unit {
         val uri = ocrPendingUri ?: return
         if (ocrStarted) return
         ocrStarted = true
+        val created = OcrEngineProvider.create(this)
+        if (created == null) {
+            intakeStatus.value = UiStatus("能力已封存", OcrEngineProvider.SEALED_MESSAGE)
+            ocrNotice.value = OcrEngineProvider.SEALED_MESSAGE
+            return
+        }
         ocrNotice.value = "识别中"
         lifecycleScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
                     OcrImageInput.read(this@TextIntakeActivity, uri)
                 }
-                val engine = ocrEngine ?: PpOcrV6TinyEngine(this@TextIntakeActivity).also {
-                    ocrEngine = it
-                }
+                val engine = ocrEngine ?: created.also { ocrEngine = it }
                 val result: OcrResult = withContext(Dispatchers.IO) {
                     engine.recognize(bytes)
                 }

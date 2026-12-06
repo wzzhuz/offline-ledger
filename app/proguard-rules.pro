@@ -83,8 +83,8 @@
 -keepclassmembers class kotlin.Metadata { *; }
 
 
-# 第 154 批：PaddleOCR 官方 ppocr-sdk 的 JNI / 反射入口（沿用官方 consumer rules）
+# 第 156 批：主线封存 OCR。上面三段 PaddleOCR / ORT / OpenCV 的 keep
+# 随实现一起移到存档分支，main 不再保留（类不存在时 keep 无害但无意义）。
+# 只留一条反射入口保护：从存档分支恢复实现后无需再改这里。
 # 注意：ProGuard/R8 只认 # 注释，用 // 会被当成未知 option 直接让 R8 失败。
--keep class com.paddle.ocr.** { *; }
--keep class ai.onnxruntime.** { *; }
--keep class org.opencv.** { *; }
+-keep class com.zwz.offlineledger.core.ocr.PpOcrV6TinyEngine { *; }

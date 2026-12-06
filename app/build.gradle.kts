@@ -17,7 +17,7 @@ plugins {
 // versionCode 由版本名推导（major*10000 + minor*100 + patch），
 // 不再恒为 1 —— 否则系统判不出新旧、装不上覆盖升级。
 // ---------------------------------------------------------------
-val defaultVersionName = "0.2.132"
+val defaultVersionName = "0.2.133"
 
 fun versionCodeFrom(name: String): Int {
     val parts = name.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
@@ -71,10 +71,6 @@ android {
         // 第 108 批：AGP 8 起 BuildConfig.VERSION_NAME 默认不再生成，
         // 关于页要读版本 MUST 显式声明，否则编译 Unresolved reference。
         buildConfigField("String", "VERSION_NAME", "\"${versionNameValue}\"")
-        // 第 154 批：运行库裁剪第一步，只打 arm64-v8a。32 位设备不再出包，design 已登记。
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     signingConfigs {
@@ -134,14 +130,6 @@ android {
         buildConfig = true
     }
     packaging {
-        jniLibs {
-            // 第 155 批：ONNX Runtime 与 OpenCV 可能同时带 libc++_shared.so，
-            // 显式 pickFirst 消除合并歧义；不改任何 .so 内容。
-            pickFirsts += listOf(
-                "lib/*/libc++_shared.so",
-                "lib/*/libopencv_java4.so",
-            )
-        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -203,15 +191,9 @@ dependencies {
     // 不含网络客户端；Gradle 依赖只在构建期解析，不产生 App 运行时联网。
     implementation("sh.calvin.reorderable:reorderable:3.1.0")
 
-    // ---- 第 154 批：截图 OCR（纯本地推理，零网络客户端）----
-    // 坐标 / License / 传递依赖审计见 docs/第三方依赖审计.md。
-    // 模型由 CI 构建期下载到 assets/models/，运行时 MUST NOT 下载。
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
-    // 第 155 批：上游明确建议用 4.5.3.0 替代 4.5.3 ——
-    // 两者内容相同，但 4.5.3 在部分 Android 版本有运行时问题（含 so 加载）。
-    // 依赖审计见 docs/第三方依赖审计.md。
-    implementation("com.quickbirdstudios:opencv:4.5.3.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // ---- 第 156 批：OCR 运行库在主线封存，不打进包 ----
+    // 完整实现与依赖在分支 archive/screenshot-ocr-full。
+    // 启用步骤见 docs/OCR封存与启用.md；接口与护栏仍在本分支。
 
     // ---- 单元测试 ----
     testImplementation("junit:junit:4.13.2")

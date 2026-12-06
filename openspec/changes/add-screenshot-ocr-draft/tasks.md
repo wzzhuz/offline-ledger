@@ -281,3 +281,27 @@ ZIP 映射要求，ELF PT_LOAD 对齐仍由 linker 检查。
 **本版不宣称解决 16KB 兼容。** `design.md` §11.2 原写的
 「16KB 静态登记、真机留验」现升级为「构建期实测 4KB、已知限制」，
 如实登记，不美化。
+
+## 15. 主线封存（第 156 批，v0.2.133）
+
+使用者真机结论：可提取文本，但信息有限、支付宝文本分享已够用，
+OCR 提升有限。按「带完整功能存新分支、main 只留接口」处理。
+
+- [x] 15.1 新建分支 `archive/screenshot-ocr-full`，指向封存前 HEAD
+  `df8b05e`（含 v0.2.132 全部实现、依赖审计、失败留痕、四件套）
+- [x] 15.2 main 删除：`app/src/main/java/com/paddle/`（26 个 vendor .kt）、
+  `PpOcrV6TinyEngine.kt`、`OcrNativeLoader.kt`、3 个 Gradle 依赖、
+  arm64 单 ABI、`jniLibs.pickFirsts`、proguard 的 OCR keep 段
+- [x] 15.3 main 保留：`OcrEngine` 接口 / `OcrImageInput` /
+  `OcrSourcePolicy` 护栏 / Activity OCR 分支 / Manifest `image/*` 入口
+- [x] 15.4 新增 `OcrEngineProvider`（反射按类名找实现，唯一启用切换点）；
+  封存时点击入口给明确中文「能力已封存」，MUST NOT 抛英文异常
+- [x] 15.5 `fetch_ocr_models.sh` / `check_ocr_native_libs.sh` 脚本保留备用，
+  双 workflow 不再调用；`check_screenshot_ocr.py` 整体翻转为封存契约
+- [x] 15.6 新增 `docs/OCR封存与启用.md`（含依赖坐标、恢复命令、已知限制）
+- [x] 15.7 版本 `0.2.133`，零改表，可直接覆盖安装
+- [x] 15.8 出包并实测包体回到基线量级（Release asset size）
+- [ ] 15.9 是否归档本 change：**待使用者决定**（本次未归档）
+
+注：§13 / §14 的体积与失败留痕是存档分支的历史事实，
+MUST NOT 读成 main 现行口径。

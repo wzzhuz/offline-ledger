@@ -54,3 +54,12 @@ SHALL 为空或明确标为待核对，MUST NOT 以 OCR 原值预填为已确认
 识别原文默认展开只读展示，金额 MUST 由人确认；OCR 污染一律表现为候选缺失，MUST NOT 猜值补齐。
 
 本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。
+
+## 主线封存修订（第 156 批，v0.2.133）
+
+使用者真机确认 OCR 提升有限，主线封存能力：本 delta 描述的完整 OCR
+行为**不再是 main 的现行行为**，仅作为存档分支
+`archive/screenshot-ocr-full` 的设计档案保留。
+main 现行契约 = `scripts/check_screenshot_ocr.py`（接口与护栏保留、
+零 OCR 依赖）；启用步骤见 `docs/OCR封存与启用.md`。
+本补充与上方 Requirement 冲突时，以本补充为准。

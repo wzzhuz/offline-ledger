@@ -278,3 +278,20 @@ Android 15+ 16KB 页设备上 linker 会拒绝 4KB 对齐的 ELF；
 **构建期实测的已知限制**。是否影响使用者设备、真机 linker 原文
 仍由真机确认；预案与候选方案见 `tasks.md` §14.6。
 本批不实施任何 16KB 重编译或换引擎动作。
+
+### 11.8 第 156 批：主线封存（v0.2.133）
+
+真机确认 OCR 可提取文本，但账单信息有限、支付宝文本分享已够用，
+提升有限；同时完整包 48.81 MiB、OpenCV 为 4KB ELF 对齐（16KB 页
+已知限制）。使用者决定：**主线封存能力**。
+
+main 只保留 `OcrEngine` 接口 / `OcrImageInput` / `OcrSourcePolicy`
+仅草稿护栏 / `OcrEngineProvider` 唯一切换点 / `image/*` 分享入口；
+运行库依赖、vendor SDK、实现文件、模型下载与 native 诊断步骤全部移出，
+完整版存分支 `archive/screenshot-ocr-full`。
+
+启用时无需改 Activity / Manifest / 解析规则 / 统计 / 备份，
+步骤见 `docs/OCR封存与启用.md`。本 change 仍为活跃状态（未归档），
+§11 的实现口径与 §14 的失败留痕作为封存能力的设计档案保留，
+**不写成 main 的现行行为**；main 现行行为以封存契约
+`scripts/check_screenshot_ocr.py` 为准。
