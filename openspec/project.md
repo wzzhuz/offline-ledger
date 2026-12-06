@@ -4266,3 +4266,19 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
   `check_account_icon_import.py` 三处 delete 断言整体翻转。
 - 已存在的重复文件不自动合并，由管理页「清理全部未使用」手动清。
 - 零改表（DB version 14）→ 可直接覆盖安装。
+
+
+## 归档登记（2026-12-06 · 第 152 / 153 批）
+
+- 使用者组级确认「可以归档」；`extend-icon-import-formats` 与
+  `reuse-custom-icon-refs` 移入 `openspec/changes/archive/2026-12-06-*`。
+- 第 152 批 7 条 ADDED + 3 条 MODIFIED（10 条 / 15 个 Scenario）、
+  第 153 批 11 条 ADDED + 1 条 MODIFIED（12 条 / 14 个 Scenario）逐条合入
+  `reporting-ui` / `backup-restore` / `build-and-ci` 三个主 spec；
+  共 22 条 Requirement / 29 个 Scenario 合入，2 条 REMOVED 不进。
+- 两批「修订留痕」改写为「归档合并」正式章节；第 152 批 v0.2.129
+  immutable bitmap 真机修复小节保留为历史补充。
+- `check_archive_state.py` 白名单移除两项，新增 12-06 归档目录校验与
+  「主 spec MUST 已合入第 152/153 批」断言。
+- 本轮只归档与合并 spec：不出包、不升版本、不改业务代码。
+- 真机按组级确认回填，非逐条点验；装到手机后的观感仍由使用者持续观察。

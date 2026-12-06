@@ -4388,13 +4388,143 @@ MUST NOT 自行复制一份文案或自行 `when` 分派列表。
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：关于页三段式与可展开卡片（第 108 批）。
 
 
-## 第 152 批修订留痕：图标导入格式扩展（extend-icon-import-formats）
+## 第 152 批归档合并：图标导入格式扩展（extend-icon-import-formats）
 
-- 文件选择器收 `image/png` / `image/jpeg` / `image/webp`，按钮「导入图片」；按 magic bytes 显式识别，单次读字节有 12MB 上限。
-- 两条路径：已有 alpha（透明底 PNG / WebP）走原管道逐像素零改动；完全不透明（JPG / 不透明 WebP）只允许纯色底，抠成透明并颜色反混合去白边；复杂背景明确拒绝。
-- JPEG EXIF Orientation 由纯 JVM 手写 APP1 / TIFF IFD0 `0x0112` 解析，零新增依赖；白圆底检测只保留在有 alpha 路径。
-- 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
-- 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-extend-icon-import-formats/`。
+
+### Requirement: 自定义图标导入收 PNG / JPG / WebP 三种格式
+
+账户编辑页的图标文件选择器 SHALL 同时接受
+`image/png`、`image/jpeg`、`image/webp`，按钮文案 SHALL 从「导入 PNG」
+改为「导入图片」，MUST NOT 再暗示只支持 PNG。
+
+系统 SHALL 在导入前按 magic bytes 显式识别三种格式；
+其他格式 SHALL 明确提示「不支持的图片格式，请用 PNG / JPG / WebP」。
+单次读取 SHALL 有字节上限，MUST NOT 把整图无上限读进内存。
+
+**理由**：使用者手头只有 JPG 时导入被拒；WebP 原生带 alpha，
+与现有管道几乎零成本兼容，没理由不收。
+
+#### Scenario: 三种格式都能被选中
+
+- **GIVEN** 相册里各有一张 PNG / JPG / WebP
+- **WHEN** 点「导入图片」打开文件选择器
+- **THEN** 三种都能选中并进入导入流程，MUST NOT 被 MIME 过滤掉
+
+#### Scenario: 超大全图不 OOM
+
+- **GIVEN** 一张超过字节上限的图片
+- **WHEN** 确认导入
+- **THEN** 明确提示「文件过大，请压缩后导入」，图标引用保持原值
+- **AND** MUST NOT 因无上限读字节导致 OOM
+
+---
+
+### Requirement: 无 alpha 输入按纯色背景抠成透明且复杂背景明确拒绝
+
+导入器 SHALL 把像素分成两条路径：
+
+- **已有透明像素**（透明底 PNG / WebP）→ 走原有管道，逐像素行为零改动，
+  含原「白圆底 / 大面积白底」检测。
+- **完全不透明**（JPG / 不透明 WebP）→ 估算纯色背景；
+  背景一致（边缘样本与均值差 ≤24 的占比 ≥0.85）时 SHALL 抠成透明，
+  并按线性 alpha 做颜色反混合，MUST NOT 留一圈浅色描边；
+  背景不一致（照片 / 渐变 / 多色）时 SHALL 返回 null 并**明确拒绝**，
+  MUST NOT 静默产出脏图标。
+
+抠图后 SHALL 校验「确实抠出透明区域」且「非透明 bbox 明显小于整图」，
+否则明确提示「没识别出图形，请换纯色背景或透明底图」。
+无 alpha 路径 MUST NOT 再套一次白圆底检测，避免把正常的
+「白底彩色 logo」误拒。
+
+**理由**：JPG 无 alpha，直接放行必撞原「请使用透明底 PNG」；
+使用者明确接受「只抠纯色、复杂背景拒绝」的能力边界。
+
+#### Scenario: 纯白底红色圆的 JPG
+
+- **GIVEN** 一张纯白底、中心红色圆的 JPG
+- **WHEN** 确认导入
+- **THEN** 外圈 alpha 为 0、中心不透明、边缘像素不含白晕
+- **AND** 输出与预制图标同构，图标引用更新为新的 `custom:<uuid>`
+
+#### Scenario: 复杂背景被明确拒绝
+
+- **GIVEN** 一张风景照片或多色渐变背景的 JPG
+- **WHEN** 确认导入
+- **THEN** 提示「背景太复杂，请换纯色背景图，或用透明底 PNG / WebP」
+- **AND** 图标引用保持原值，MUST NOT 写入任何文件
+
+---
+
+### Requirement: EXIF 方向校正且零新增依赖
+
+系统 SHALL 对 JPEG 读取 EXIF Orientation（TIFF IFD0 tag `0x0112`，值 1..8），
+在抠背景之前用 `Matrix` 校正旋转 / 翻转。
+解析 SHALL 由纯 JVM 代码完成，MUST NOT 新增 `androidx.exifinterface`
+或任何 Gradle 依赖；解析异常 / 无 APP1 段 SHALL 返回 1（不旋转）且不崩。
+
+**理由**：手机横拍 JPG 常带 EXIF 旋转，`BitmapFactory` 不自动处理；
+项目一贯零新增依赖，手写最小解析可单测。
+
+#### Scenario: 横拍图标不躺倒
+
+- **GIVEN** 一张 EXIF orientation=6（顺时针 90°）的纯色底 JPG
+- **WHEN** 确认导入
+- **THEN** 校正后图形正立，与相册预览方向一致
+- **AND** `build.gradle.kts` 无新增 `implementation`，无 `ExifInterface` 引用
+
+---
+
+### Requirement: 导入文案如实反映能力边界
+
+`AppFacts`「自定义账户图标规格」SHALL 写明
+「透明底 PNG / WebP，或纯色底 JPG；复杂背景会被拒绝」，
+并保留 128×128 白圆底、104px 徽记、保留原色、不进加密主备份、
+可清理未使用文件等既有口径。
+
+原文「App 不做自动抠图」SHALL 改为「只抠纯色背景，复杂背景不做」，
+MUST NOT 继续写「完全不抠」误导使用者。
+账户编辑页提示与图标管理页空态 MUST 同步，MUST NOT 残留「导入 PNG」。
+
+#### Scenario: 关于页说法与真机一致
+
+- **GIVEN** 打开关于 → 机制说明 → 自定义账户图标规格
+- **WHEN** 阅读正文
+- **THEN** 出现三种格式与「复杂背景会被拒绝」
+- **AND** MUST NOT 出现「只收透明底纯图形 PNG」或「不做自动抠图」旧串
+
+---
+
+### Requirement: 自定义图标导入的同构输出（原第 82 / 111 / 112 批）
+
+**变更**：输入格式扩展为三种，但输出契约不变 ——
+所有格式导入后 SHALL 统一存成 `128×128` 白圆底 +
+中央 `104px` 透明徽记的 `uuid.png`，渲染仍走 `Color.Unspecified` 保留原色。
+`listRefs` / `load` / `delete`、`.icons.zip` 伴随包与孤儿清理 SHALL 零改动。
+
+原有透明底校验（`require(transparent > 0)`）与白圆底检测
+（coverage ≥0.80、whiteRatio ≥0.40）SHALL 保留在**已有 alpha 路径**，
+MUST NOT 被新分支绕过或删除。
+
+**理由**：格式扩展的本质是「无 alpha 输入在 App 内变成 alpha」，
+不是换输出格式；同构一旦破坏，26 个预制、渲染、备份、静态契约全要翻。
+
+#### Scenario: 透明底 PNG 零回归
+
+- **GIVEN** 一张原先可导入的透明底 PNG
+- **WHEN** 用新版本导入
+- **THEN** 输出像素与改动前一致，走原有透明底路径
+- **AND** 白圆底检测仍会拒绝自带白圆底的透明 PNG
+
+#### Scenario: 旧引用与备份往返不丢
+
+- **GIVEN** 已有账户引用 `custom:<uuid>`，并导出过 `.icons.zip`
+- **WHEN** 升级到新版本后查看 / 恢复备份
+- **THEN** 图标照常显示，MUST NOT 因文件名或解码路径变化而丢失
+
+> 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：非透明图一律明确拒绝（第 82 批口径）。
+
 
 ### 第 152 批真机修复（v0.2.129）
 
@@ -4405,10 +4535,100 @@ MUST NOT 自行复制一份文案或自行 `when` 分派列表。
 - 使用者三张验证图均为 **JPEG 内容 / `.png` 后缀**，印证「按 magic bytes 而非扩展名识别」的必要性。
 
 
-## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+## 第 153 批归档合并：图标多账户复用（reuse-custom-icon-refs）
 
-- 账户编辑图标区由 3 按钮扩为「预置 / 本机 / 导入图片 / 自动」4 按钮；`showLocal` 与 `showPreset` 互斥。
-- 「本机」展开 `listRefs(context)` 网格，`chunked(5)` + `AccountIconBox` + 44dp 触控行，与预置同款点选；点选直接复用 `custom:<uuid>`，MUST NOT 生成新文件。
-- 导入成功后 `localRefs + it` 即时可见；管理页文案改为「换掉某个账户不会删文件，最后一个也换掉后才可清理」。
-- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
-- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-reuse-custom-icon-refs/`。
+
+### Requirement: 账户编辑页提供「本机」已导入图标选择入口
+
+账户编辑页的图标区 SHALL 提供 4 个并列按钮：
+「预置」「本机」「导入」「自动」。
+「本机」SHALL 展开 `AccountCustomIcons.listRefs(context)` 返回的已导入图标网格，
+选中后 SHALL 直接复用该 `custom:<uuid>` 引用，MUST NOT 生成新文件。
+
+「预置」与「本机」的展开态 SHALL 互斥，点开一个 MUST 关闭另一个。
+本机网格 SHALL 与预置网格同构：`chunked(5)` 排列、`AccountIconBox` 渲染、
+选中态用主色 12% 底色、单行最小高度 44dp；
+MUST NOT 套内层 `verticalScroll`（外层全页滚动已能带到）。
+
+导入成功后新 ref SHALL 立刻追加进本机网格，不需重开编辑对话框。
+
+**理由**：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；
+数据模型本就允许多账户共用同一 ref，缺的只是选择入口。
+
+#### Scenario: 第二个账户复用同一图标
+
+- **GIVEN** 账户 A 已导入并关联 `custom:u1`，账户 B 正在编辑
+- **WHEN** 点「本机」并在网格里选中 `u1` 的缩略图，保存
+- **THEN** B 的 `iconRef` 为 `custom:u1`，与 A 指向同一文件
+- **AND** `filesDir/account-icons/` 下 MUST NOT 新增第二个 PNG 文件
+
+#### Scenario: 互斥与即时可见
+
+- **GIVEN** 「预置」网格已展开
+- **WHEN** 点「本机」
+- **THEN** 预置网格收起、本机网格展开，两个网格 MUST NOT 同时显示
+- **AND** 刚导入的新图标无需重开对话框就能在本机网格里看到
+
+---
+
+### Requirement: 管理页文案如实反映共享与删除契约
+
+「记账配置 → 账户图标」页 SHALL 保留「被 N 个账户使用」标签，
+SHALL 在空态与统计卡说明「已有图标可在其他账户的『本机』里直接选用、
+同一图标可给多个账户用、不会重复落盘」。
+
+底部说明 SHALL 改为「换掉某个账户的图标不会删文件；最后一个账户也换掉后，
+文件才会在『清理全部未使用』里出现」，
+MUST NOT 继续写「被使用的图标请到对应账户换掉、保存后文件会自动清理」。
+
+**理由**：删除契约变了，说明文字不跟着改会把使用者引导去逐个换图标，
+正是这次要消除的重复劳动。
+
+#### Scenario: 共享后的管理页
+
+- **GIVEN** 两个账户共用 `custom:u1`
+- **WHEN** 打开账户图标管理页
+- **THEN** 该图标显示「被 2 个账户使用」，且不出现在「清理全部未使用」计数里
+- **AND** 页面文案说明可在其他账户直接选用
+
+---
+
+### Requirement: 单一真相说明可复用
+
+`AppFacts`「自定义账户图标规格」SHALL 补一句
+「已导入的图标可在其他账户的『本机』里直接选用，不会重复存文件」，
+并保留 128×128 白圆底、104px 徽记、保留原色、PNG / JPG / WebP 三格式、
+复杂背景拒绝、不进加密主备份、可清理未使用文件等既有口径。
+MUST NOT 在别处另写一份图标规格说明。
+
+#### Scenario: 关于页说法与真机一致
+
+- **GIVEN** 打开关于 → 机制说明 → 自定义账户图标规格
+- **WHEN** 阅读正文
+- **THEN** 出现「本机」复用说明
+- **AND** 关于页仍通过 `AppFacts.MECHANISMS` 取数据，无第二份文案
+
+---
+
+### Requirement: 账户图标关联与编辑表单（第 82 / 111 / 113 批）
+
+**变更**：仅新增「本机」入口与互斥展开态。
+`collectOldCustom` / `pendingDeleteRefs`、`EditAccountDialog` 11 参数签名、
+`onConfirm` 传出 `iconRef` 与待删引用、设置一级 7 个入口 SHALL 全部零改动。
+「自动」按钮仍把 `iconRef` 置空并回退按名称推断。
+
+**理由**：共享不需要改数据契约，只补 UI；把签名与收集逻辑一起动会 unnecessarily
+扩大回归面，违反第 113 批已经稳定的表单契约。
+
+#### Scenario: 编辑表单零回归
+
+- **GIVEN** 编辑任一账户
+- **WHEN** 查看 `onConfirm` 参数与保存链路
+- **THEN** 仍是 11 参数、`pendingDeleteRefs` 仍只记录不删
+- **AND** 「自动」仍能回退到按名称推断图标
+
+> 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：图标区仅三按钮且本机图标只能逐账户导入（第 82 批隐含口径）。
+
+

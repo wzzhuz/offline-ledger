@@ -13,6 +13,7 @@ CH = BASE / "openspec/changes"
 DATE = "2026-12-04"
 ARCHIVED_20261205 = ["add-net-income-with-cost", "add-prize-return-from-detail",
                      "refine-about-page-sections"]
+ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -34,13 +35,12 @@ def main():
     # 且四件套齐全；历史 17 个 change 回流一律报错。
     # 第 145 批 stats-period-picker；第 147 批 refund-settlement-detail；
     # 第 148 批 unify-settlement-net-display；
-    # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除。
+    # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除；
+    # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "extend-icon-import-formats": "第 152 批当期",
-        "reuse-custom-icon-refs": "第 153 批当期",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -79,6 +79,18 @@ def main():
         if not (d / "specs").is_dir():
             e.append("归档目录缺 specs/：" + d.name)
 
+    # ---- 2b'. 2026-12-06 归档两个 change 四件套齐 ----
+    for n in ARCHIVED_20261206:
+        d = CH / "archive" / ("2026-12-06-" + n)
+        if not d.is_dir():
+            e.append("缺归档目录：" + d.name)
+            continue
+        for f in ["proposal.md", "design.md", "tasks.md"]:
+            if not (d / f).is_file():
+                e.append("归档目录缺 %s：%s" % (f, d.name))
+        if not (d / "specs").is_dir():
+            e.append("归档目录缺 specs/：" + d.name)
+
     # ---- 2c. 主 spec MUST 已反映第 150 批新行为（合并不只是挪目录） ----
     for mod, key in [
         ("ledger-transactions", "中奖返款由支出详情页发起并只新增一条流水"),
@@ -100,6 +112,19 @@ def main():
         s = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
         if "## 第 151 批归档合并" not in s or key not in s:
             e.append("主 spec 未合入第 151 批契约：" + mod)
+
+    # ---- 2e. 第 152 / 153 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    for mod, key in [
+        ("reporting-ui", "自定义图标导入收 PNG / JPG / WebP 三种格式"),
+        ("backup-restore", "删除自定义图标文件 MUST 走引用计数单一出口"),
+        ("build-and-ci", "图标格式静态契约与纯 JVM 单测"),
+        ("reporting-ui", "账户编辑页提供「本机」已导入图标选择入口"),
+        ("backup-restore", "归档账户仍算图标引用"),
+        ("build-and-ci", "静态契约随删除边界整体翻转"),
+    ]:
+        s = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if "## 第 152 批归档合并" not in s or "## 第 153 批归档合并" not in s or key not in s:
+            e.append("主 spec 未合入第 152/153 批契约：" + mod + " / " + key[:20])
 
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
@@ -125,6 +150,13 @@ def main():
             for q in ['"', "'"]:
                 if bad + q in s:
                     e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
+        for n in ARCHIVED_20261206:
+            bad = "openspec/changes/" + n
+            if bad in s and "openspec/changes/archive/2026-12-06-" + n not in s:
+                e.append("%s 残留活跃路径 %s" % (p.name, bad))
+            for q in ['"', "'"]:
+                if bad + q in s:
+                    e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
 
     # ---- 5. 关键契约在主 spec ----
     cs = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
@@ -141,7 +173,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 / 归档 17+3 / 第150/151批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 / 归档 17+3+2 / 第150/151/152/153批已合入主 spec / "
           "主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 

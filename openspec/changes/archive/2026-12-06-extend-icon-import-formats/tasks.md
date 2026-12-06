@@ -98,3 +98,24 @@
 - tag `v0.2.129`，附件 `offline-ledger-v0.2.129-release-92c6e948.apk`
   （3,788,544 B）；Release 说明已去掉写死的旧批次号。
 - 真机 8 项仍待使用者重新验证；本轮**不出包之外无额外改动、不升更多版本**。
+
+
+---
+
+## 归档回填（2026-12-06）
+
+- [x] 使用者回复「可以归档」，按第 140 / 150 / 151 批口径
+      **组级确认，非逐条点验**：v0.2.129 真机反馈「可以导入了」，
+      8 项观感（白边 / EXIF / 与预制并排 / 复杂背景 / WebP / 旧 PNG 回归 /
+      覆盖安装）未逐条回报，仍由使用者持续观察。
+- [x] 3 份 delta 的 **7 条 ADDED + 3 条 MODIFIED（合计 10 条 Requirement）/
+      15 个 Scenario** 逐条合入 `reporting-ui` / `backup-restore` / `build-and-ci`
+      三个主 spec；1 条 REMOVED 不进主 spec。
+- [x] 第 152 批「修订留痕」改写为「归档合并」正式章节；
+      v0.2.129 immutable bitmap 真机修复小节保留为历史补充。
+- [x] change 移入 `openspec/changes/archive/2026-12-06-extend-icon-import-formats/`
+- [x] `check_archive_state.py` 白名单移除本 change，新增
+      「主 spec MUST 已合入第 152/153 批」断言
+- [x] 实测编号：v0.2.128 `47533112875` / `47533624092`；
+      真机修复 v0.2.129 `47537658664` / `47538169997`；全部 success。
+- [x] 本轮只归档与合并 spec：**不出包、不升版本、不改代码**。

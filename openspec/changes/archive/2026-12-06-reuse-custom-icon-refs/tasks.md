@@ -84,3 +84,23 @@
 - 第 152 批 `extend-icon-import-formats` 仍未归档；v0.2.129 真机
   「可以导入了」按组级确认口径留到归档时一并回填。
 - 本轮只回填实测编号：不出包、不升版本、不改业务代码。
+
+
+---
+
+## 归档回填（2026-12-06）
+
+- [x] 使用者回复「可以归档」，按第 140 / 150 / 151 批口径
+      **组级确认，非逐条点验**：8 项真机（4 按钮是否挤 / 本机网格点选 /
+      共享后改删不误删 / 最后一个引用才清理 / 导入即时可见 / 覆盖安装）
+      未逐条回报，装到手机后的观感仍由使用者持续观察。
+- [x] 3 份 delta 的 **11 条 ADDED + 1 条 MODIFIED（合计 12 条 Requirement）/
+      14 个 Scenario** 逐条合入 `reporting-ui` / `backup-restore` / `build-and-ci`
+      三个主 spec；1 条 REMOVED 不进主 spec。
+- [x] 第 153 批「修订留痕」改写为「归档合并」正式章节。
+- [x] change 移入 `openspec/changes/archive/2026-12-06-reuse-custom-icon-refs/`
+- [x] `check_archive_state.py` 白名单移除本 change，新增
+      「主 spec MUST 已合入第 152/153 批」断言
+- [x] 实测编号：push CI `47584900536` / release `47585343892` 全绿，
+      tag `v0.2.130`，坚果云 step success，回填 commit `17ae6c8`。
+- [x] 本轮只归档与合并 spec：**不出包、不升版本、不改代码**。

@@ -1553,19 +1553,142 @@ WHERE type = 'EXPENSE' AND excludeFromStats = 1
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：v0.2.125 改表需卸载重装（第 149 批）。
 
 
-## 第 152 批修订留痕：图标导入格式扩展（extend-icon-import-formats）
+## 第 152 批归档合并：图标导入格式扩展（extend-icon-import-formats）
 
-- 输入格式扩展不改变持久化契约：仍统一落盘 `filesDir/account-icons/<uuid>.png`，`Bitmap.CompressFormat.PNG`。
-- `listRefs` / `load` / `delete` / `.icons.zip` 伴随包 / 孤儿清理零改动；加密主备份仍不携带图标文件，漏拷只降级关联。
-- 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
-- 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-extend-icon-import-formats/`。
+
+### Requirement: 图标导入格式扩展不改变备份与私有文件契约
+
+尽管输入新增 JPG / WebP，本机自定义图标 SHALL 仍统一落盘为
+`filesDir/account-icons/<uuid>.png`（`Bitmap.CompressFormat.PNG`）。
+`AccountCustomIcons.listRefs` SHALL 仍只枚举 `.png`，
+`load` / `delete`、导出到文件夹的可选 `.icons.zip` 明文伴随包、
+以及孤儿文件清理 SHALL 零改动。
+
+加密主备份 DTO SHALL 继续不携带图标文件；
+漏拷图标包 SHALL 只降级关联、不阻断数据恢复（沿用第 134 批口径）。
+
+**理由**：使用者第 4 点一贯强调「数据库架构定义清晰」；
+输入格式是 UI 层变化，持久化格式与备份链路必须保持单一，
+否则旧 `custom:` 引用与跨设备恢复会静默丢图标。
+
+#### Scenario: 跨设备恢复旧图标包
+
+- **GIVEN** 旧版本导出的加密备份 + 同目录 `.icons.zip`
+- **WHEN** 在新版本恢复
+- **THEN** 账户图标照常显示，MUST NOT 因新增输入格式而改变读取路径
+
+#### Scenario: 新导入的 JPG 也能随包带走
+
+- **GIVEN** 用 JPG 导入的图标
+- **WHEN** 导出到文件夹并勾选图标包
+- **THEN** 包内仍是 `.png` 文件，恢复后与预置图标并排观感一致
+
+---
+
+### Requirement: 图标为可选增强（第 134 批）
+
+**变更**：仅补充「输入格式三选一、输出格式唯一」的说明，
+第 134 批「不进加密主备份 / 可选伴随包 / 漏拷只降级」三条约不变。
+MUST NOT 因本次扩展把图标塞回加密主 DTO。
+
+#### Scenario: 主备份仍不含图标
+
+- **GIVEN** 仅导出加密主备份（不勾图标包）
+- **WHEN** 在另一设备恢复
+- **THEN** 图标按账户名自动推断，MUST NOT 崩溃或空白
 
 
-## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+## 第 153 批归档合并：图标多账户复用（reuse-custom-icon-refs）
 
-- `AccountCustomIcons.delete` 降为 `private`，新增唯一出口 `suspend fun deleteIfUnused(context, ref, dao)`；落库成功后读 `dao.all().map { iconRef }` 再按 `IconRefPolicy.shouldDelete` 判定。
-- 三个调用点（编辑保存成功 / 删账户成功 / 管理页单删与批量清理）全改走出口；`pendingDeleteRefs` 仍只记录不删，取消 / 失败不删保护不变。
-- 归档账户仍算引用（`all()` 不带归档过滤）；`preset:` 永不触发文件删除。
-- 零改表（DB version 14），`iconRef` 语义 / `custom:<uuid>` 命名 / 输出 `.png` / `.icons.zip` / 全量 CSV / 恢复链路全部零改动。
-- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
-- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-reuse-custom-icon-refs/`。
+
+### Requirement: 删除自定义图标文件 MUST 走引用计数单一出口
+
+系统 SHALL 把 `AccountCustomIcons.delete` 降为 `private`，
+只暴露 `suspend fun deleteIfUnused(context, ref, dao)` 作为删文件的唯一出口。
+出口 SHALL 在落库成功之后读取 `accountDao().all()` 的全部 `iconRef`，
+仅当 `IconRefPolicy.shouldDelete(ref, refs)` 为真（`custom:` 前缀且零引用）
+时才真正删文件；`preset:` 引用 MUST NOT 触发任何文件删除。
+
+三个调用点 SHALL 全部改走该出口：
+账户编辑保存成功后的 `deletedIconRefs`、删除账户成功后的 `acc.iconRef`、
+账户图标管理页的单删与「清理全部未使用」。
+调用点 MUST NOT 再直接调用 `AccountCustomIcons.delete`。
+
+**理由**：共享后无条件删文件会让其他账户图标变空白；
+这是「加选择入口」必须先补的数据安全契约。
+
+#### Scenario: 改掉一个共用账户不误删
+
+- **GIVEN** A、B 两个账户都引用 `custom:u1`
+- **WHEN** 编辑 A 把图标换成 `preset:icbc` 并保存成功
+- **THEN** `u1.png` 仍在磁盘，B 的图标仍正常显示
+- **AND** `pendingDeleteRefs` 里虽记录了 `custom:u1`，`shouldDelete` 为 false
+
+#### Scenario: 删掉一个共用账户不误删
+
+- **GIVEN** A、B 共用 `custom:u1`
+- **WHEN** 删除账户 A 成功
+- **THEN** `u1.png` 仍在磁盘，B 的图标仍正常显示
+
+#### Scenario: 最后一个引用消失才删
+
+- **GIVEN** 仅 A 引用 `custom:u1`
+- **WHEN** 编辑 A 换成预置图标并保存成功
+- **THEN** `dao.all()` 不再含 `u1`，`u1.png` 被删除
+- **AND** 管理页「清理全部未使用」不再列出它
+
+---
+
+### Requirement: 归档账户仍算图标引用
+
+`deleteIfUnused` SHALL 使用不带归档过滤的 `accountDao().all()`，
+已归档账户的 `iconRef` SHALL 仍计入引用；
+取消归档后该账户图标 MUST 仍可正常显示，MUST NOT 变空白。
+
+**理由**：归档账户仍在 DB 里，图标是它的显示配置；
+按「活跃账户」过滤会在取消归档时静默丢图标。使用者已明确该口径。
+
+#### Scenario: 归档账户的图标不被回收
+
+- **GIVEN** 账户 A 已归档且引用 `custom:u1`，无其他账户引用
+- **WHEN** 在管理页点「清理全部未使用」
+- **THEN** `u1.png` MUST NOT 被删除
+- **AND** 取消归档 A 后图标仍显示
+
+---
+
+### Requirement: 共享不改变持久化与备份契约
+
+本批 SHALL 零改表（DB version 14），`iconRef` 字段语义、
+`custom:<uuid>` 文件命名、输出 `.png` 格式、
+加密主备份 DTO 不携带图标、`.icons.zip` 可选伴随包、
+全量 CSV 与恢复链路 SHALL 全部零改动。
+多个账户指向同一 ref 的备份恢复 SHALL 与单账户一致。
+
+**理由**：共享是引用层面的语义，不是存储格式变化；
+把「加一个选择入口」做成「换一套持久化」会不必要地动备份链路。
+
+#### Scenario: 共享后备份往返
+
+- **GIVEN** A、B 共用 `custom:u1`，导出加密备份并勾选图标包
+- **WHEN** 在另一设备恢复
+- **THEN** A、B 都显示同一图标，且磁盘只有一份 `u1.png`
+- **AND** 漏拷图标包仍只降级关联、不阻断数据恢复
+
+## REMOVED Requirements
+
+### Requirement: 换图标 / 删账户后无条件删除旧 custom 文件（第 111 批 3A）
+
+移除原因：该口径建立在「一图标只属于一账户」的旧假设上，共享后会造成数据丢失。
+改为 `deleteIfUnused` 引用计数出口；「落库成功才删」「取消 / 失败不删」
+两条保护 MUST 保留。归档本 change 时 MUST NOT 把这条误合并进主 spec。
+
+---
+
+
+
+

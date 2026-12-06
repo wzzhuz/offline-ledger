@@ -1086,12 +1086,80 @@ SHALL 有显式断言。
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：check_about_and_launcher.py 锁三段式与 ExpandableCard（第 108 批）。
 
 
-## 第 152 批修订留痕：图标导入格式扩展（extend-icon-import-formats）
+## 第 152 批归档合并：图标导入格式扩展（extend-icon-import-formats）
 
-- 新增 `check_icon_formats.py` 挂双 workflow：正面锁三格式 / `IconImagePolicy` / EXIF 零依赖 / 去白边 / 输出仍 `uuid.png`；反面拦 `image/png` 独占、旧按钮、图像库依赖、破坏 128/104 同构。
-- 新增纯 JVM `IconImagePolicyTest`（格式 / EXIF / 背景判定 / 去白边 / 入参不变）；版本升 0.2.128，零改表可直接覆盖安装。
-- 理由：使用者手头只有 JPG 时导入被拒，且明确接受「只抠纯色背景、复杂背景拒绝」的边界；WebP 原生带 alpha，与现有管道几乎零成本兼容。
-- 实施批次 v0.2.128；预制 26 个 PNG、128×128 / 104px 口径、`Color.Unspecified` 渲染、DB version 14 与零新增 Gradle 依赖均不变。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-extend-icon-import-formats/`。
+
+### Requirement: 图标格式静态契约与纯 JVM 单测
+
+系统 SHALL 新增 `scripts/check_icon_formats.py` 并挂到
+`build.yml` 与 `release.yml` 两段静态检查。契约 SHALL：
+
+- 正面锁 `arrayOf("image/png", "image/jpeg", "image/webp")`、
+  `"导入图片"`、`IconImagePolicy`、`detectFormat`、`exifOrientation`、
+  `estimateSolidBackground`、`removeSolidBackground`、`countTransparent`、
+  `setPixels(cut`、`MAX_BYTES`、`IconImagePolicyTest`、双 workflow 挂载
+- 反面主动拦 `launch(arrayOf("image/png"))`、`"导入 PNG"` 按钮、
+  `androidx.exifinterface` / `ExifInterface`、`build.gradle.kts` 新增依赖、
+  改 `Bitmap.CompressFormat.PNG` / `.png` 文件名 / `val inner = 104`、
+  删 `require(transparent > 0)` / `coverage >= 0.80` / `whiteRatio >= 0.40`
+
+`core/icon/IconImagePolicy` SHALL 保持纯 JVM、无 Android 依赖，
+使格式 / EXIF / 背景判定 / 去白边都能跑纯 JVM 单测。
+
+**理由**：第 150 批教训 —— 边界翻转时旧口径要同时进反面断言；
+`AccountCustomIcons` 依赖 `Bitmap` / `Canvas` 跑不了 JVM 单测，
+把可测逻辑抽出来才能机器守住「透明底零回归」。
+
+#### Scenario: 旧 PNG 独占被拦下
+
+- **GIVEN** 有人把 MIME 改回只有 `image/png`
+- **WHEN** 跑 `check_icon_formats.py`
+- **THEN** 返回非 0 并指出残留锚点
+
+#### Scenario: 引入抠图库被拦下
+
+- **GIVEN** 有人在 `build.gradle.kts` 加 `androidx.exifinterface` 或图像库
+- **WHEN** 跑静态检查
+- **THEN** 返回非 0，提示违反零新增依赖约束
+
+---
+
+### Requirement: 版本单一真相升到 0.2.128 并出包
+
+`defaultVersionName` 与 `EXPECTED_VERSION` SHALL 同步为 `0.2.128`，
+其余脚本 MUST NOT 出现 `0.2.x` 字面量。
+本批零改表（DB version 14），Release body SHALL 沿用
+「可直接覆盖安装、装前仍建议先导出备份」，MUST NOT 写「必须卸载重装」。
+
+系统 SHALL 保证 release workflow 产出 `v0.2.128` tag 与
+坚果云 `/my-apps/offline-ledger-releases/` 上传且 step 未跳过。
+
+#### Scenario: 发版产物可辨别新旧
+
+- **GIVEN** 实现推到 main 并手动触发 release
+- **WHEN** workflow 跑完
+- **THEN** conclusion 为 success，附件名含 `v0.2.128`，坚果云 step 为 success
+
+---
+
+### Requirement: 图标导入既有静态检查（check_account_icon_import.py 等）
+
+**变更**：`check_assets_header_ia.py` 与 `check_preset_icon_sources.py`
+的文案断言随三格式同步；`check_account_icon_import.py` 的
+104px / 白圆底 / 删除与孤儿保护断言 SHALL 零改动。
+`check_preset_icon_sources.py` 里第 112 批授权检索结论的历史串
+「自行准备透明底纯图形 PNG 导入」SHALL 保留（NOTICE 补一句说明即可）。
+
+**理由**：历史结论不是导入说明，篡改它会抹掉第 112 批的授权检索留痕。
+
+#### Scenario: 预制资源零改动
+
+- **GIVEN** `drawable-nodpi/ic_acct_*.png` 与 `tools/build_account_icons.py`
+- **WHEN** 跑全量静态检查
+- **THEN** 仍是 26 个文件、27 个键位、104px 口径，零 diff
+
 
 ### 第 152 批真机修复（v0.2.129）
 
@@ -1102,10 +1170,100 @@ SHALL 有显式断言。
 - 使用者三张验证图均为 **JPEG 内容 / `.png` 后缀**，印证「按 magic bytes 而非扩展名识别」的必要性。
 
 
-## 第 153 批修订留痕：图标多账户复用（reuse-custom-icon-refs）
+## 第 153 批归档合并：图标多账户复用（reuse-custom-icon-refs）
 
-- 新增 `core/icon/IconRefPolicy`（纯 JVM）与 `IconRefPolicyTest`：0/1/2 引用、`preset:`、null、归档账户、换回自身。
-- 新增 `check_custom_icon_reuse.py` 挂双 workflow：正面锁本机网格 / 互斥 / `deleteIfUnused` / 单测，反面拦裸 delete、非 private delete、`icon_library` 表、网格内层滚动。
-- `check_account_icon_import.py` 三处旧 `AccountCustomIcons.delete` 正面断言整体翻转为 `deleteIfUnused` 并补反面断言；版本升 0.2.130，零改表可直接覆盖安装。
-- 理由：使用者反馈「导入的图片要给多个账户使用，每个都要自己导入，造成重复」；数据模型本就允许多对一，缺的是 UI 入口与引用计数安全的删除契约。
-- 实施批次 v0.2.130；第 152 批三格式 / 抠纯色背景 / mutable copy / 中文异常兜底 / Toast，以及 `EditAccountDialog` 11 参数签名全部零改动。
+> 原 delta 的 `ADDED Requirements` 与 `MODIFIED Requirements` 已逐条合入本节，
+> 主 spec 自此描述当前行为。归档目录：`openspec/changes/archive/2026-12-06-reuse-custom-icon-refs/`。
+
+### Requirement: 删除判定为纯 JVM 且单测覆盖共享边界
+
+系统 SHALL 新增 `core/icon/IconRefPolicy`（纯 JVM、零 Android 依赖），
+提供 `isReferenced(ref, allIconRefs)` 与 `shouldDelete(ref, allIconRefs)`；
+`AccountCustomIcons` 的 `deleteIfUnused` SHALL 只通过该策略判定，
+MUST NOT 自行复制一份引用计数逻辑。
+
+`IconRefPolicyTest` SHALL 覆盖：0 / 1 / 2 个引用、
+`preset:` 前缀永不删、列表中含 `null`、含已归档账户的 ref 算引用。
+
+**理由**：`AccountCustomIcons` 依赖 `Context` 跑不了 JVM 单测；
+删文件是唯一会丢数据的路径，判定逻辑 MUST 可机器验证。
+
+#### Scenario: 两个引用时拒绝删除
+
+- **GIVEN** `allIconRefs = ["custom:u1", "custom:u1", null]`
+- **WHEN** 调 `shouldDelete("custom:u1", allIconRefs)`
+- **THEN** 返回 false
+- **AND** 即使其中一个账户已归档，结果仍为 false
+
+---
+
+### Requirement: 静态契约随删除边界整体翻转
+
+系统 SHALL 新增 `scripts/check_custom_icon_reuse.py` 并挂到
+`build.yml` 与 `release.yml` 两段静态检查：
+
+- 正面锁：`showLocal` / 「本机」按钮 / `localRefs` / `listRefs(context)` /
+  网格内 `AccountIconBox(` / `showPreset = false` 互斥 / `localRefs + it` /
+  `IconRefPolicy` / `shouldDelete` / `deleteIfUnused(context` /
+  `dao.all().map { it.iconRef }` / `IconRefPolicyTest` / 三处调用点 /
+  双 workflow 挂载
+- 反面主动拦：调用点出现 `AccountCustomIcons.delete(context, it)` 或
+  `AccountCustomIcons.delete(context, ref)`；`fun delete(` 非 `private`；
+  新增 `icon_library` 表 / `CREATE TABLE` / DB version 变更；
+  网格内 `verticalScroll`；改 `custom:` 前缀 / `.png` 输出 / 11 参数签名
+
+`check_account_icon_import.py` 的三处旧 `AccountCustomIcons.delete` 正面断言
+SHALL 整体翻转为 `deleteIfUnused`，并补「调用点 MUST NOT 残留裸 delete」反面断言；
+`onDismiss` 禁止删文件的断言 SHALL 扩展到 `deleteIfUnused`。
+
+`check_account_edit_form.py` / `check_icon_formats.py` 的既有断言
+（`if (showPreset) {`、`iconRef, pendingDeleteRefs`、11 参数、透明底等）
+SHALL 零改动。
+
+**理由**：第 150 / 152 批教训 —— 边界翻转时旧口径要同时进反面断言，
+否则「改了但没改干净」不会被 CI 拦下。
+
+#### Scenario: 裸删除回归被拦下
+
+- **GIVEN** 有人把某调用点改回 `AccountCustomIcons.delete(context, ref)`
+- **WHEN** 跑 `check_custom_icon_reuse.py` 与 `check_account_icon_import.py`
+- **THEN** 两者都返回非 0 并指出具体文件
+
+---
+
+### Requirement: 版本单一真相升到 0.2.130 并出包
+
+`defaultVersionName` 与 `EXPECTED_VERSION` SHALL 同步为 `0.2.130`，
+其余脚本 MUST NOT 出现 `0.2.x` 字面量。
+本批零改表（DB version 14），Release body SHALL 沿用
+「可直接覆盖安装、装前仍建议先导出备份」，MUST NOT 写「必须卸载重装」。
+
+系统 SHALL 保证 release workflow 产出 `v0.2.130` tag 与
+坚果云 `/my-apps/offline-ledger-releases/` 上传且 step 未跳过。
+
+#### Scenario: 发版产物可辨别新旧
+
+- **GIVEN** 实现推到 main 并手动触发 release
+- **WHEN** workflow 跑完
+- **THEN** conclusion 为 success，附件名含 `v0.2.130`，坚果云 step 为 success
+
+## REMOVED Requirements
+
+### Requirement: check_account_icon_import.py 锁无条件 delete（第 111 批）
+
+移除原因：三处正面断言会把正确的 `deleteIfUnused` 实现判成回归。
+改锁引用计数出口，旧字面串进反面断言。
+归档本 change 时 MUST NOT 把这条误合并进主 spec。
+
+#### Scenario: 旧断言不再误判正确实现
+
+- **GIVEN** 三处调用点已全部改为 `deleteIfUnused`
+- **WHEN** 跑 `check_account_icon_import.py`
+- **THEN** PASS，MUST NOT 因「缺 `AccountCustomIcons.delete`」而失败
+- **AND** 旧字面串出现在调用点时 MUST 判失败
+
+---
+
+
+
+
