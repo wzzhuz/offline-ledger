@@ -84,6 +84,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: 下载并校验 PP-OCRv6 tiny 模型（构建期，不进 git）
+        run: bash scripts/fetch_ocr_models.sh
+
       # release 包是最终交付物，不能只靠「能编出来」就发。
       - name: 静态检查（隐私 / Kotlin 字符串 / 文档 / 事务 / 统计口径 / workflow 语法）
         run: |
@@ -127,6 +130,7 @@ jobs:
           python3 scripts/check_refund_settlement.py
           python3 scripts/check_settlement_net_display.py
           python3 scripts/check_prize_return.py
+          python3 scripts/check_screenshot_ocr.py
           python3 scripts/check_firefly_mapping.py
 
       - name: 校验固定签名密钥存在

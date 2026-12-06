@@ -79,13 +79,23 @@ def main():
     import re
     deps = [ln for ln in gradle.splitlines()
             if ln.strip().startswith("implementation(")]
-    for bad in ["exifinterface", "coil", "glide", "opencv", "mlkit"]:
+    for bad in ["exifinterface", "coil", "glide", "mlkit"]:
         if any(bad in ln.lower() for ln in deps):
             e.append("MUST NOT 引入图像 / EXIF 库：" + bad)
+    # 第 154 批：截图 OCR 明确引入 OpenCV 做前后处理（本地推理、零网络）。
+    # 只允许唯一一行固定坐标；图标导入器 MUST NOT 复用它，避免第 152 批
+    # 「零新增图像库」边界被悄悄绕过去。
+    opencv_lines = [ln for ln in deps if "opencv" in ln.lower()]
+    if len(opencv_lines) > 1 or any(
+        "com.quickbirdstudios:opencv:4.5.3" not in ln for ln in opencv_lines
+    ):
+        e.append("OpenCV 只允许第 154 批 OCR 的固定坐标一行")
     if re.search(r'implementation\("androidx\.exifinterface', gradle):
         e.append("MUST NOT 引入 androidx.exifinterface")
     if "import androidx.exifinterface" in custom or "ExifInterface" in custom:
         e.append("导入器 MUST NOT 用 androidx.exifinterface")
+    if "import org.opencv" in custom:
+        e.append("图标导入器 MUST NOT 用 OpenCV（第 154 批只允许 OCR 适配层用）")
 
     # ---- 4. 单一真相文案如实反映边界 ----
     for k in ["透明底纯图形 PNG / WebP 直接导入", "纯色底 JPG",

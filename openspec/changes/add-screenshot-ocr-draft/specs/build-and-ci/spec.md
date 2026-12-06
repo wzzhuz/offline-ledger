@@ -127,3 +127,9 @@ native 打包方式，必须靠真机与逐文件比对确认「只减体积、�
 - **WHEN** workflow 跑完
 - **THEN** conclusion 为 success，附件名含 `v0.2.131`，坚果云 step 为 success
 - **AND** 远端逐文件 blob 与本地 commit 一致
+
+## 实现口径修订（2026-12-06，使用者确认后）
+
+裁剪降级：本批只做 arm64 单 ABI + R8 + 低内存 + 16KB 静态登记，算子级 ONNX / OpenCV 交叉编译移到二期；38 次 / 19 张图集回归改为 1 张图 + 变体冒烟；体积精确值实测回填，不承诺数字。
+
+本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。

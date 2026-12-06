@@ -118,3 +118,29 @@
       REMOVED 不进、移入 `openspec/changes/archive/2026-12-06-*`、
       `check_archive_state.py` 白名单移除并新增「主 spec MUST 已合入」断言、
       真机清单按组级确认回填、不出包不升版本不改代码
+
+## 12. 实现口径修订（第 154 批，覆盖 §2 / §6 / §8 对应项）
+
+使用者确认「CI 下载 pinned 模型 + SHA 校验」「裁剪口径降级接受」后：
+
+- §2.2~2.5 合并为：`ndk { abiFilters += listOf("arm64-v8a") }` + 3 个 Maven
+  依赖 + 官方 SDK 源码 vendor + `scripts/fetch_ocr_models.sh` 构建期下载。
+  算子级 ONNX 裁剪与 OpenCV 交叉编译**移到二期登记**，本批不实施。
+- §6.1 「19 张图各两轮 / 38 次逐项一致」→ 改为 1 张 `-¥0.18` 截图 +
+  缩放 / 模糊 / 反色变体的本地冒烟；19 张图集留后续真机。
+- §6.3 「压到 ~20 MiB 量级」→ 改为**实测后如实回填**，设计阶段不承诺数字。
+- §8.1 静态契约正面锚点由 `manualMode = true` 改为
+  `ocrForcedManual` / `OcrSourcePolicy.mayAutoCommit`；
+  反面锚点先剥 Kotlin 注释，避免「MUST NOT 写 cacheDir」被自误报。
+- §5.4 「图片摘要 + 文本摘要 sourceId」→ 复用既有
+  `importSource + 文本订单号` 去重，不污染文本入口。
+- `check_icon_formats.py` 第 152 批图像库黑名单做精确豁免：
+  只允许唯一一行 `com.quickbirdstudios:opencv:4.5.3`，
+  且图标导入器 MUST NOT `import org.opencv`。
+
+## 13. 实现轮回填（留白）
+
+- [ ] 13.1 `v0.2.130` release APK 基线体积（arm64 / release / R8）：____ MiB
+- [ ] 13.2 `v0.2.131` release APK 体积：____ MiB，增量：____ MiB
+- [ ] 13.3 首次 CI 模型下载是否成功（跨境链路）：____
+- [ ] 13.4 真机点「截图识别」是否出草稿、金额是否可人工确认：____

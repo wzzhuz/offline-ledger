@@ -14,3 +14,6 @@ keystore.properties
 # 第 139 批：静态脚本 import version_contract 会生成 pyc
 __pycache__/
 *.pyc
+
+# 第 154 批：PP-OCRv6 tiny 模型由 CI 构建期下载，不进 git
+app/src/main/assets/models/

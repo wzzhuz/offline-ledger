@@ -48,3 +48,9 @@ SHALL 为空或明确标为待核对，MUST NOT 以 OCR 原值预填为已确认
 - **GIVEN** 有人为 OCR 单独加一套金额正则或改用浮点
 - **WHEN** 跑 `check_screenshot_ocr.py` 与 `check_extra_amount.py`
 - **THEN** 返回非 0 并指出「MUST 复用既有整数分口径」
+
+## 实现口径修订（2026-12-06，使用者确认后）
+
+识别原文默认展开只读展示，金额 MUST 由人确认；OCR 污染一律表现为候选缺失，MUST NOT 猜值补齐。
+
+本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。

@@ -74,8 +74,8 @@ ML Kit 中文 bundled，但前者是「同构路径 + 最轻集成」的取舍�
 | # | 动作 | 验收 |
 |---|---|---|
 | 1 | `ndk { abiFilters += listOf("arm64-v8a") }` | 产物只含 `arm64-v8a`；32 位设备不再出包（见 §8 登记） |
-| 2 | 按 V6 det / rec 两张 ONNX 图生成所需算子集合，裁剪 ONNX Runtime | 裁剪前后 38 次输出逐项一致 |
-| 3 | OpenCV 只保留 `core` / `imgproc` 所需模块，去掉 dnn / video / objdetect 等 | 依赖树中不出现未用模块 |
+| 2 | ~~按 ONNX 图裁算子~~ → **二期登记**（见 §11） | 本批不实施 |
+| 3 | ~~OpenCV 交叉编译只留 core/imgproc~~ → **二期登记**（见 §11） | 本批不实施 |
 | 4 | 固定上游 PP-OCRv6 tiny det / rec 权重，**不做微调、不换 small/medium** | 权重 SHA-256 登记在依赖审计文档 |
 | 5 | release 已有 `isMinifyEnabled` / `isShrinkResources`，本批继续开启 | R8 规则覆盖 JNI 反射入口，不裁掉 native 注册 |
 | 6 | 关闭 CPU arena；每请求释放会话与图片；大图串行处理 | 请求结束后保留内存下降（同类实测：暖态由 ~464ms 升到 578/586ms，接受该代价） |
@@ -92,17 +92,17 @@ ML Kit 中文 bundled，但前者是「同构路径 + 最轻集成」的取舍�
 - 本项目 `v0.2.130` release APK 基线：以实现轮实测为准，MUST NOT 沿用聊天记录
   里的约数当契约值。
 
-**本批目标**：裁剪后 `v0.2.131` release APK 相对 `v0.2.130` 的增量压到
-**~20 MiB 量级**；精确值 MUST 由实现轮同变体（arm64 / release / R8）实测后写入
-`tasks.md` 回填，设计阶段不承诺数字。若实测明显高于该量级，MUST 如实登记并
-由使用者决定是否接受，MUST NOT 靠删失败样例或降模型精度美化。
+**本批目标（修订）**：实现轮如实实测 `v0.2.131` relative `v0.2.130` 的增量并写入
+`tasks.md` 回填。使用者已确认裁剪口径降级，**设计阶段 MUST NOT 承诺 `~20 MiB`
+或其它数字**；若明显高于同类裁剪后研究包，如实登记并由使用者决定是否接受，
+MUST NOT 靠删失败样例或降模型精度美化。
 
 ### 4.3 裁剪回归
 
-照同类做法：模型与运行库精简后，用相同 19 张图各两轮，比较
-**OCR 原文 / 文字框坐标 / 解析全字段 / 退款判断 / 图片尺寸**；
-38 次输出与裁剪前基线逐项一致，**包含原有错误**。
-不以删掉失败样例提高成绩；不因裁剪改动上层解析规则。
+**修订（使用者确认）**：手上只有 1 张真实截图，凑不出 19 张图集，
+38 次逐项回归本批不做。改为「1 张 `-¥0.18` 截图 + 缩放 / 模糊 / 反色
+变体」做本地冒烟；19 张支付账单图集与坐标级回归留后续真机批次。
+MUST NOT 以删失败样例提高成绩；不因裁剪改动上层解析规则。
 
 ## 5. 只到草稿：怎么锁死
 
@@ -115,7 +115,7 @@ ML Kit 中文 bundled，但前者是「同构路径 + 最轻集成」的取舍�
   OCR 常见污染（小数点丢失 `0.18`→`018`、负号丢失、逗号/句点混淆、
   `¥` 吞并数字）MUST NOT 被解析器猜值补齐，缺项一律留空并提示手填。
 - 分享两次只形成一份草稿：沿用既有 `records(importSource, sourceId)` 去重，
-  OCR 源 `sourceId` 用「图片内容摘要 + 识别文本摘要」，MUST NOT 用时间戳
+  OCR 源复用既有 `importSource + 文本订单号` 去重口径（见 §11 修订）
   （同一张图重复分享时间戳不同会绕过去重）。
 - 草稿保存 / 撤销链路复用 `lifecycleScope` 与既有 Repository 事务，零改动。
 
@@ -183,3 +183,61 @@ OCR 源触发 `triggerAutoCommit`、`READ_MEDIA_IMAGES` / `INTERNET` /
 零改表可直接覆盖安装，装前仍建议导出备份；Release body MUST NOT 写
 「必须卸载重装」。push CI 与 release 全绿后上传坚果云
 `/my-apps/offline-ledger-releases/`。
+
+## 11. 实现口径修订（2026-12-06，使用者确认后；覆盖前文对应条款）
+
+使用者在「素材你直接联网查找资料」后确认两条推荐，本批据以修订：
+
+### 11.1 素材来源与官方 SDK（补上四件套原先漏写的一节）
+
+四件套初版写了「依赖审计 / 裁剪回归」，却没写模型与推理封装从哪来。实查结论：
+
+- **前后处理不自己写**：`PaddlePaddle/PaddleOCR` main 分支
+  `deploy/ppocr-android/ppocr-sdk/src/main/java/` 共 26 个 `.kt`（Apache-2.0），
+  原样 vendor 进 `app/src/main/java/com/paddle/ocr/`，包名不变。
+  公开 API `PaddleOCR.create(context, config, engineConfig, detModelAssetPath,
+  recModelAssetPath, recConfigAssetPath)` + `suspend recognize(ByteArray)`。
+- **模型 CI 构建期下载，不进 git**：`scripts/fetch_ocr_models.sh` 从
+  HuggingFace 的 pinned commit 下 4 个文件到 `app/src/main/assets/models/`，
+  `sha256sum -c` 逐文件校验；`.gitignore` 排除该目录。运行时 MUST NOT 下载。
+- 4 个文件的尺寸 / SHA-256 / License / 传递依赖见 `docs/第三方依赖审计.md`。
+  沙盒本地出网白名单只有 GitHub，但 GitHub-hosted runner 有完整外网，
+  上一轮「CI 取不到素材」的判断已更正。
+- 新增 3 个 Maven 依赖：`onnxruntime-android:1.21.1`（MIT）、
+  `com.quickbirdstudios:opencv:4.5.3`（Apache-2.0）、
+  `kotlinx-coroutines-android:1.9.0`（Apache-2.0）。
+- `check_icon_formats.py` 第 152 批「禁止图像库」黑名单做**精确豁免**：
+  只允许这一行固定 OpenCV 坐标，且图标导入器 MUST NOT `import org.opencv`。
+
+### 11.2 裁剪降级（使用者确认接受）
+
+本批真做：`arm64-v8a` 单 ABI、release R8 / 资源收缩、
+`EngineConfig(numThreads = 2)`、`recBatchSize = 1` 串行、R8 keep 覆盖 JNI 入口。
+
+**二期登记、本批不做**：按 V6 det/rec 两张 ONNX 图裁算子、OpenCV 交叉编译
+只留 core/imgproc。理由：官方 SDK 用的是完整 `onnxruntime-android` AAR
+与未裁剪 OpenCV 封装，算子级裁剪需要 NDK/CMake 从源码交叉编译，CI 引入风险高。
+16KB ELF LOAD / RELRO 对齐同样只做静态登记，真机 16KB 页设备行为留验。
+
+体积口径：`52.84 MiB`（未裁剪 debug 空 App 增量）与 `20.44 MiB`
+（同类裁剪后独立研究 APK 整包）口径不同，MUST NOT 直接相加减。
+精确增量由 release 实测回填，设计阶段不承诺数字。
+
+### 11.3 回归与去重口径
+
+- 38 次 / 19 张图集逐项回归 → 改为 1 张真实截图 + 变体的本地冒烟；
+  19 张支付账单图集与坐标级回归留后续真机。
+- 「OCR 源 `sourceId` = 图片摘要 + 文本摘要」→ 改为**复用既有
+  `importSource + 文本订单号` 去重**。理由：`TextIntakeInspector` 的
+  `sourceId` 来自原文订单号，为 OCR 单独造一套会污染文本入口回归；
+  同一张图识别文本相同即命中既有去重，MUST NOT 产生两笔流水。
+- `manualMode = true` 的初版表述 → 实现为 `ocrForcedManual` 护栏 +
+  `OcrSourcePolicy.mayAutoCommit(...)` 纯 JVM 函数 + 结果条「截图识别 · 仅草稿」。
+  `manualMode` 是既有「试解析」开关，改它会连带改 `previewSource` /
+  `previewText`，反而破坏去重口径，故不动。
+
+### 11.4 原文展示
+
+识别原文做成默认展开的只读卡片（`OcrRawTextCard`），与结果条、草稿并列；
+用户此前吐槽过「展开点区太小」，这里默认展开、只提供「收起」。
+金额 MUST 由人在数字键盘确认，系统不猜值、不自动判定收入方向。

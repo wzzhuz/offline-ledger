@@ -154,3 +154,9 @@ Activity `excludeFromRecents` SHALL 为 `true`。
 
 **理由**：整屏原文含商户全称、卡号尾号甚至余额，属「应用锁与界面防泄露」
 覆盖范围；截图比纯文本携带更多个人信息，没有理由让任一形态持久化。
+
+## 实现口径修订（2026-12-06，使用者确认后）
+
+模型由 CI 构建期从 pinned commit 下载并 SHA-256 校验，运行时 MUST NOT 下载；OpenCV / ONNX Runtime 均为本地推理库，零网络客户端。
+
+本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。

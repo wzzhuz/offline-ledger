@@ -52,6 +52,8 @@
             未达标则形成预填草稿，MUST NOT 再叫「文本诊断」以免误导。
             第 102 批：singleTask + 独立 taskAffinity，否则主 App 已打开时从桌面点
             「剪贴板记账」只会把主 task 切前，既不新建也不走 onNewIntent，点了没反应。
+            第 154 批：新增第三个 intent-filter 收 image/* 单张截图，
+            标签「离线账本 · 截图识别」与文本入口并列；只产草稿、MUST NOT 自动落库。
         -->
         <activity
             android:name=".ui.intake.TextIntakeActivity"
@@ -70,6 +72,11 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/ocr_intake_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

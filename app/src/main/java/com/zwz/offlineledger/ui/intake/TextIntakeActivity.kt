@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -54,6 +55,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.zwz.offlineledger.MainActivity
 import com.zwz.offlineledger.core.AppFacts
+import com.zwz.offlineledger.core.ocr.OcrImageInput
+import com.zwz.offlineledger.core.ocr.OcrResult
+import com.zwz.offlineledger.core.ocr.OcrSourcePolicy
+import com.zwz.offlineledger.core.ocr.PpOcrV6TinyEngine
 import com.zwz.offlineledger.core.intake.TextIntakeCommitDraft
 import com.zwz.offlineledger.core.intake.TextIntakeCommitOutcome
 import com.zwz.offlineledger.core.intake.TextIntakeInspector
@@ -80,6 +85,8 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 private data class UiStatus(val kind: String, val message: String, val recordId: Long? = null)
@@ -104,6 +111,13 @@ class TextIntakeActivity : FragmentActivity() {
     private var source: String = ACTION_DEBUG
     private var initialRaw: String = ""
     private var autoCommitStarted = false
+    /** 第 154 批：截图 OCR 来源一律仅草稿，永不自动落库。 */
+    private var ocrForcedManual = false
+    private var ocrPendingUri: Uri? = null
+    private var ocrStarted = false
+    private var ocrEngine: PpOcrV6TinyEngine? = null
+    private val ocrRawText = mutableStateOf("")
+    private val ocrNotice = mutableStateOf("")
 
     /** Activity 级 snapshot state：由 lifecycleScope 写，Compose 只读订阅。 */
     private val intakeStatus = mutableStateOf<UiStatus?>(null)
@@ -130,10 +144,27 @@ class TextIntakeActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         prefs = LedgerPrefs(this)
         val extracted = extract(this, intent)
-        clipboardPending = extracted.first == "clipboard_pending"
-        source = if (clipboardPending) "clipboard" else extracted.first
-        initialRaw = extracted.second
-        rawTextState.value = initialRaw
+        val sharedImage = imageUri(intent)
+        if (sharedImage != null) {
+            // 第 154 批：截图分享一律只到草稿，永不走自动落库。
+            ocrForcedManual = true
+            ocrPendingUri = sharedImage
+            ocrStarted = false
+            clipboardPending = false
+            source = OcrSourcePolicy.SOURCE_OCR
+            initialRaw = ""
+            rawTextState.value = ""
+            autoCommitStarted = true
+            intakeStatus.value = UiStatus(
+                "识别中",
+                "正在本地识别截图，结果只作草稿，金额需人工确认。",
+            )
+        } else {
+            clipboardPending = extracted.first == "clipboard_pending"
+            source = if (clipboardPending) "clipboard" else extracted.first
+            initialRaw = extracted.second
+            rawTextState.value = initialRaw
+        }
         intakeLog.value = prefs.textIntakeLog
         // 第 107 批：旧版把「文本分类」手写进 patch，首次启动一次性收进结构化列表，
         // 并从 patch 剥离。之后列表是唯一入口，MUST NOT 每次组合都重复迁移。
@@ -160,7 +191,11 @@ class TextIntakeActivity : FragmentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
-        if (clipboardPending) {
+        if (sharedImage != null) {
+            // 应用锁未开时立刻识别；开锁时由 AppLockScreen 的 onUnlocked 触发。
+            // 锁屏期间 MUST NOT 发起 OCR 推理。
+            if (!prefs.appLockEnabled) startOcr()
+        } else if (clipboardPending) {
             // 中间态：别再闪一下「未收到文本」误导人。
             intakeStatus.value = UiStatus("读取中", "正在读取剪贴板…（拿到窗口焦点后自动识别）")
         } else if (!prefs.appLockEnabled) {
@@ -246,7 +281,9 @@ class TextIntakeActivity : FragmentActivity() {
                                 onUnlocked = {
                                     unlocked = true
                                     lockCleared = true
-                                    if (clipboardPending) maybeReadClipboard() else triggerAutoCommit()
+                                    if (clipboardPending) maybeReadClipboard()
+                                    else if (ocrPendingUri != null) startOcr()
+                                    else triggerAutoCommit()
                                 },
                                 onPrefsChanged = { applyFlagSecure(prefs.flagSecureEnabled) },
                             )
@@ -295,7 +332,14 @@ class TextIntakeActivity : FragmentActivity() {
                                                 external = external,
                                                 autoEnabled = autoEnabled,
                                                 manualMode = manualMode,
+                                                ocrMode = source == OcrSourcePolicy.SOURCE_OCR,
                                             )
+                                            if (source == OcrSourcePolicy.SOURCE_OCR) {
+                                                OcrRawTextCard(
+                                                    text = ocrRawText.value,
+                                                    notice = ocrNotice.value,
+                                                )
+                                            }
                                             if (status?.kind == "INSERTED" && status.recordId != null) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Button(onClick = { undo(status.recordId!!) }) {
@@ -743,14 +787,34 @@ class TextIntakeActivity : FragmentActivity() {
             // 所以这里必须自己 post 一次；随后若 onResume 也来，consumed 挡住第二次。
             window.decorView.post { maybeReadClipboard() }
         } else {
-            val ex = extract(this, intent)
-            clipboardPending = false
-            clipboardConsumed = false
-            source = ex.first
-            initialRaw = ex.second
-            rawTextState.value = initialRaw
-            intakeStatus.value = null
-            if (!prefs.appLockEnabled) triggerAutoCommit()
+            val sharedImage = imageUri(intent)
+            if (sharedImage != null) {
+                clipboardPending = false
+                clipboardConsumed = false
+                ocrForcedManual = true
+                ocrPendingUri = sharedImage
+                ocrStarted = false
+                source = OcrSourcePolicy.SOURCE_OCR
+                initialRaw = ""
+                rawTextState.value = ""
+                ocrRawText.value = ""
+                activeDraft.value = null
+                autoCommitStarted = true
+                intakeStatus.value = UiStatus("识别中", "正在本地识别截图，结果只作草稿。")
+                if (!prefs.appLockEnabled) startOcr()
+            } else {
+                ocrForcedManual = false
+                ocrPendingUri = null
+                ocrRawText.value = ""
+                val ex = extract(this, intent)
+                clipboardPending = false
+                clipboardConsumed = false
+                source = ex.first
+                initialRaw = ex.second
+                rawTextState.value = initialRaw
+                intakeStatus.value = null
+                if (!prefs.appLockEnabled) triggerAutoCommit()
+            }
         }
     }
 
@@ -772,6 +836,11 @@ class TextIntakeActivity : FragmentActivity() {
 
     /** 第 100 批：显式点一下才读系统剪贴板；MUST NOT 后台监听。 */
     private fun reloadClipboard() {
+        // 第 154 批：用户主动切回文本入口时解除 OCR 护栏，文本入口零回归。
+        ocrForcedManual = false
+        ocrPendingUri = null
+        ocrRawText.value = ""
+        ocrNotice.value = ""
         val t = readClipboard(this)
         initialRaw = t
         source = if (t.isBlank()) "empty" else "clipboard"
@@ -791,13 +860,63 @@ class TextIntakeActivity : FragmentActivity() {
         triggerAutoCommit()
     }
 
+    /** 第 154 批：单张分享图 → 内存 Bitmap → 本地 OCR → 预填草稿（MUST NOT 写库）。 */
+    private fun startOcr(): Unit {
+        val uri = ocrPendingUri ?: return
+        if (ocrStarted) return
+        ocrStarted = true
+        ocrNotice.value = "识别中"
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    OcrImageInput.read(this@TextIntakeActivity, uri)
+                }
+                val engine = ocrEngine ?: PpOcrV6TinyEngine(this@TextIntakeActivity).also {
+                    ocrEngine = it
+                }
+                val result: OcrResult = withContext(Dispatchers.IO) {
+                    engine.recognize(bytes)
+                }
+                val text = result.text.take(TextIntakeInspector.MAX_CHARS)
+                if (text.isBlank()) {
+                    intakeStatus.value = UiStatus(
+                        "识别失败",
+                        OcrSourcePolicy.friendlyError(IllegalStateException("未识别出文字")),
+                    )
+                    ocrNotice.value = "识别不清，请手填或换一张图"
+                    return@launch
+                }
+                initialRaw = text
+                rawTextState.value = text
+                ocrRawText.value = text
+                source = OcrSourcePolicy.SOURCE_OCR
+                ocrForcedManual = true
+                autoCommitStarted = true
+                activeDraft.value = null
+                intakeStatus.value = null
+                ocrNotice.value = "截图识别 · 仅草稿：请对照上方原文核对金额后手工保存"
+                // OCR 源 MUST NOT 调用 triggerAutoCommit；草稿由 inspector 预览直接给出。
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                intakeStatus.value = UiStatus("识别失败", OcrSourcePolicy.friendlyError(e))
+                ocrNotice.value = "识别失败"
+            }
+        }
+    }
+
     /** 只在 Activity 级调用一次；写事务在 lifecycleScope，不受 composition 取消影响。 */
     private fun triggerAutoCommit() {
-        if (autoCommitStarted || initialRaw.isBlank() || source == ACTION_DEBUG) return
-        if (!prefs.textIntakeAutoCommitEnabled) {
-            // 仅草稿模式：不写状态，Tab 0 的结果条会说明，草稿由 inspector 直接给出。
-            return
-        }
+        // 第 154 批：OCR 来源一律仅草稿，绝不自动落库（纯 JVM 护栏，可单测）。
+        if (!OcrSourcePolicy.mayAutoCommit(
+                source = source,
+                forcedManual = ocrForcedManual,
+                started = autoCommitStarted,
+                rawBlank = initialRaw.isBlank(),
+                debug = source == ACTION_DEBUG,
+                autoEnabled = prefs.textIntakeAutoCommitEnabled,
+            )
+        ) return
         autoCommitStarted = true
         lifecycleScope.launch {
             val rules = TextIntakeRules.withPatch(prefs.textIntakeRulePatch).rules
@@ -924,6 +1043,19 @@ class TextIntakeActivity : FragmentActivity() {
             return intent.component?.className == ALIAS_CLASS
         }
 
+        /** 第 154 批：只收单张 ACTION_SEND image/*；多图与相册选图 MUST NOT 注册。 */
+        fun imageUri(intent: Intent?): Uri? {
+            if (intent == null || intent.action != Intent.ACTION_SEND) return null
+            val type = intent.type ?: return null
+            if (!type.startsWith("image/")) return null
+            return try {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         fun extract(context: Context, intent: Intent?): Pair<String, String> {
             if (intent == null) return ACTION_DEBUG to ""
             if (intent.action == ACTION_TEXT_INTAKE_DEBUG) return ACTION_DEBUG to ""
@@ -1004,12 +1136,15 @@ private fun ResultBanner(
     external: Boolean,
     autoEnabled: Boolean,
     manualMode: Boolean,
+    ocrMode: Boolean = false,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("本次入口状态 / 处理结果", style = MaterialTheme.typography.titleSmall)
             val (kind, message) = when {
                 status != null -> status.kind to status.message
+                ocrMode -> "截图识别 · 仅草稿" to
+                    "识别结果只作草稿：不会自动写库，请对照识别原文核对金额后手工保存。"
                 manualMode -> "试解析" to "试解析模式：不会自动写库。"
                 !external || rawCount == 0 ->
                     "未收到文本" to "未收到文本。请先在微信 / 支付宝里「全选 → 复制」，再点桌面「剪贴板记账」或本页「从剪贴板识别」；" +
@@ -1223,6 +1358,7 @@ private fun InfoRow(label: String, value: String) {
 private fun yesNo(hit: Boolean): String = if (hit) "✓" else "✗"
 
 private fun sourceText(source: String): String = when (source) {
+    "ocr" -> "截图识别（ACTION_SEND image/*）"
     "process_text" -> "文本选择菜单（PROCESS_TEXT）"
     "send" -> "系统分享（ACTION_SEND）"
     "clipboard" -> "系统剪贴板（显式读取）"
@@ -1235,4 +1371,40 @@ private fun sourceText(source: String): String = when (source) {
 private fun centsToYuan(cents: Long): String {
     val v = abs(cents)
     return (v / 100L).toString() + "." + (v % 100L).toString().padStart(2, '0')
+}
+
+
+/** 第 154 批：识别原文与解析字段并列，默认展开只读，金额 MUST 由人对照核对。 */
+@Composable
+private fun OcrRawTextCard(text: String, notice: String) {
+    var expanded by remember { mutableStateOf(true) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "识别原文（只读）",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "收起" else "展开")
+                }
+            }
+            Text(
+                notice.ifBlank { "截图识别 · 仅草稿" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (expanded && text.isNotBlank()) {
+                SelectionContainer {
+                    Text(text, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text(
+                "金额请对照原文在下方草稿里确认，系统不猜值、不自动判定收入方向。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }

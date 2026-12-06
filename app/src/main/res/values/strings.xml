@@ -7,4 +7,5 @@
     <string name="shortcut_clipboard_long">读取刚复制的账单原文并预填草稿</string>
     <string name="text_intake_label">离线账本 · 自动记账</string>
     <string name="text_intake_process_label">自动识别并记账</string>
+    <string name="ocr_intake_label">离线账本 · 截图识别</string>
 </resources>

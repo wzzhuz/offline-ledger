@@ -39,3 +39,9 @@ MUST NOT 因截图来源新增备份 DTO 字段、全量 CSV 列或表结构变�
 - **GIVEN** 有人把截图存进 `filesDir` 并加进备份伴随包
 - **WHEN** 跑 `check_screenshot_ocr.py`
 - **THEN** 返回非 0 并指出「MUST NOT 产生用户可见缓存文件或备份副本」
+
+## 实现口径修订（2026-12-06，使用者确认后）
+
+模型与 SDK 源码随包，零改表（DB version 14）、零改备份 DTO / 全量 CSV；`v0.2.131` 可直接覆盖安装。
+
+本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。

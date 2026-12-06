@@ -81,3 +81,9 @@
 # ---- 反射按名字查找的其他边界 ----
 -keep class kotlin.Metadata { *; }
 -keepclassmembers class kotlin.Metadata { *; }
+
+
+// 第 154 批：PaddleOCR 官方 ppocr-sdk 的 JNI / 反射入口（沿用官方 consumer rules）
+-keep class com.paddle.ocr.** { *; }
+-keep class ai.onnxruntime.** { *; }
+-keep class org.opencv.** { *; }

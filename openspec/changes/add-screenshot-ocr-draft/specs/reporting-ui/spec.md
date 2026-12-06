@@ -213,3 +213,9 @@ MUST NOT 新开写路径。
 **理由**：0 次确认最需要保险丝；去重、撤销与既有事务共同把自动化的风险控制住。
 截图识别本身已经是 1 次确认，但仍必须复用同一套去重与撤销，
 不能因为「只到草稿」就另开一条轻量写路径。
+
+## 实现口径修订（2026-12-06，使用者确认后）
+
+`sourceId` 复用既有 `importSource + 文本订单号` 去重口径；「仅草稿」护栏实现为 `ocrForcedManual` + `OcrSourcePolicy.mayAutoCommit`，不改既有 `manualMode` 试解析开关。
+
+本补充与上方 Requirement 冲突时，以本补充为准；详见 `design.md` §11 与 `tasks.md` §12。
