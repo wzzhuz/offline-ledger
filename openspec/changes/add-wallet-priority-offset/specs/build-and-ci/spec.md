@@ -6,7 +6,8 @@
 
 `check_wallet_offset.py` SHALL 挂双 workflow，正面 MUST 锁：
 `paymentGroupId` 在 Entity / Trash / BackupPayload / FullCsvCodec /
-FullCsvPlanner 全链路、`AppDatabase.version = 15` 与 Migration、
+FullCsvPlanner 全链路、`AppDatabase.version = 15` 与
+`Migrations.ALL` 保持空数组（实施期核查修正）、
 `recordWalletOffset`、`AccountType.PREPAID`、预览三段文案、
 详情页合成、案例第 5 条、`AppFactsTest` 案例数 5。
 反面 MUST 主动拦：用 `linkedRecordId` / `costRecordId` 充当支付组、

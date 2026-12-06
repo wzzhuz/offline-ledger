@@ -57,3 +57,17 @@
 - 场景 1「立减金怎么记」案例 → 归 `add-wallet-priority-offset`
 - 权益钱包抵扣能力本身 → 归 `add-wallet-priority-offset`
 - 退款入口文案改名 → 既有 UI 原词，案例 MUST 逐词对齐，本批不动
+
+## 9. 实施与发版留痕（2026-12-06）
+
+- 实现 commit `8b5d515`：`DetailViewModel.settle` 增 `atEpochMilli` 并显式传参；
+  退款 `AlertDialog` 加 `DateTimeRow` + 日期 / 时间 picker，三种 picker 与对话框
+  互斥收起/重开，`settleAmount` / `settleToAccountId` / `settleTimestamp` 全在顶层
+- `AppFacts.CASE_STUDIES` 3→4、「刷卡金返还怎么记」7 行短句；
+  `AppFactsTest` 与 `check_about_and_launcher.py` 同步；新增
+  `check_settlement_time.py` 挂双 workflow（正面锁传参、反面拦写死当前时间）
+- 版本 `0.2.134`；push CI `47639376489` success；
+  release `47639950438` success（静态 / 单测 / R8 / 建 tag / 坚果云五步全绿）
+- 产物 `offline-ledger-v0.2.134-release-8b5d5157.apk`，**3.61 MiB**（零改表，
+  可直接覆盖安装）；按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+- 真机 §7 四项仍 `[ ]`，待使用者按组级确认回填

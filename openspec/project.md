@@ -4310,3 +4310,12 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
 两个老实验分支 `experiment/plaintext-db` 与
 `feature/quick-tile-screen-capture` 一并清理。远端只剩 `main` 与
 `archive/screenshot-ocr-full` 两个分支。
+
+第 157 / 158 批（2026-12-06，v0.2.134 / v0.2.135）：退款流水时间改为
+可由调用方指定（修复写死当前时刻、与银行独立流水对不上的真 bug），
+关于页案例增至 5 条（刷卡金返还 / 立减金）。新增权益钱包优先抵扣：
+PREPAID 账户按 `min(余额, 原价)` 优先抵扣，100% 抵扣只挂权益账户一条支出，
+余额不足拆两条共享 `paymentGroupId` 普通 EXPENSE，详情页合成展示；
+统计按原价之和，6 条聚合 SQL / `SettlementNet` / `CostNet` 零改动。
+DB 14→15，沿用稳定版前不注册 Migration 口径，装前导出备份、卸载重装再导入。
+两批均出包传坚果云，push CI 与 release 全绿；真机逐项仍留白，尚未归档。

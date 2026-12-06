@@ -1,7 +1,8 @@
 # 第 158 批：权益钱包优先抵扣（立减金 / 返现）
 
 > change-id：`add-wallet-priority-offset`
-> 状态：阶段 0 已判定「需要建 change」，本文件为四件套之一；**业务代码零改动、未出包**。
+> 状态：**已实现并出包**（v0.2.135 / `9f286d8`）；push CI 与 release 全绿，APK 已上传坚果云。
+> 真机逐项验收仍留 `[ ]`，按组级确认口径回填；本 change 尚未归档。
 > 依赖顺序：`allow-settlement-time-pick` 先出 `v0.2.134`，本批再出 `v0.2.135`。
 
 ## Why

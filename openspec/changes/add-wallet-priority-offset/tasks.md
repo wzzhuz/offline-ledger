@@ -79,3 +79,28 @@
 - 权益账户与支付宝自动同步 → 仍靠「余额调整」校准
 - 跨币种 / 一钱包抵多笔 / 部分回冲 → 本批拒绝
 - 场景 2 案例 → 已归第 157 批，本批不动
+
+## 11. 实施与发版留痕（2026-12-06）
+
+- 实现 commit `a6bba7b`：`paymentGroupId` 全链路（Entity / Trash /
+  BackupPayload / FullCsvCodec / FullCsvPlanner / 恢复）、DB 14→15、
+  `recordWalletOffset` 写方法（登记 `WRITE_METHODS`）、
+  `WalletOffsetMath.split` 纯 JVM 单测、`WalletOffsetScreen` 独立全屏页
+  （复用 `AccountSelectDialog` / `CategorySelectDialog` / `TagPickerDialog` /
+  `DateTimeRow`）、详情页按 `paymentGroupId` 合成、案例第 5 条
+- 静态契约 `check_wallet_offset.py` 挂双 workflow；全量 `check_*.py` 零失败
+- 版本 `0.2.135`；`9f286d8` 修正 Release body 写明「改表 DB 14→15、
+  装前导出备份、覆盖安装开库失败需卸载重装再导入」
+- push CI `47641152917` / `47642114693` success；
+  release `47642128716` success（静态 / 单测 / R8 / 建 tag / 坚果云五步全绿）
+- 产物 `offline-ledger-v0.2.135-release-9f286d8e.apk`，**3.61 MiB**；
+  按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+- 真机 §9 五项仍 `[ ]`，待使用者按组级确认回填
+
+### 11.1 实施期核查修正（已同步进 design 与 3 份 delta）
+
+项目自稳定版前一律**不注册 Migration**（`Migrations.ALL` 保持空数组、
+`MigrationContractTest.ALL.isEmpty()` 断言零改动）。因此本批是
+「version 14→15 + 卸载重装再导入备份」，**不是**「注册加列 Migration」；
+四件套里写「注册 Migration」的语句已按实际改写，MUST NOT 读成漏做。
+旧备份导入按 `paymentGroupId = null` 升级，往返零回归由单测守护。
