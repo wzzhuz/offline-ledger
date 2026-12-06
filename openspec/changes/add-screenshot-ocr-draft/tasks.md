@@ -138,9 +138,43 @@
   只允许唯一一行 `com.quickbirdstudios:opencv:4.5.3`，
   且图标导入器 MUST NOT `import org.opencv`。
 
-## 13. 实现轮回填（留白）
+## 13. 实现轮回填（2026-12-06 实测）
 
-- [ ] 13.1 `v0.2.130` release APK 基线体积（arm64 / release / R8）：____ MiB
-- [ ] 13.2 `v0.2.131` release APK 体积：____ MiB，增量：____ MiB
-- [ ] 13.3 首次 CI 模型下载是否成功（跨境链路）：____
-- [ ] 13.4 真机点「截图识别」是否出草稿、金额是否可人工确认：____
+- [x] 13.1 `v0.2.130` release APK 基线体积：**3,788,544 B / 3.61 MiB**
+- [x] 13.2 `v0.2.131` release APK 体积：**51,099,734 B / 48.73 MiB**，
+  增量 **47,311,190 B / 45.12 MiB**（同为 R8 release、同一签名口径，
+  数据来源 GitHub Release asset size）
+- [x] 13.3 CI 模型下载：成功。`fetch_ocr_models.sh` 在 push CI 与两次
+  release workflow 全部 success，`sha256sum -c` 逐文件通过，
+  跨境链路未成为阻塞。
+- [ ] 13.4 真机点「截图识别」是否出草稿、金额是否可人工确认：**留白**，
+  按 `docs/真机验收待确认清单.md` 第 154 批 10 项由使用者验。
+
+### 13.5 体积偏差如实登记（MUST NOT 美化）
+
+45.12 MiB 增量**明显高于**同类裁剪后研究包 `20.44 MiB` 整包，
+也高于四件套初稿写过的「~20 MiB 量级」。已按使用者确认的降级口径
+「设计阶段不承诺数字、实测后如实回填」处理，不靠删失败样例或降精度美化。
+
+构成**按依赖推断**（沙盒无法下载 release APK 逐项拆解，MUST NOT 当实测明细）：
+完整 `onnxruntime-android:1.21.1` AAR、未裁剪的
+`com.quickbirdstudios:opencv:4.5.3`（`libopencv_java4.so` 含全模块）、
+约 6.3 MB 模型权重，叠加既有 dex / res。
+`ndk { abiFilters += listOf("arm64-v8a") }` 已生效，否则多架构 .so 会更大。
+
+二期「按 ONNX 图裁算子 + OpenCV 交叉编译只留 core/imgproc」的收益空间
+正集中在这两块 native 库；本批未实施，`design.md` §11.2 已登记。
+
+### 13.6 两次 CI 失败与修复（留痕）
+
+1. `c9922d8` push CI 挂单测：Kotlin KDoc 里写 `image/*`，
+   `/*` 触发**嵌套块注释**，从该行起整个文件后半被吞，表现为
+   `ResultBanner` / `copyRaw` / `extract` 等全部 `Unresolved reference`。
+   修：KDoc 改「单张 ACTION_SEND 图片」，`@Suppress` 提到函数级，
+   `check_screenshot_ocr.py` 加反面锚点防回归。
+2. `25f38d7` 首次 release 挂在 R8 步骤：**未拿到 CI 原始日志确认根因**
+   （blob 下载被策略拒绝）。按最可能原因修 —— `proguard-rules.pro`
+   新增段误用 `//` 注释，ProGuard/R8 只认 `#`，`//` 会被当未知 option；
+   同时把 Gradle 堆提到 3072m、给 R8 步骤加 `::error` 注解输出。
+   重跑 release 全绿，但**根因属推断，MUST NOT 写成已证实**。
+
