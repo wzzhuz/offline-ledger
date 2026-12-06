@@ -237,3 +237,47 @@
 - [ ] 若仍失败，UI 上「原因：」后的完整 linker 原文：____
 - [ ] CI 注解 `OCR_NATIVE_CXX_SHARED` / `OCR_NATIVE_LOAD` 实测值：____
 - [ ] 是否确认根因属于 §14.2 三条中的哪一条：____
+
+### 14.5 CI 实测（构建期诊断，已证实）
+
+`scripts/check_ocr_native_libs.sh` 在 push CI `47604549485` 输出：
+
+| 项 | 实测值 |
+|---|---|
+| `OCR_NATIVE_CXX_SHARED` | **present**（`libc++_shared.so` 已打包） |
+| `OCR_NATIVE_NEEDED` | 含 `libc++_shared.so`（另有 libdl / libm / liblog / libjnigraphics / libz / libmediandk / libc） |
+| `OCR_NATIVE_ZIPMODE` | 全部 **Stored 0%**（未压缩，排除「压缩 so 无法 mmap」这条） |
+| `OCR_NATIVE_ALIGN` | **`0x1000`（4KB）** |
+| LOAD 段 | 三个 LOAD 的 Align 均为 `0x1000` |
+
+**结论（已证实）**：`libopencv_java4.so` 是 4KB ELF 对齐，
+不满足 Android 15+ 16KB 页设备要求的 `0x4000`。
+换 `4.5.3.0`、显式加载 `c++_shared`、`extractNativeLibs`
+都**不能**让 4KB 对齐的 ELF 变兼容 —— 压缩 so 只避开 APK 内
+ZIP 映射要求，ELF PT_LOAD 对齐仍由 linker 检查。
+
+因此 §14.2 的三条中，第 3 条（16KB 页）是**构建期已确认的客观限制**；
+但使用者设备是否为 16KB 页、以及真机 linker 原文，
+仍 MUST 由真机确认，MUST NOT 断言「真因就是 16KB」。
+
+### 14.6 若真机仍失败：下一步预案（本批不实施）
+
+1. **优先读 UI 上「原因：」后的完整 linker 原文**，一次定位是否
+   `... not 16KB aligned` / `empty/missing DT_HASH` / `libc++_shared.so not found`。
+2. 若确属 16KB 对齐：候选方案
+   - A 换 **16KB 对齐的 OpenCV 构建**：MUST 先用一个候选版本跑
+     `check_ocr_native_libs.sh` 实测 Align=0x4000 再换。
+     已知 `org.opencv:opencv:4.10.0` 在 Android 15 16KB 模拟器有
+     `empty/missing DT_HASH/DT_GNU_HASH` 问题，不能盲选最新版。
+   - B 从源码用 NDK r28+ 重编 OpenCV，显式
+     `-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384`；工作量大。
+   - C 去掉 OpenCV 前后处理，改纯 Kotlin / Android Bitmap 实现，
+     等于重写 ppocr-sdk 的 pre/postprocess，架构改动最大。
+3. **同步检查 `libonnxruntime.so`**：当前诊断只查了 opencv，
+   若整条 native 链都是 4KB 对齐，单换 OpenCV 不够。
+4. 任何方案都 MUST 保留「仅草稿」护栏与零权限边界，
+   MUST NOT 为了能识别而放宽自动落库门槛。
+
+**本版不宣称解决 16KB 兼容。** `design.md` §11.2 原写的
+「16KB 静态登记、真机留验」现升级为「构建期实测 4KB、已知限制」，
+如实登记，不美化。

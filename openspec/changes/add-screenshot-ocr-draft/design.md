@@ -265,3 +265,16 @@ c++_shared 是否打包）。
 现由 `check_ocr_native_libs.sh` 在 CI 输出 LOAD 段对齐值，
 若真机仍失败可直接判断是否对齐问题。根因仍未证实，
 MUST NOT 写成确定结论。详见 `tasks.md` §14。
+
+### 11.7 16KB 页兼容：由「待验」改为「实测已知限制」
+
+`check_ocr_native_libs.sh` 实测 `v0.2.132` 包内
+`libopencv_java4.so` 的 PT_LOAD Align = **`0x1000`（4KB）**，
+so 全部 Stored 未压缩，`libc++_shared.so` 已打包且确为 NEEDED。
+Android 15+ 16KB 页设备上 linker 会拒绝 4KB 对齐的 ELF；
+换 OpenCV 修订版、调整加载顺序、压缩 so 均不能改变 ELF 对齐。
+
+§11.2 的「16KB 静态登记、真机留验」据此改为
+**构建期实测的已知限制**。是否影响使用者设备、真机 linker 原文
+仍由真机确认；预案与候选方案见 `tasks.md` §14.6。
+本批不实施任何 16KB 重编译或换引擎动作。
