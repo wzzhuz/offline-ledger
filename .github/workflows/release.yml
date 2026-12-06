@@ -219,10 +219,21 @@ jobs:
       - name: 编译 Release（R8 混淆，默认）
         if: inputs.minify == 'on' || inputs.minify == 'both'
         run: |
+          set +e
           gradle assembleRelease -PminifyRelease=true --stacktrace --no-daemon \
             -PversionNameOverride="${{ steps.ver.outputs.version }}" \
             -PversionCodeOverride="${{ steps.ver.outputs.code }}" \
-            $( [ "${{ inputs.lint }}" = "true" ] || echo "-x lintVitalRelease" )
+            $( [ "${{ inputs.lint }}" = "true" ] || echo "-x lintVitalRelease" ) \
+            2>&1 | tee /tmp/r8_build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E 'e: |error:|FAILED|FAILURE|R8|Compilation failed|Caused by|ERROR|Exception|Unknown option' \
+              /tmp/r8_build.log | head -50 > /tmp/r8_errors.txt || true
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < /tmp/r8_errors.txt
+            exit "$rc"
+          fi
           mkdir -p out
           # 第 28 批：产物名统一用 release（R8 语义不变），
           # 避免把 GitHub artifact 压缩后的大小误读成「另一个变体」。

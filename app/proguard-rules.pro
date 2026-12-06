@@ -83,7 +83,8 @@
 -keepclassmembers class kotlin.Metadata { *; }
 
 
-// 第 154 批：PaddleOCR 官方 ppocr-sdk 的 JNI / 反射入口（沿用官方 consumer rules）
+# 第 154 批：PaddleOCR 官方 ppocr-sdk 的 JNI / 反射入口（沿用官方 consumer rules）
+# 注意：ProGuard/R8 只认 # 注释，用 // 会被当成未知 option 直接让 R8 失败。
 -keep class com.paddle.ocr.** { *; }
 -keep class ai.onnxruntime.** { *; }
 -keep class org.opencv.** { *; }
