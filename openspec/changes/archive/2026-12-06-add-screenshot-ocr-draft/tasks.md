@@ -333,3 +333,26 @@ push CI `47623354777`、release `47623758067` 全 success，
 后两个是 2026-11-21/22 的老实验留痕（明文库对照包 / 快捷磁贴截屏），
 有未合并提交，不属于「无用分支」，故保留待使用者决定是否一并清理；
 删除通过 commit sha 仍可恢复已删的 37 个分支。
+
+## 16. 归档（2026-12-06，使用者确认）
+
+- [x] 16.1 使用者真机结论：可提取文本；账单信息有限、支付宝文本分享
+  基本自动入库，OCR 提升有限 → 决定主线封存（组级确认，非逐条点验）
+- [x] 16.2 完整实现存 `archive/screenshot-ocr-full`（`df8b05e`）
+- [x] 16.3 `v0.2.133` 封存版出包，包体 3.61 MiB 回到基线
+- [x] 16.4 本 change 移入 `openspec/changes/archive/2026-12-06-add-screenshot-ocr-draft`
+- [x] 16.5 5 个 delta 按**封存后现行口径**合入主 spec
+  （`privacy-security` / `reporting-ui` / `money-precision` /
+  `backup-restore` / `build-and-ci`），MUST NOT 把完整 OCR 写成现行行为
+- [x] 16.6 `check_archive_state.py` 白名单移除本 change、新增
+  「主 spec MUST 已合入第 154/155/156 批封存契约」断言
+- [x] 16.7 真机清单按组级确认回填，其余逐项按封存口径留白
+- [x] 16.8 清理 `experiment/plaintext-db` 与
+  `feature/quick-tile-screen-capture` 两个老实验分支（使用者确认）
+
+### 16.9 未做（如实登记）
+
+- 算子级 ONNX 裁剪 / OpenCV 交叉编译（二期，随封存不再排期）
+- 16KB 页设备上换对齐构建（真机已可提取文本，未触发该路径）
+- 草稿修改率统计 UI（原为「后续是否升自动落库」的观测预留，未实现）
+- 19 张图集 / 38 次裁剪回归（手上只有 1 张图，冒烟后按封存口径留白）

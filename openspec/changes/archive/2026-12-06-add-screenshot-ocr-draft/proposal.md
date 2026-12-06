@@ -1,7 +1,12 @@
 # 第 154 批：截图分享 OCR 补充（只到草稿）
 
 > change-id：`add-screenshot-ocr-draft`
-> 状态：阶段 0 已判定「需要建 change」，本文件为四件套之一；**业务代码零改动、未出包**。
+> 状态：**已归档（2026-12-06）**。完整实现经 `v0.2.131` / `v0.2.132` 真机验证后，
+> 使用者确认「可提取文本，但账单信息有限、支付宝文本分享已够用，OCR 提升有限」，
+> 主线按第 156 批封存能力；完整实现存分支 `archive/screenshot-ocr-full`。
+> 本文件与同目录 design / tasks / 5 份 delta 作为**封存能力的设计档案**保留，
+> main 现行契约以 `openspec/specs/` 各模块「第 154/155/156 批归档合并」章节
+> 与 `scripts/check_screenshot_ocr.py` 为准。
 
 ## Why
 

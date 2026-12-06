@@ -295,3 +295,17 @@ main 只保留 `OcrEngine` 接口 / `OcrImageInput` / `OcrSourcePolicy`
 §11 的实现口径与 §14 的失败留痕作为封存能力的设计档案保留，
 **不写成 main 的现行行为**；main 现行行为以封存契约
 `scripts/check_screenshot_ocr.py` 为准。
+
+### 11.9 归档说明（2026-12-06）
+
+本 change 已归档。`v0.2.131` 实现完整 OCR、`v0.2.132` 修 native 库加载，
+使用者真机确认可提取文本但提升有限；`v0.2.133` 主线封存。
+
+- 完整实现 / 依赖 / 失败留痕 → 分支 `archive/screenshot-ocr-full`
+- main 现行契约 → `openspec/specs/` 各模块「第 154/155/156 批归档合并」章节
+- 启用步骤 → `docs/OCR封存与启用.md`
+- 封存守护 → `scripts/check_screenshot_ocr.py`
+
+§11 的实现口径、§14 的失败留痕、§15 的封存决策均为**历史事实**，
+MUST NOT 读成 main 现行行为。真机逐项清单按组级确认归档，
+未逐条点验的项如实留白，不包装成「已验证」。

@@ -1264,6 +1264,33 @@ SHALL 零改动。
 
 ---
 
+---
+
+## 第 154/155/156 批归档合并（截图 OCR 能力，主线封存）
+
+> 本批完整 OCR 实现已存分支 `archive/screenshot-ocr-full`；
+> 以下为 **main 封存后的现行契约**，不是完整 OCR 的现行行为。
 
 
+### Requirement: 封存契约脚本整体翻转且双 workflow 挂载
+
+`check_screenshot_ocr.py` SHALL 在双 workflow 挂载，正面锁
+`OcrEngine` 接口 / `OcrImageInput` / `OcrSourcePolicy` 仅草稿护栏 /
+`OcrEngineProvider` 唯一切换点 / `docs/OCR封存与启用.md`；
+反面 MUST 主动拦 `onnxruntime-android`、`com.quickbirdstudios:opencv`、
+`kotlinx-coroutines-android:1.9.0`、`abiFilters`、`pickFirsts`、
+`app/src/main/java/com/paddle`、`PpOcrV6TinyEngine.kt`、
+`OcrNativeLoader.kt` 与双 workflow 的模型下载 / native 诊断步骤。
+`fetch_ocr_models.sh` 与 `check_ocr_native_libs.sh` SHALL 保留备用但不调用。
+完整实现存分支 `archive/screenshot-ocr-full`；启用时加回依赖即恢复。
+`defaultVersionName` 与 `version_contract.py` SHALL 同步为 `0.2.133`。
+
+**理由**：第 150/152 批教训 —— 边界翻转时旧口径必须同时进反面断言，
+否则「封存了但依赖还在」不会被 CI 拦下。
+
+#### Scenario: 误带回运行库
+
+- **GIVEN** 有人把 OCR 依赖加回 main 的 gradle
+- **WHEN** 跑 `check_screenshot_ocr.py`
+- **THEN** 返回非 0 并列出具体残留锚点
 

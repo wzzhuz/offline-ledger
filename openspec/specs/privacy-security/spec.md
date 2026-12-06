@@ -891,3 +891,33 @@ App 只在被主动调用时存在一次，不运行时对电量的贡献严格�
 ---
 
 ---
+
+---
+
+## 第 154/155/156 批归档合并（截图 OCR 能力，主线封存）
+
+> 本批完整 OCR 实现已存分支 `archive/screenshot-ocr-full`；
+> 以下为 **main 封存后的现行契约**，不是完整 OCR 的现行行为。
+
+
+### Requirement: 截图 OCR 入口在封存态下仍保持零权限与零落盘
+
+`TextIntakeActivity` 的第三个 `ACTION_SEND` + `image/*` intent-filter
+（标签「离线账本 · 截图识别」）SHALL 保留，与 `text/plain` 的
+「离线账本 · 自动记账」并列。系统 SHALL NOT 申请 `READ_MEDIA_IMAGES`、
+`INTERNET`、无障碍、通知或任何存储权限，权限列表仍只有 `USE_BIOMETRIC`。
+截图原图经 `content://` 临时授权读入内存，MUST NOT 落盘、MUST NOT 进相册、
+MUST NOT 进备份；`excludeFromRecents="true"` 沿用。
+主线封存时入口点击只给中文「能力已封存」提示，不发起识别、不产生原文。
+
+**理由**：使用者真机确认 OCR 可提取文本但提升有限，能力封存；
+入口与隐私边界作为接口能力保留，便于日后重新打入依赖即启用，
+MUST NOT 因封存而扩权限或制造相册垃圾。
+
+#### Scenario: 封存态分享图片
+
+- **GIVEN** 装有主线封存版（v0.2.133）
+- **WHEN** 从系统分享一张截图并选择「离线账本 · 截图识别」
+- **THEN** 页面显示「截图识别能力已封存」中文提示
+- **AND** 权限列表不变、相册与私有目录无新增文件、无任何 OCR 输出
+

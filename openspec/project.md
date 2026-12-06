@@ -4304,3 +4304,9 @@ tag `v0.2.122`，附件 `offline-ledger-v0.2.122-release-d3988a31.apk` 3,755,664
 实现文件与模型下载步骤移出 main，完整版存 `archive/screenshot-ocr-full`。
 包体回到基线量级。零改表、零新增权限、文本入口零回归。
 启用步骤见 `docs/OCR封存与启用.md`，本 change 未归档。
+
+第 156 批归档（2026-12-06）：使用者确认可以归档，`add-screenshot-ocr-draft`
+移入 `changes/archive/2026-12-06-*`，5 份 delta 按封存后现行口径合入主 spec；
+两个老实验分支 `experiment/plaintext-db` 与
+`feature/quick-tile-screen-capture` 一并清理。远端只剩 `main` 与
+`archive/screenshot-ocr-full` 两个分支。

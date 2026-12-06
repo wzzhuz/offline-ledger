@@ -13,7 +13,8 @@ CH = BASE / "openspec/changes"
 DATE = "2026-12-04"
 ARCHIVED_20261205 = ["add-net-income-with-cost", "add-prize-return-from-detail",
                      "refine-about-page-sections"]
-ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs"]
+ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs",
+                     "add-screenshot-ocr-draft"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -36,13 +37,12 @@ def main():
     # 第 145 批 stats-period-picker；第 147 批 refund-settlement-detail；
     # 第 148 批 unify-settlement-net-display；
     # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除；
-    # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除。
-    # 第 154 批 add-screenshot-ocr-draft 为当期新建（截图 OCR 补充，只到草稿）。
+    # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
+    # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "add-screenshot-ocr-draft": "第 154 批当期",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -128,6 +128,28 @@ def main():
         if "## 第 152 批归档合并" not in s or "## 第 153 批归档合并" not in s or key not in s:
             e.append("主 spec 未合入第 152/153 批契约：" + mod + " / " + key[:20])
 
+    # ---- 2f. 第 154/155/156 批 MUST 已合入主 spec（封存后现行口径）----
+    # 这批特殊：完整 OCR 已封存到 archive/screenshot-ocr-full，
+    # 主 spec 合入的是「接口 / 护栏 / 唯一切换点 / 零依赖」的现行契约，
+    # MUST NOT 把完整 OCR 写成 main 的现行行为。
+    OCR_HDR = "## 第 154/155/156 批归档合并（截图 OCR 能力，主线封存）"
+    for mod, key in [
+        ("privacy-security", "截图 OCR 入口在封存态下仍保持零权限与零落盘"),
+        ("reporting-ui", "截图识别入口封存态给出中文提示且文本入口零回归"),
+        ("money-precision", "主线封存不引入任何 OCR 金额路径且整数分口径零改动"),
+        ("backup-restore", "主线封存后零改表与备份格式零变化"),
+        ("build-and-ci", "封存契约脚本整体翻转且双 workflow 挂载"),
+    ]:
+        s = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if OCR_HDR not in s or key not in s:
+            e.append("主 spec 未合入第 154/155/156 批封存契约：" + mod)
+        if "archive/screenshot-ocr-full" not in s:
+            e.append("主 spec 未登记完整实现存档分支：" + mod)
+    # 启用文档是封存能力的单一操作入口，MUST 存在且指向归档后的路径
+    doc = (BASE / "docs/OCR封存与启用.md").read_text(encoding="utf-8")
+    if "archive/screenshot-ocr-full" not in doc or "2026-12-06-add-screenshot-ocr-draft" not in doc:
+        e.append("OCR 启用文档缺存档分支或归档路径")
+
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
     for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
@@ -175,8 +197,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 / 归档 17+3+2 / 第150/151/152/153批已合入主 spec / "
-          "主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
+    print("check_archive_state: PASS（活跃仅当期 / 归档 17+3+3 / 第150/151/152/153/154-156批已合入主 spec / "
+          "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 
 

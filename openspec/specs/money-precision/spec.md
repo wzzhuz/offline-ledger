@@ -410,3 +410,29 @@ balance        = SettlementNet.balance(totalIncome, totalExpense, settleTotal)
 - **THEN** 净结果 +20.00，MUST NOT 因为跨月而把 t1 的 10.00 重复计为支出
 
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：结余等于第 148 批结余减成本（第 149 批留痕）。
+
+---
+
+## 第 154/155/156 批归档合并（截图 OCR 能力，主线封存）
+
+> 本批完整 OCR 实现已存分支 `archive/screenshot-ocr-full`；
+> 以下为 **main 封存后的现行契约**，不是完整 OCR 的现行行为。
+
+
+### Requirement: 主线封存不引入任何 OCR 金额路径且整数分口径零改动
+
+金额恒正 Long 分、`ExtraAmountRules` 整数分算术与
+`TextIntakeInspector` 解析 SHALL 零改动。主线不打包 OCR 实现，
+MUST NOT 为 OCR 新增金额正则、MUST NOT 放宽 `MONEY_LINE`、
+MUST NOT 用浮点运算、MUST NOT 猜值补齐 OCR 候选。
+启用能力时识别结果仍 SHALL 只到预填草稿、金额由人在数字键盘确认。
+
+**理由**：封存不降低「账要算得准」；OCR 金额差错率（小数点 / 负号丢失）
+是当初定「仅草稿」的核心依据，接口保留时护栏 MUST NOT 退化。
+
+#### Scenario: 封存态金额链路
+
+- **GIVEN** 主线封存版分享一张截图或一段文本
+- **WHEN** 走金额解析
+- **THEN** 整数分口径与 v0.2.130 逐字一致，无 OCR 专用分支
+

@@ -54,7 +54,7 @@
 
 - `libopencv_java4.so` 的 ELF PT_LOAD Align = `0x1000`（4KB），
   Android 15+ 16KB 页设备上可能加载失败；候选方案见
-  `openspec/changes/add-screenshot-ocr-draft/tasks.md` §14.6。
+  `openspec/changes/archive/2026-12-06-add-screenshot-ocr-draft/tasks.md` §14.6。
 - 完整包 `v0.2.132` 为 48.81 MiB，较基线增加约 45 MiB。
 - 算子级 ONNX 裁剪 / OpenCV 交叉编译仍是二期登记，未实施。
 - 模型权重 License、SHA-256、传递依赖审计见 `docs/第三方依赖审计.md`。
@@ -64,3 +64,9 @@
 零新增 `uses-permission`、原图不落盘、识别结果一律降级草稿 +
 人工确认、MUST NOT 自动写库、零改表、备份 / 全量 CSV 格式零变化。
 封存不影响文本分享与剪贴板记账入口。
+
+## 归档状态（2026-12-06）
+
+change 已归档到 `openspec/changes/archive/2026-12-06-add-screenshot-ocr-draft`；
+5 份 delta 按封存后现行口径合入主 spec。本文件仍是启用能力的**单一操作入口**，
+存档分支 `archive/screenshot-ocr-full` 是实现与失败留痕的唯一来源。

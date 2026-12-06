@@ -4631,4 +4631,30 @@ MUST NOT 在别处另写一份图标规格说明。
 
 > 本批 `REMOVED Requirements` 不进主 spec（旧契约已失效）：图标区仅三按钮且本机图标只能逐账户导入（第 82 批隐含口径）。
 
+---
+
+## 第 154/155/156 批归档合并（截图 OCR 能力，主线封存）
+
+> 本批完整 OCR 实现已存分支 `archive/screenshot-ocr-full`；
+> 以下为 **main 封存后的现行契约**，不是完整 OCR 的现行行为。
+
+
+### Requirement: 截图识别入口封存态给出中文提示且文本入口零回归
+
+系统 SHALL 保留 `image/*` 并列入口与 `OcrSourcePolicy` 仅草稿护栏；
+主线封存（实现未打进包）时，`OcrEngineProvider.create()` 返回 null，
+页面 SHALL 显示 `OcrEngineProvider.SEALED_MESSAGE`，
+MUST NOT 抛英文异常、MUST NOT 假装识别成功、MUST NOT 写库。
+`text/plain` 的自动记账入口、解析规则、草稿页选择器与去重 SHALL 零改动。
+完整启用步骤 SHALL 由 `docs/OCR封存与启用.md` 单一维护。
+
+**理由**：使用者 2026-12-06 真机结论 —— 可提取文本，但账单本身信息有限、
+主要用支付宝且文本分享基本可自动入库，OCR 提升有限，故主线封存。
+
+#### Scenario: 封存版点击截图识别
+
+- **GIVEN** 主线封存版
+- **WHEN** 点「离线账本 · 截图识别」
+- **THEN** 显示含「已封存」与「文本分享」的中文提示
+- **AND** 支付宝文本分享自动入库路径零回归
 
