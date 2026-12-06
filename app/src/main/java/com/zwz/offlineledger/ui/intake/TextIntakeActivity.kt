@@ -1043,13 +1043,13 @@ class TextIntakeActivity : FragmentActivity() {
             return intent.component?.className == ALIAS_CLASS
         }
 
-        /** 第 154 批：只收单张 ACTION_SEND image/*；多图与相册选图 MUST NOT 注册。 */
+        /** 第 154 批：只收单张 ACTION_SEND 图片；多图与相册选图 MUST NOT 注册。 */
+        @Suppress("DEPRECATION")
         fun imageUri(intent: Intent?): Uri? {
             if (intent == null || intent.action != Intent.ACTION_SEND) return null
             val type = intent.type ?: return null
             if (!type.startsWith("image/")) return null
             return try {
-                @Suppress("DEPRECATION")
                 intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
             } catch (_: Exception) {
                 null

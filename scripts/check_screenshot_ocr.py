@@ -93,6 +93,14 @@ def main():
     for k in ["small/det", "medium", "tesseract", "-large-"]:
         if k in fetcher.lower():
             e.append("fetch_ocr_models.sh 疑似换了模型档位：" + k)
+    # Kotlin 块注释可嵌套：KDoc 里出现 image/* 会把 /* 当新一层，
+    # 从该行起整个文件后半部被吞进注释，表现为「所有顶层函数 unresolved」。
+    # 第 154 批首轮 CI 真实踩过，落成反面锚点。
+    for ln in activity.splitlines():
+        st = ln.lstrip()
+        if st.startswith("/**") and "image/*" in ln:
+            e.append("KDoc 含 image/* 会触发 Kotlin 嵌套块注释，改用「图片」")
+            break
     if "version = 15" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
         e.append("AppDatabase.version 被改，违反零改表")
 
