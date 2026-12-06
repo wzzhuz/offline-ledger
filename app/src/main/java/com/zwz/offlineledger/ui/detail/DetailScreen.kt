@@ -75,6 +75,12 @@ import androidx.paging.compose.itemKey
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.ui.components.YearMonthPickerDialog
 import com.zwz.offlineledger.core.time.MonthRange
+import com.zwz.offlineledger.core.time.LedgerClock
+import com.zwz.offlineledger.ui.record.DateTimeRow
+import com.zwz.offlineledger.ui.record.LedgerDatePicker
+import androidx.compose.ui.platform.LocalContext
+import java.time.Instant
+import java.time.ZoneOffset
 import com.zwz.offlineledger.data.local.dao.RecordRow
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.components.formatCents
@@ -114,8 +120,13 @@ fun DetailScreen(
     var settleError by remember { mutableStateOf<String?>(null) }
     /** 第 147 批：退款到账账户（null = 原支出账户，原路退回）。 */
     var settleToAccountId by remember { mutableStateOf<Long?>(null) }
-    /** 模态壳不嵌套模态壳：选账户时先收起 AlertDialog，选完再重开。 */
+    /** 模态壳不嵌套模态壳：选账户 / 日期 / 时间时先收起 AlertDialog，选完再重开。 */
     var showSettleAccountPicker by remember { mutableStateOf(false) }
+    /** 第 157 批：退款流水时间（默认当前时刻，可改成银行独立流水的日期时间）。 */
+    var settleTimestamp by remember { mutableStateOf(System.currentTimeMillis()) }
+    var showSettleDatePicker by remember { mutableStateOf(false) }
+    var showSettleTimePicker by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     /** 第 150 批：中奖返款独立全屏页，命中时整页让位（early return）。 */
     var prizeReturnRow by remember { mutableStateOf<RecordRow?>(null) }
     val scope = rememberCoroutineScope()
@@ -302,7 +313,10 @@ fun DetailScreen(
                         settleAmount = Cents(vm.remainingSettlement(target.id)).toYuanString()
                         settleError = null
                         settleToAccountId = target.fromAccountId
+                        settleTimestamp = System.currentTimeMillis()
                         showSettleAccountPicker = false
+                        showSettleDatePicker = false
+                        showSettleTimePicker = false
                         settleRow = target
                     }
                 }
@@ -311,15 +325,23 @@ fun DetailScreen(
     }
 
     val settleTarget = settleRow
-    // 第 147 批：到账账户可改、默认原路；模态壳不嵌套，
-    // 选账户时先收起 AlertDialog，选完（金额 state 在顶层，不丢）再重开。
-    if (settleTarget != null && !showSettleAccountPicker) {
+    // 第 147 批：到账账户可改、默认原路；第 157 批：日期 / 时间也可改。
+    // 模态壳不嵌套：任一 picker 展开时先收起 AlertDialog，选完（state 在顶层）再重开。
+    if (settleTarget != null && !showSettleAccountPicker &&
+        !showSettleDatePicker && !showSettleTimePicker
+    ) {
         val settleAccount = accounts.firstOrNull { it.id == settleToAccountId }
+        val settleZoned = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
+        val settleLocalDate = LedgerClock.fromEpochMilli(settleTimestamp).localDate
+        val settleToday = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
+        val settleTimeLabel = "%02d:%02d".format(settleZoned.hour, settleZoned.minute)
         AlertDialog(
             onDismissRequest = {
                 settleRow = null
                 settleToAccountId = null
                 showSettleAccountPicker = false
+                showSettleDatePicker = false
+                showSettleTimePicker = false
             },
             title = { Text("报销 / 退款") },
             text = {
@@ -351,6 +373,14 @@ fun DetailScreen(
                             Text("更改")
                         }
                     }
+                    DateTimeRow(
+                        localDate = settleLocalDate,
+                        timeLabel = settleTimeLabel,
+                        isToday = settleLocalDate == settleToday,
+                        onPick = { showSettleDatePicker = true },
+                        onPickTime = { showSettleTimePicker = true },
+                        onToday = { settleTimestamp = System.currentTimeMillis() }
+                    )
                     settleError?.let {
                         Text(
                             text = it,
@@ -373,11 +403,15 @@ fun DetailScreen(
                         return@TextButton
                     }
                     scope.launch {
-                        val ok = vm.settle(settleTarget.id, cents, settleToAccountId)
+                        val ok = vm.settle(
+                            settleTarget.id, cents, settleToAccountId, settleTimestamp
+                        )
                         if (ok) {
                             settleRow = null
                             settleToAccountId = null
                             showSettleAccountPicker = false
+                            showSettleDatePicker = false
+                            showSettleTimePicker = false
                         } else {
                             settleError =
                                 "报销失败：累计已报可能超过原支出金额，或到账账户币种不一致"
@@ -390,6 +424,8 @@ fun DetailScreen(
                     settleRow = null
                     settleToAccountId = null
                     showSettleAccountPicker = false
+                    showSettleDatePicker = false
+                    showSettleTimePicker = false
                 }) { Text("取消") }
             }
         )
@@ -415,6 +451,36 @@ fun DetailScreen(
             },
             onDismiss = { showSettleAccountPicker = false }
         )
+    }
+
+    // 第 157 批：日期 / 时间换算与 PrizeReturnScreen 同构（LedgerClock.zoneId），
+    // MUST NOT 另写一套时区逻辑；选完 date 保留原时分，选完 time 保留原日期。
+    if (settleTarget != null && showSettleDatePicker) {
+        LedgerDatePicker(
+            timestamp = settleTimestamp,
+            onDismiss = { showSettleDatePicker = false },
+            onConfirm = { millis ->
+                val day = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                val z = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
+                settleTimestamp = day.atTime(z.hour, z.minute)
+                    .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
+                showSettleDatePicker = false
+            }
+        )
+    }
+    if (settleTarget != null && showSettleTimePicker) {
+        showSettleTimePicker = false
+        val z = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
+        android.app.TimePickerDialog(
+            context,
+            { _, hour, minute ->
+                val day = Instant.ofEpochMilli(settleTimestamp)
+                    .atZone(LedgerClock.zoneId).toLocalDate()
+                settleTimestamp = day.atTime(hour, minute)
+                    .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
+            },
+            z.hour, z.minute, true
+        ).show()
     }
 
     if (showFilter) {

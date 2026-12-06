@@ -25,7 +25,7 @@ class AppFactsTest {
         val m = AppFacts.MECHANISMS.first { it.first == "分类生效顺序" }
         assertTrue(m.second.startsWith(AppFacts.CATEGORY_PRIORITY))
         assertEquals(11, AppFacts.MECHANISMS.size)
-        assertEquals(3, AppFacts.CASE_STUDIES.size)
+        assertEquals(4, AppFacts.CASE_STUDIES.size)
         assertEquals(6, AppFacts.FAQS.size)
         assertTrue(AppFacts.MECHANISMS.none { it.first == "中奖返款怎么记" })
         assertTrue(AppFacts.MECHANISMS.none { it.first == "余额调整怎么用" })
@@ -76,7 +76,10 @@ class AppFactsTest {
     fun caseStudiesAreIndependentAndConcrete() {
         val titles = AppFacts.CASE_STUDIES.map { it.first }
         assertEquals(
-            listOf("中奖返款怎么记", "报销 / 退款怎么记", "余额调整怎么用"),
+            listOf(
+                "中奖返款怎么记", "报销 / 退款怎么记",
+                "刷卡金返还怎么记", "余额调整怎么用"
+            ),
             titles
         )
         val prize = AppFacts.CASE_STUDIES.first { it.first == "中奖返款怎么记" }
@@ -98,6 +101,18 @@ class AppFactsTest {
             assertFalse(body.contains("deduction"))
             assertFalse(body.contains("hasAnchorSnapshot"))
         }
+    }
+
+    /** 第 157 批：刷卡金返还案例 MUST 具体、短行、与 UI 逐词对齐。 */
+    @Test
+    fun creditCardRebateCaseIsShortAndConcrete() {
+        val m = AppFacts.CASE_STUDIES.first { it.first == "刷卡金返还怎么记" }
+        for (k in listOf("消费 18 元", "返刷卡金 0.18", "应还款直接少了 0.18",
+                         "报销 / 退款", "到账", "明细", "统计支出 17.82")) {
+            assertTrue("刷卡金案例缺 " + k, m.second.contains(k))
+        }
+        assertShortLines(m.second, 6..9)
+        assertFalse(m.second.contains("deduction"))
     }
 
     private fun assertShortLines(body: String, range: IntRange) {

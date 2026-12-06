@@ -47,7 +47,10 @@ def main():
     # ---- 3. ViewModel：单一组装出口 + settle 带到账账户 ----
     for k in ["data class SettlementSummary", "suspend fun settlementSummary(id: Long)",
               "recordDao.settlementLinksFor(id)",
-              "suspend fun settle(id: Long, amountCents: Long, toAccountId: Long?"]:
+              # 第 157 批：settle 改为多行签名以接出 atEpochMilli，
+              # MUST NOT 再锁单行字面串（会自误报）。
+              "suspend fun settle(", "toAccountId: Long? = null",
+              "atEpochMilli: Long = System.currentTimeMillis()"]:
         if k not in vm:
             e.append("DetailViewModel 缺结构锚点：%s" % k)
 
@@ -56,7 +59,7 @@ def main():
               "AccountSelectDialog(", '"到账账户："',
               "vm.settlementSummary(target.id)",
               "settlementSummary = settlementSummary",
-              "vm.settle(settleTarget.id, cents, settleToAccountId)"]:
+              "vm.settle(\n                            settleTarget.id, cents, settleToAccountId, settleTimestamp\n                        )"]:
         if k not in screen:
             e.append("DetailScreen 缺结构锚点：%s" % k)
     # 模态壳不嵌套：两个分支互斥

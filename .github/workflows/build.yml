@@ -89,6 +89,7 @@ jobs:
           python3 scripts/check_settlement_net_display.py
           python3 scripts/check_prize_return.py
           python3 scripts/check_screenshot_ocr.py
+          python3 scripts/check_settlement_time.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

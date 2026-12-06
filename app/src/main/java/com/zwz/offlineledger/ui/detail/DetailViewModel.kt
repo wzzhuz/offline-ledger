@@ -435,10 +435,17 @@ class DetailViewModel(
     /**
      * 返回是否真的写入；超额、原记录非法或到账账户跨币种时 Repository 返回 null。
      * toAccountId = null 表示原路退回（默认）。
+     * 第 157 批：atEpochMilli 由退款对话框传入，MUST 能对齐银行独立流水时间；
+     * 默认当前时刻仅保留既有调用兼容，UI MUST 显式传选中的时间。
      */
-    suspend fun settle(id: Long, amountCents: Long, toAccountId: Long? = null): Boolean {
+    suspend fun settle(
+        id: Long,
+        amountCents: Long,
+        toAccountId: Long? = null,
+        atEpochMilli: Long = System.currentTimeMillis()
+    ): Boolean {
         val newId = repository.recordSettlement(
-            id, amountCents, System.currentTimeMillis(), toAccountId
+            id, amountCents, atEpochMilli, toAccountId
         )
         if (newId != null) bumpRevision()
         return newId != null
