@@ -39,10 +39,13 @@ def main():
     # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除；
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
+    # 第 157/158 批为当期新建：小修先出、权益钱包随后，两批四件套齐备。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
+        "allow-settlement-time-pick": "第 157 批当期（退款时间 + 刷卡金案例）",
+        "add-wallet-priority-offset": "第 158 批当期（权益钱包优先抵扣）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -197,7 +200,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 / 归档 17+3+3 / 第150/151/152/153/154-156批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 5 个 / 归档 17+3+3 / 第150/151/152/153/154-156批已合入主 spec / "
           "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
     return 0
 

@@ -1,0 +1,79 @@
+# 任务：第 158 批
+
+> 前置：`allow-settlement-time-pick` 已出 `v0.2.134`，案例数已为 4。
+
+## 1. 数据模型与迁移
+
+- [ ] 1.1 `RecordEntity` / `TrashEntryEntity` 新增 `paymentGroupId: String?`
+- [ ] 1.2 `AppDatabase.version` 14→15，注册 `Migration`（加列、默认值 null）
+- [ ] 1.3 `BackupPayload` / `FullCsvCodec` 表头与读写 / `FullCsvPlanner` rowKey 重映射
+- [ ] 1.4 `SeedData` 默认值与 `LedgerMappers` 映射
+- [ ] 1.5 旧 14 列备份导入升级往返零回归
+
+## 2. 写方法
+
+- [ ] 2.1 `LedgerRepository.recordWalletOffset(...)`，登记 `WRITE_METHODS`
+- [ ] 2.2 `walletUsed = min(当前余额, 原价)`，MUST NOT 透支
+- [ ] 2.3 100% 抵扣插 1 条；混合插 2 条共享 `paymentGroupId`
+- [ ] 2.4 两条共享时间 / 分类 / 对方 / 描述 / 备注 / 标签，`bindTags` 逐条
+- [ ] 2.5 `withTransaction` + 末尾 `rebuildAllBalancesInternal()`，失败全回滚
+- [ ] 2.6 纯 JVM 单测：100% / 混合 / 余额为 0 / 跨币种 / 归档 / 回滚
+
+## 3. 记一笔入口
+
+- [ ] 3.1 EXPENSE 表单 chips 栏加「用权益账户抵扣」
+- [ ] 3.2 `AccountSelectDialog` 限 PREPAID / 未归档 / 同币种
+- [ ] 3.3 复用 `CategorySelectDialog` / `TagPickerDialog` / `DateTimeRow`
+- [ ] 3.4 预览显示「原价 / 立减金 / 实付」再保存，MUST NOT 静默拆两条
+- [ ] 3.5 静态契约反面拦 `DropdownMenu` / 新写时间组件
+
+## 4. 详情页合成
+
+- [ ] 4.1 明细列表仍两条（对齐账户流水）
+- [ ] 4.2 详情页按 `paymentGroupId` 查同组，合成显示「原价 / 权益抵扣 / 实付」
+- [ ] 4.3 删一条时同组另一条不跟着删；回收站恢复后关联不丢
+
+## 5. 统计与余额
+
+- [ ] 5.1 两条都是普通 EXPENSE，`StatRules` / 6 条聚合 SQL / `SettlementNet` /
+      `CostNet` 零改动
+- [ ] 5.2 统计支出 = 原价之和；净资产 = 账户余额之和，恒等式单测覆盖
+- [ ] 5.3 分类占比 / 预算 / 趋势按原价归集，不新开抵扣分支
+
+## 6. 关于页案例
+
+- [ ] 6.1 `AppFacts.CASE_STUDIES` 追加第 5 条「立减金怎么记」（9 行短句）
+- [ ] 6.2 `AppFactsTest` 案例数 4→5、`titles` 追加、新增短行断言
+- [ ] 6.3 `check_about_and_launcher.py` 案例锚点追加本条关键句
+- [ ] 6.4 `check_kotlin_strings.py` PASS；MUST NOT 重复改第 157 批锚点
+
+## 7. 静态契约
+
+- [ ] 7.1 新增 `check_wallet_offset.py`，挂双 workflow
+- [ ] 7.2 正面锁：`paymentGroupId` 全链路、写方法、PREPAID 限定、合成详情、案例
+- [ ] 7.3 反面拦：复用 `linkedRecordId` / `costRecordId` 做支付组、
+      透支、按实付记统计、`DropdownMenu`、改统计 SQL、漏改 `AppDatabase.version`
+- [ ] 7.4 全量 `scripts/check_*.py` 零失败
+
+## 8. 发版
+
+- [ ] 8.1 `defaultVersionName` / `version_contract.py` → `0.2.135`
+- [ ] 8.2 Release body 写明「改表，装前导出备份、覆盖安装失败需卸载重装再导入」
+- [ ] 8.3 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+- [ ] 8.4 release 出 `v0.2.135` tag + 坚果云上传（step 未跳过）
+- [ ] 8.5 按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+
+## 9. 真机验收（留白）
+
+- [ ] 9.1 车险：信用卡明细仅 −5000、立减金 +1000、统计车险 4000
+- [ ] 9.2 100% 抵扣消费：立减金自动减、信用卡零新增流水
+- [ ] 9.3 最后一笔 200 / 余额 30：拆 30+170、银行 −170 对齐、详情合成正确
+- [ ] 9.4 覆盖安装 / 备份导出恢复 / 回收站恢复后关联不丢
+- [ ] 9.5 案例第 5 条整行可点、字号观感
+
+## 10. 不做（如实登记）
+
+- 「报销 / 退款」入口改名 → 既有 UI 原词，留痕不扩需求
+- 权益账户与支付宝自动同步 → 仍靠「余额调整」校准
+- 跨币种 / 一钱包抵多笔 / 部分回冲 → 本批拒绝
+- 场景 2 案例 → 已归第 157 批，本批不动
