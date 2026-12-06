@@ -1,0 +1,120 @@
+# 第 154 批 tasks：截图分享 OCR 补充（只到草稿）
+
+> 全部实施项留 `[ ]`；真机验收与出包留白，等使用者确认后逐节推进。
+> 本轮只落四件套：不出包、不升版本、不改业务代码。
+
+## 1. 前置核查
+
+- [ ] 1.1 复核 `TextIntakeActivity` 现有两个 intent-filter、`extract()` 三层文本兜底、
+      `triggerAutoCommit` 门槛与 `autoCommitStarted` 护栏，确认文本链路零改动基线
+- [ ] 1.2 复核 `AppDatabase.version = 14`、备份 DTO、全量 CSV 表头、
+      `.icons.zip` 与既有静态契约，登记零改动基线
+- [ ] 1.3 实测 `v0.2.130` release APK 基线体积（arm64 / release / R8），写入 §4 回填
+- [ ] 1.4 核查 PP-OCRv6 tiny det / rec 权重 License；核查 ONNX Runtime、
+      OpenCV 传递依赖中无网络客户端
+
+## 2. 依赖与裁剪配置
+
+- [ ] 2.1 `app/build.gradle.kts` 引入 PaddleOCR Android SDK（固定 commit）、
+      裁剪版 ONNX Runtime、OpenCV core/imgproc，记录坐标与版本
+- [ ] 2.2 `ndk { abiFilters += listOf("arm64-v8a") }`，确认产物只含 arm64
+- [ ] 2.3 按 V6 det / rec 两张 ONNX 图生成算子集合，裁剪 ONNX Runtime
+- [ ] 2.4 OpenCV 只保留所需模块，依赖树审计无未用模块 / 无回传 SDK
+- [ ] 2.5 固定上游 tiny 权重，登记 SHA-256；MUST NOT 微调、MUST NOT 换 small/medium
+- [ ] 2.6 R8 keep 规则覆盖 JNI 反射入口，release 开 minify / shrinkResources
+- [ ] 2.7 关闭 CPU arena、每请求释放会话与图片、大图串行处理
+- [ ] 2.8 全部 arm64 `.so` 过 16KB ELF LOAD / RELRO / 未压缩 JNI ZIP 对齐检查
+
+## 3. 引擎适配层
+
+- [ ] 3.1 `core/ocr/OcrEngine.kt`：纯 JVM 接口 `recognize(bitmap): OcrResult(text, boxes?)`
+- [ ] 3.2 `core/ocr/PpOcrV6TinyEngine.kt`：唯一含 native 调用的实现，后台线程执行
+- [ ] 3.3 输入降采样：长边 ≤1600px，`inSampleSize`，保留原图方向
+- [ ] 3.4 识别结束释放 Bitmap / 会话 / 中间数组，MUST NOT 保留原图引用
+- [ ] 3.5 `OcrResult.boxes` 只透传不消费，MUST NOT 本批做坐标解析
+
+## 4. 分享入口与 Activity 分支
+
+- [ ] 4.1 `AndroidManifest.xml` 在 `TextIntakeActivity` 新增第三个 intent-filter：
+      `ACTION_SEND` + `image/*` + `android:label="@string/ocr_intake_label"`
+- [ ] 4.2 `strings.xml` 新增「离线账本 · 截图识别」标签，与既有文本标签并列
+- [ ] 4.3 `extractImage()`：`ContentResolver.openInputStream` →
+      `BitmapFactory.decodeStream` → 内存 Bitmap；零权限、零落盘
+- [ ] 4.4 OCR 期间显示明确状态（识别中 / 失败原因），应用锁未解锁不发起 OCR
+- [ ] 4.5 不注册 `ACTION_SEND_MULTIPLE`、不新增相册选图入口
+
+## 5. 只到草稿与金额校验
+
+- [ ] 5.1 OCR 源 `source = "ocr"` 强制 `manualMode = true`，
+      MUST NOT 调用 `triggerAutoCommit`；即便 `readyForAutoCommit=true` 也不放行
+- [ ] 5.2 草稿页并列展示「识别原文（可展开）」与「解析字段」
+- [ ] 5.3 金额 MUST 由人确认；`ExtraAmountRules` 整数分校验；
+      小数点 / 负号 / 千分位污染 MUST NOT 被猜值补齐，缺项留空并提示手填
+- [ ] 5.4 OCR 源 `sourceId` 用「图片内容摘要 + 识别文本摘要」，
+      MUST NOT 用时间戳；重复分享只形成一份草稿
+- [ ] 5.5 草稿保存 / 撤销复用既有 `lifecycleScope` 与 Repository 事务，零改动
+- [ ] 5.6 「奖励返还 -¥0.18」方向不由程序判定，由人在草稿页决定
+
+## 6. 回归与裁剪验收
+
+- [ ] 6.1 相同 19 张图各两轮，比对 OCR 原文 / 文本框坐标 / 解析全字段 /
+      退款判断 / 图片尺寸，38 次输出与裁剪前基线逐项一致（含原有错误）
+- [ ] 6.2 不以删失败样例提高成绩；不因裁剪改动 `TextIntakeRules`
+- [ ] 6.3 实测 `v0.2.131` release APK 相对基线增量，写入本文件回填；
+      若明显高于 ~20 MiB 量级，如实登记并交使用者决策
+- [ ] 6.4 既有 `text/plain` 文本入口、自动落库、撤销、加密备份 / 全量 CSV
+      往返零回归
+- [ ] 6.5 使用者提供的「奖励返还 -¥0.18」截图：草稿带出
+      `0.18 / 2026-12-01 / 尾号2203 / 12:14:27`
+
+## 7. 隐私与依赖审计
+
+- [ ] 7.1 `docs/第三方依赖审计.md` 登记坐标 / 版本 / commit / License /
+      传递依赖 / 是否含网络客户端；模型权重 License 单独核查
+- [ ] 7.2 权限清单仍只有 `USE_BIOMETRIC`；飞行模式可识别、零网络请求
+- [ ] 7.3 相册 / DCIM / Screenshots 无新增文件；最近任务无截图
+- [ ] 7.4 `allowBackup=false`、数据库备份排除、`excludeFromRecents` 零改动
+
+## 8. 静态契约与单测
+
+- [ ] 8.1 新增 `check_screenshot_ocr.py`，按 design §7 正反面锚点，挂
+      `.github/workflows/build.yml` 与 `release.yml`
+- [ ] 8.2 纯 JVM 契约单测：OCR 源永不自动落库、重复分享去重、
+      金额污染不猜值、`OcrEngine` 接口与上层解耦
+- [ ] 8.3 本地全量 `scripts/check_*.py` 零失败；`check_kotlin_strings.py` 零奇数引号
+- [ ] 8.4 `check_archive_state.py` 白名单登记本 change（第 154 批当期）
+
+## 9. 版本与出包
+
+- [ ] 9.1 `defaultVersionName` 与 `scripts/version_contract.py` 同步 `0.2.131`
+- [ ] 9.2 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+- [ ] 9.3 release workflow 产出 `v0.2.131` tag 与坚果云上传，step 未跳过
+- [ ] 9.4 Release body 写「零改表、可直接覆盖安装、装前仍建议导出备份」，
+      MUST NOT 写「必须卸载重装」
+- [ ] 9.5 按 commit sha 逐文件比对远端 blob 一致
+
+## 10. 真机验收（留白，使用者确认后回填）
+
+- [ ] 10.1 小米 HyperOS「截图直接分享」后相册 / DCIM 确实无新增文件
+- [ ] 10.2 分享面板出现两个并列「离线账本」入口，标签不混淆
+- [ ] 10.3 「奖励返还 -¥0.18」截图识别结果逐字段正确，金额需人工确认
+- [ ] 10.4 深色模式 / 小字 / 长截图 / 状态栏叠加截图给出明确「识别不清请手填」
+- [ ] 10.5 识别耗时、峰值内存、连续识别后的发热与耗电可接受
+- [ ] 10.6 飞行模式可识别；权限列表仍只有 `USE_BIOMETRIC`
+- [ ] 10.7 同一张图分享两次只形成一份草稿，不产生两笔流水
+- [ ] 10.8 `v0.2.131` 覆盖安装 `v0.2.130` 不丢数据、不崩、旧图标与旧草稿不丢
+- [ ] 10.9 32 位设备不再出包的兼容取舍已由使用者知悉
+
+## 11. 后续观测（本批不实现，只登记）
+
+- [ ] 11.1 预留「本地记录 OCR 草稿被改动字段数 / 比例」口径，不上传、无 UI，
+      供将来判断能否升自动落库或换引擎；MUST NOT 本批放宽门槛
+
+---
+
+## 归档回填（留白）
+
+- [ ] 使用者回复「可以归档」后：5 份 delta 逐条合入 5 个主 spec、
+      REMOVED 不进、移入 `openspec/changes/archive/2026-12-06-*`、
+      `check_archive_state.py` 白名单移除并新增「主 spec MUST 已合入」断言、
+      真机清单按组级确认回填、不出包不升版本不改代码

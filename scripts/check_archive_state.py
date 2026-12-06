@@ -37,10 +37,12 @@ def main():
     # 第 148 批 unify-settlement-net-display；
     # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除；
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除。
+    # 第 154 批 add-screenshot-ocr-draft 为当期新建（截图 OCR 补充，只到草稿）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
+        "add-screenshot-ocr-draft": "第 154 批当期",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
