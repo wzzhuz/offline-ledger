@@ -9,8 +9,8 @@
 - [x] 0.1 阶段 0 五项对齐结论经使用者确认
 - [x] 0.2 步骤 1 判定「需要建 change」并经使用者确认（change-id `reuse-custom-icon-refs`）
 - [x] 0.3 一次性新建 `proposal.md` / `design.md` / `tasks.md` / `specs/*/spec.md`
-- [ ] 0.4 四件套经使用者确认后，推送前回显目标仓库与本地源目录并等确认
-- [ ] 0.5 推送后用 GitHub API 按 commit sha 逐文件比对
+- [x] 0.4 四件套经使用者确认；推送前已回显目标仓库与本地源目录
+- [x] 0.5 推送 `6fae455` 后 API 校验顶层与 3 个 delta 模块齐全
 
 ## 1 纯 JVM 删除策略
 
@@ -61,6 +61,26 @@
 - [x] 6.2 活文档 §7.128 登记「共享引用 + 删除收口」教训
 - [x] 6.3 真机清单加 8 条；`openspec/project.md` 登记第 153 批
 - [x] 6.4 `defaultVersionName` / `EXPECTED_VERSION` → `0.2.130`
-- [ ] 6.5 push CI 全绿（静态检查 / 单测 / Debug / Release lintVital）
-- [ ] 6.6 手动 release：`v0.2.130`、R8、坚果云 `/my-apps/offline-ledger-releases/`
-- [ ] 6.7 实测编号回填（不出包、不升版本）
+- [x] 6.5 push CI `47584900536` conclusion=success（静态检查 / 单测 / Debug / Release lintVital）
+- [x] 6.6 release `47585343892` success；tag `v0.2.130`；附件 `offline-ledger-v0.2.130-release-e8081544.apk`（3,788,544 B）；坚果云 step success
+- [x] 6.7 实测编号回填（不出包、不升版本）
+
+
+---
+
+## 实测结果（2026-12-06）
+
+- 实现 commit `e808154`；Trees API 按该 sha 逐文件比对 **22 个文件 blob 全一致**。
+- push CI `47584900536` **success**（静态检查 / 单测 / Debug / Release lintVital）。
+- release `47585343892` **success**：单元测试 / R8 Release / 创建 tag / 坚果云四步全绿；
+  `v0.2.130` 附件 `offline-ledger-v0.2.130-release-e8081544.apk`。
+- 本轮 CI 一次通过，无编译返工。
+- **真机 8 项仍未确认**：4 按钮是否挤、本机网格点选、共享后改/删不误删、
+  最后一个引用才清理、导入即时可见、覆盖安装，均需装到手机看。
+  等使用者明确确认后再按「组级确认」回填，届时再归档本 change。
+
+## 关联状态
+
+- 第 152 批 `extend-icon-import-formats` 仍未归档；v0.2.129 真机
+  「可以导入了」按组级确认口径留到归档时一并回填。
+- 本轮只回填实测编号：不出包、不升版本、不改业务代码。
