@@ -44,7 +44,11 @@ object OcrSourcePolicy {
     }
 
     fun friendlyError(t: Throwable): String {
-        val reason = t.message.orEmpty().take(60)
-        return "识别不清，请手填或换一张图（" + reason.ifBlank { "本地识别未完成" } + "）"
+        // 第 155 批：真因 MUST 完整带到 UI。上一版 take(60) 会把
+        // 「dlopen failed: library "libc++_shared.so" not found」截断，
+        // 用户只看到「识别不清」，无法定位。
+        val reason = t.message.orEmpty().take(220)
+        return "识别不清，请手填或换一张图。\n原因：" +
+            reason.ifBlank { "本地识别未完成" }
     }
 }

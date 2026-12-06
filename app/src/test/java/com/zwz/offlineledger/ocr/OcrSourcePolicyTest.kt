@@ -32,5 +32,8 @@ class OcrSourcePolicyTest {
     fun friendlyErrorIsReadable() {
         assertTrue(OcrSourcePolicy.friendlyError(IllegalStateException("boom")).contains("手填"))
         assertTrue(OcrSourcePolicy.friendlyError(IllegalStateException("")).contains("本地识别未完成"))
+        val linker = "dlopen failed: library \"libc++_shared.so\" not found"
+        assertTrue(OcrSourcePolicy.friendlyError(IllegalStateException("加载 opencv_java4 失败：" + linker))
+            .contains(linker))
     }
 }

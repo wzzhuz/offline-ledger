@@ -129,6 +129,9 @@ jobs:
       - name: 编译 Release（触发 lintVital）
         run: gradle assembleRelease --stacktrace --no-daemon
 
+      - name: OCR native 库构建期诊断（NEEDED / LOAD 对齐 / c++_shared）
+        run: bash scripts/check_ocr_native_libs.sh app/build/outputs/apk/release/app-release.apk
+
       # 踩坑：run 默认 bash -e，`grep -q ... && echo` 在 grep 不匹配时
       # 返回非 0，会让整步失败——明明三个编译门禁都通过了却判红。
       # 另外 keytool -printcert -jarfile 只认 v1 JAR 签名，

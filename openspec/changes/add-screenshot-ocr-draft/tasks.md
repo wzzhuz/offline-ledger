@@ -178,3 +178,62 @@
    同时把 Gradle 堆提到 3072m、给 R8 步骤加 `::error` 注解输出。
    重跑 release 全绿，但**根因属推断，MUST NOT 写成已证实**。
 
+
+## 14. 真机失败与第 155 批修复（v0.2.132，未归档）
+
+### 14.1 现象（使用者真机反馈）
+
+装 `v0.2.131` 后点「截图识别」失败，提示 **「OpenCV 本地库不可用」**，
+没有其它原因。OCR 模型与解析链路未被执行。
+
+### 14.2 诊断（根因未证实，按证据排序）
+
+上一版 `PpOcrV6TinyEngine.engine()` 调官方 SDK 的
+`OpenCVUtils.init(context)`，其实现只做一次
+`System.loadLibrary("opencv_java4")`，并把 `UnsatisfiedLinkError`
+**catch 成 Log.e + 返回 false**；适配层又把这个 false 转成
+无 cause 的固定中文。真实 linker 原因被吞，真机上看不到。
+
+按公开资料与上游说明，最可能的两个触发：
+
+1. `libopencv_java4.so` 的 DT_NEEDED 含 `libc++_shared.so`，
+   部分 ROM 不自动从 nativeLibraryDir 解析，MUST 显式先加载
+   `c++_shared`，否则 `dlopen failed: library "libc++_shared.so" not found`。
+2. `com.quickbirdstudios:opencv:4.5.3` 在部分 Android 版本有运行时问题，
+   上游 README 明确要求改用 `4.5.3.0`（两者内容相同）。
+3. 另登记一个未排除的可能：小米新机 16KB page size 设备上，
+   2021 年编译的 OpenCV so 若 LOAD 段仍是 4KB 对齐会加载失败。
+   `design.md` §11.2 当初只做了「16KB 静态登记、真机留验」，
+   这次把它升级为构建期可观测项。
+
+**MUST NOT 把以上任一条写成已证实根因** —— 沙盒拿不到 logcat，
+`v0.2.131` 的 job blob 日志也被策略拒绝。本批按「修已知问题 +
+把真因暴露出来 + 构建期观测」三路并进。
+
+### 14.3 本批改动
+
+- [x] 新增 `core/ocr/OcrNativeLoader.kt`：按依赖顺序显式
+  `System.loadLibrary("c++_shared")` → `System.loadLibrary("opencv_java4")`；
+  前者缺失不致命（让 linker 报精确原因）；失败结果不缓存，成功才缓存。
+- [x] `PpOcrV6TinyEngine` 不再调 `OpenCVUtils.init()`，改走
+  `OcrNativeLoader.ensure()`，失败抛**带完整 cause** 的异常。
+- [x] `OcrSourcePolicy.friendlyError` 从 `take(60)` 放宽到 `take(220)`
+  并单独一行「原因：」，不再把 `dlopen failed: ...` 截断。
+- [x] OpenCV 依赖 `4.5.3` → **`4.5.3.0`**；`packaging.jniLibs.pickFirsts`
+  显式处理 `libc++_shared.so` / `libopencv_java4.so` 可能的合并歧义。
+- [x] 新增 `scripts/check_ocr_native_libs.sh`，挂双 workflow 编译后：
+  断言 APK 含 `lib/arm64-v8a/libopencv_java4.so`，并用 `::warning::`
+  注解输出 `NEEDED`、`LOAD` 对齐、`libc++_shared.so` 是否打包。
+  **构建期就能判断 16KB 对齐风险**，不用等真机。
+- [x] `check_screenshot_ocr.py` 正面锁 `OcrNativeLoader` / 显式加载顺序 /
+  `pickFirsts`；反面拦「残留 `OpenCVUtils.init()`」「`take(60)`」
+  「无 cause 固定中文」，且反面检查先剥 Kotlin 注释防自误报。
+- [x] `check_icon_formats.py` 的 OpenCV 精确豁免坐标同步为 `4.5.3.0`。
+- [x] 版本 `0.2.132`，`version_contract.py` 同步；零改表，可直接覆盖安装。
+
+### 14.4 留白
+
+- [ ] 真机点「截图识别」是否成功：____
+- [ ] 若仍失败，UI 上「原因：」后的完整 linker 原文：____
+- [ ] CI 注解 `OCR_NATIVE_CXX_SHARED` / `OCR_NATIVE_LOAD` 实测值：____
+- [ ] 是否确认根因属于 §14.2 三条中的哪一条：____

@@ -17,7 +17,7 @@ plugins {
 // versionCode 由版本名推导（major*10000 + minor*100 + patch），
 // 不再恒为 1 —— 否则系统判不出新旧、装不上覆盖升级。
 // ---------------------------------------------------------------
-val defaultVersionName = "0.2.131"
+val defaultVersionName = "0.2.132"
 
 fun versionCodeFrom(name: String): Int {
     val parts = name.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
@@ -134,6 +134,14 @@ android {
         buildConfig = true
     }
     packaging {
+        jniLibs {
+            // 第 155 批：ONNX Runtime 与 OpenCV 可能同时带 libc++_shared.so，
+            // 显式 pickFirst 消除合并歧义；不改任何 .so 内容。
+            pickFirsts += listOf(
+                "lib/*/libc++_shared.so",
+                "lib/*/libopencv_java4.so",
+            )
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -199,7 +207,10 @@ dependencies {
     // 坐标 / License / 传递依赖审计见 docs/第三方依赖审计.md。
     // 模型由 CI 构建期下载到 assets/models/，运行时 MUST NOT 下载。
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
-    implementation("com.quickbirdstudios:opencv:4.5.3")
+    // 第 155 批：上游明确建议用 4.5.3.0 替代 4.5.3 ——
+    // 两者内容相同，但 4.5.3 在部分 Android 版本有运行时问题（含 so 加载）。
+    // 依赖审计见 docs/第三方依赖审计.md。
+    implementation("com.quickbirdstudios:opencv:4.5.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // ---- 单元测试 ----

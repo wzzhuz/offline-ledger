@@ -4,7 +4,6 @@ import android.content.Context
 import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
-import com.paddle.ocr.util.OpenCVUtils
 
 /**
  * 第 154 批：唯一含 native 调用的 OcrEngine 实现。
@@ -17,8 +16,10 @@ class PpOcrV6TinyEngine(private val context: Context) : OcrEngine {
 
     private suspend fun engine(): PaddleOCR {
         delegate?.let { return it }
-        if (!OpenCVUtils.init(context)) {
-            throw IllegalStateException("OpenCV 本地库不可用")
+        // 第 155 批：MUST NOT 再用官方 OpenCVUtils.init()，它会把
+        // UnsatisfiedLinkError 吞成无原因的 false。改用带 cause 的显式加载。
+        OcrNativeLoader.ensure()?.let { reason ->
+            throw IllegalStateException(reason)
         }
         val created = PaddleOCR.create(
             context = context,

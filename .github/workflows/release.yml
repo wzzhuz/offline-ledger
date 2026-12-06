@@ -234,6 +234,7 @@ jobs:
             done < /tmp/r8_errors.txt
             exit "$rc"
           fi
+          bash scripts/check_ocr_native_libs.sh app/build/outputs/apk/release/app-release.apk
           mkdir -p out
           # 第 28 批：产物名统一用 release（R8 语义不变），
           # 避免把 GitHub artifact 压缩后的大小误读成「另一个变体」。

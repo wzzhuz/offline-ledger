@@ -87,7 +87,7 @@ def main():
     # 「零新增图像库」边界被悄悄绕过去。
     opencv_lines = [ln for ln in deps if "opencv" in ln.lower()]
     if len(opencv_lines) > 1 or any(
-        "com.quickbirdstudios:opencv:4.5.3" not in ln for ln in opencv_lines
+        "com.quickbirdstudios:opencv:4.5.3.0" not in ln for ln in opencv_lines
     ):
         e.append("OpenCV 只允许第 154 批 OCR 的固定坐标一行")
     if re.search(r'implementation\("androidx\.exifinterface', gradle):

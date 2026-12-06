@@ -27,7 +27,8 @@ def main():
     gradle = C("app/build.gradle.kts")
     activity = C("app/src/main/java/com/zwz/offlineledger/ui/intake/TextIntakeActivity.kt")
     core = "".join(C("app/src/main/java/com/zwz/offlineledger/core/ocr/" + n)
-                   for n in ("OcrEngine.kt", "OcrImageInput.kt", "PpOcrV6TinyEngine.kt"))
+                   for n in ("OcrEngine.kt", "OcrImageInput.kt",
+                             "PpOcrV6TinyEngine.kt", "OcrNativeLoader.kt"))
     fetcher = C("scripts/fetch_ocr_models.sh")
     audit = C("docs/第三方依赖审计.md")
     wfs = [C(".github/workflows/build.yml"), C(".github/workflows/release.yml")]
@@ -45,11 +46,14 @@ def main():
             e.append("TextIntakeActivity 缺 OCR 分支锚点：" + k)
     for k in ["interface OcrEngine", "fun mayAutoCommit", "isForcedManual",
               "contentResolver.openInputStream", "BitmapFactory.decodeStream",
-              "class PpOcrV6TinyEngine", "EngineConfig(numThreads"]:
+              "class PpOcrV6TinyEngine", "EngineConfig(numThreads",
+              "OcrNativeLoader.ensure", "System.loadLibrary(CXX_SHARED)",
+              "System.loadLibrary(OPENCV)"]:
         if k not in core:
             e.append("core/ocr 缺锚点：" + k)
     for k in ["arm64-v8a", "onnxruntime-android:1.21.1",
-              "com.quickbirdstudios:opencv:4.5.3"]:
+              "com.quickbirdstudios:opencv:4.5.3.0", "pickFirsts",
+              "libc++_shared.so"]:
         if k not in gradle:
             e.append("build.gradle.kts 缺 OCR 依赖 / ABI 锚点：" + k)
     for k in ["2ba1506c0380b8f0b03dd142459aac66d4421f6c",
@@ -62,7 +66,8 @@ def main():
         if k not in audit.lower() and k not in audit:
             e.append("依赖审计文档缺项：" + k)
     for wf in wfs:
-        for k in ["fetch_ocr_models.sh", "check_screenshot_ocr.py"]:
+        for k in ["fetch_ocr_models.sh", "check_screenshot_ocr.py",
+                  "check_ocr_native_libs.sh"]:
             if k not in wf:
                 e.append("workflow 未挂第 154 批步骤：" + k)
     if not gradle_matches():
@@ -103,6 +108,17 @@ def main():
             break
     if "version = 15" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
         e.append("AppDatabase.version 被改，违反零改表")
+    # 第 155 批：官方 OpenCVUtils.init() 会吞掉 UnsatisfiedLinkError，
+    # MUST NOT 再作为加载入口；错误提示 MUST 带完整 cause。
+    # 反面检查 MUST 先剥注释：Kotlin 注释里写「MUST NOT 再用
+    # OpenCVUtils.init()」「上一版 take(60)」是留痕说明，不是残留调用。
+    core_clean = strip_comments(core)
+    if "OpenCVUtils.init" in core_clean:
+        e.append("core/ocr 仍用会吞异常的 OpenCVUtils.init()")
+    if "take(60)" in core_clean:
+        e.append("friendlyError 仍截断 cause（take(60)）")
+    if "OpenCV 本地库不可用" in strip_comments(activity) + core_clean:
+        e.append("残留无 cause 的固定中文失败提示")
 
     if e:
         print("check_screenshot_ocr: FAIL")

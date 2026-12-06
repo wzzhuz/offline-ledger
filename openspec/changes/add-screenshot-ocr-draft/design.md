@@ -248,3 +248,20 @@ OCR 源触发 `triggerAutoCommit`、`READ_MEDIA_IMAGES` / `INTERNET` /
 高于同类裁剪后研究包 20.44 MiB 整包。按 §11.2 的口径如实登记，
 不承诺数字、不美化；构成按依赖推断，未下载 APK 逐项拆解。
 二期 native 库裁剪的收益空间集中于此。详见 `tasks.md` §13.5。
+
+### 11.6 第 155 批：native 库加载失败修复（v0.2.132）
+
+`v0.2.131` 真机提示「OpenCV 本地库不可用」。根因是官方
+`OpenCVUtils.init()` 把 `UnsatisfiedLinkError` 吞成无 cause 的 false，
+适配层又转成固定中文，真实 linker 原因不可见。
+
+修订：改用 `OcrNativeLoader` 显式按 DT_NEEDED 顺序加载
+`c++_shared` → `opencv_java4`，失败原因完整带到 UI；OpenCV 依赖
+收敛到上游推荐的 `4.5.3.0`；`packaging.jniLibs.pickFirsts` 消除
+同名 so 合并歧义；新增构建期 native 库诊断（NEEDED / LOAD 对齐 /
+c++_shared 是否打包）。
+
+**16KB 页风险升级为可观测项**：§11.2 当初只写「静态登记、真机留验」，
+现由 `check_ocr_native_libs.sh` 在 CI 输出 LOAD 段对齐值，
+若真机仍失败可直接判断是否对齐问题。根因仍未证实，
+MUST NOT 写成确定结论。详见 `tasks.md` §14。
