@@ -392,4 +392,162 @@ extend-icon
         assertEquals("中国银行", b.accountName)
         assertEquals("7375", b.cardLast4)
     }
+
+    // ───── 第 160 批：支付宝生活缴费「创建时间」真机样本 ─────
+
+    private val waterBill = """
+logo
+南京水务集团有限公司
+
+-219.92
+交易成功
+创建时间
+2026-12-06 21:00:36
+付款方式
+交通银行信用卡(2203)
+arrow
+缴费说明
+水费-*东
+户号
+9112659767 *东
+支付奖励
+已领取12积分
+arrow
+订单号
+2026120600003001460009635492
+账单管理
+已解锁"月亮与便士"贴纸，去兑换好礼
+贴纸
+账单分类
+充值缴费
+标签
+请选择
+为您推荐
+
+
+水电费
+
+计入收支
+备注
+添加
+extend-icon
+查看缴费进度
+
+extend-icon
+AA收款
+
+extend-icon
+对此订单有疑问
+""".trimIndent()
+
+    private val gasBill = """
+logo
+南京港华燃气有限公司
+
+-24.24
+交易成功
+创建时间
+2026-12-06 21:01:08
+付款方式
+交通银行信用卡(2203)
+arrow
+缴费说明
+燃气费-*东
+户号
+2023725317 *东
+支付奖励
+已领取3积分
+arrow
+服务详情
+logo
+南京港华燃气网上营业厅
+进入小程序
+arrow
+订单号
+2026120600003001460009639088
+账单管理
+已解锁"月亮与便士"贴纸，去兑换好礼
+贴纸
+账单分类
+充值缴费
+标签
+请选择
+为您推荐
+
+
+燃气费
+
+
+水电费
+
+
+暖气费
+
+计入收支
+备注
+添加
+extend-icon
+联系商家
+
+extend-icon
+查看缴费进度
+
+extend-icon
+AA收款
+
+extend-icon
+对此订单有疑问
+""".trimIndent()
+
+    @Test
+    fun `creation time label is accepted for water utility bill`() {
+        val p = TextIntakeInspector.from("send", waterBill)
+        assertTrue("创建时间 MUST 被识别，实际 missing=" + p.missing, p.readyForAutoCommit)
+        assertTrue(p.hasTime)
+        val d = p.commitDraft!!
+        assertEquals(20261206, d.localDate)
+        assertTrue(d.timestamp > 0L)
+        assertEquals(21992L, d.amountCents)
+        assertEquals("南京水务集团有限公司", d.counterparty)
+        assertEquals("2203", d.cardLast4)
+        assertEquals("2026120600003001460009635492", d.sourceId)
+        assertEquals("充值缴费", d.billCategory)
+    }
+
+    @Test
+    fun `creation time label is accepted for gas utility bill`() {
+        val p = TextIntakeInspector.from("send", gasBill)
+        assertTrue("燃气费样本 MUST 自动入库，实际 missing=" + p.missing, p.readyForAutoCommit)
+        val d = p.commitDraft!!
+        assertEquals(20261206, d.localDate)
+        assertTrue(d.timestamp > 0L)
+        assertEquals(2424L, d.amountCents)
+        assertEquals("南京港华燃气有限公司", d.counterparty)
+        assertEquals("2026120600003001460009639088", d.sourceId)
+    }
+
+    /** 支付时间优先于创建时间：前者更贴近实际扣款时刻。 */
+    @Test
+    fun `payment time wins when both labels exist`() {
+        val both = waterBill.replace(
+            "创建时间\n2026-12-06 21:00:36",
+            "支付时间\n2026-12-05 08:00:00\n创建时间\n2026-12-06 21:00:36"
+        )
+        val d = TextIntakeInspector.from("send", both).commitDraft!!
+        assertEquals(20261205, d.localDate)
+    }
+
+    /** 严格秒级格式 MUST NOT 放宽：裸订单号不能被当成时间绕过门槛。 */
+    @Test
+    fun `strict datetime format is not relaxed by order id`() {
+        val bad = waterBill.replace(
+            "创建时间\n2026-12-06 21:00:36",
+            "创建时间\n2026120600003001460009635492"
+        )
+        val p = TextIntakeInspector.from("send", bad)
+        assertFalse(p.readyForAutoCommit)
+        assertFalse(p.hasTime)
+        assertTrue(p.missing.any { it.contains("未找到合法支付时间") })
+    }
+
 }

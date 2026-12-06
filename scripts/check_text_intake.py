@@ -472,12 +472,48 @@ def main():
     if not gradle_matches():
         e.append("版本号未升 " + EXPECTED_VERSION)
 
+    # ---- 第 160 批：支付宝生活缴费「创建时间」多标签（真机样本回归） ----
+    ins160 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    for k in ['"支付时间", "创建时间", "交易时间", "付款时间", "扣款时间", "完成时间"',
+              "DATE_TIME_LINE.matches(it)", "firstOrNull { it.isNotBlank() }.orEmpty()"]:
+        if k not in ins160:
+            e.append("Inspector 缺第 160 批多时间标签锚点：" + k)
+    # 严格秒级格式 MUST NOT 放宽：剥注释后取定义行锁死。
+    dt_line = next((l for l in ins160.splitlines()
+                    if "private val DATE_TIME_LINE" in l and not l.lstrip().startswith("*")), "")
+    if dt_line.count("d{2}") < 5 or not dt_line.rstrip().endswith('$\")'):
+        e.append("DATE_TIME_LINE MUST 仍严格到秒且锚定行尾")
+    # 反面：旧单标签直接赋值 MUST 清除（注释里的留痕不算）。
+    def strip_kotlin_comments(text):
+        out = []
+        for line in text.splitlines():
+            st = line.lstrip()
+            if st.startswith("*") or st.startswith("/*") or st.startswith("//"):
+                continue
+            out.append(line.split("//", 1)[0])
+        return "\n".join(out)
+    if 'val dtText = findValueAfterLabel(clean, "支付时间", 5)' in strip_kotlin_comments(ins160):
+        e.append("第 160 批：dtText MUST NOT 仍只认「支付时间」单标签")
+    t160 = C("app/src/test/java/com/zwz/offlineledger/core/intake/TextIntakeInspectorTest.kt")
+    for k in ["creation time label is accepted for water utility bill",
+              "creation time label is accepted for gas utility bill",
+              "payment time wins when both labels exist",
+              "strict datetime format is not relaxed by order id",
+              "2026120600003001460009635492", "2026120600003001460009639088"]:
+        if k not in t160:
+            e.append("单测缺第 160 批真机样本/护栏：" + k)
+    for p160, k160 in [("openspec/project.md", "第 160 批"),
+                       ("docs/真机验收待确认清单.md", "第 160 批")]:
+        if k160 not in C(p160):
+            e.append("文档未登记第 160 批：" + p160)
+
     if e:
         print("check_text_intake: FAIL")
         for x in e:
             print("  -", x)
         return 1
-    print("check_text_intake: PASS（B 方案 / 严格充分条件 / 规则覆盖层 / 自动落库 / 撤销 / 去重 / 留痕 / 文档）")
+    print("check_text_intake: PASS（B 方案 / 严格充分条件 / 规则覆盖层 / 自动落库 / "
+          "撤销 / 去重 / 留痕 / 文档 / 第160批创建时间多标签）")
     return 0
 
 

@@ -105,7 +105,16 @@ object TextIntakeInspector {
         val mainYuan = mainSignedYuan.removePrefix("-")
         val amountCents = yuanToCentsAbs(mainYuan)
 
-        val dtText = findValueAfterLabel(clean, "支付时间", 5) { DATE_TIME_LINE.matches(it) }
+        // 第 160 批：支付宝「生活缴费 / 充值缴费」类账单用「创建时间」，
+        // 不是「支付时间」（水费 / 燃气费真机样本）。标签按优先级取第一个
+        // 合法秒级时间，与 parseWechatExpense 的多标签写法同构。
+        // MUST NOT 放宽 DATE_TIME_LINE：订单号 / 积分 / 户号等裸数字一旦被
+        // 当成时间，严格充分条件就被绕过，会写错账（第 87 批护栏）。
+        val dtText = listOf(
+            "支付时间", "创建时间", "交易时间", "付款时间", "扣款时间", "完成时间"
+        ).map { label ->
+            findValueAfterLabel(clean, label, 5) { DATE_TIME_LINE.matches(it) }
+        }.firstOrNull { it.isNotBlank() }.orEmpty()
         val localDate = dtText.takeIf { it.isNotBlank() }
             ?.substring(0, 10)?.replace("-", "")?.toIntOrNull()
         val timestamp = parseTimestamp(dtText)
