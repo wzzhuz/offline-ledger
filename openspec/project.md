@@ -4319,3 +4319,13 @@ PREPAID 账户按 `min(余额, 原价)` 优先抵扣，100% 抵扣只挂权益�
 统计按原价之和，6 条聚合 SQL / `SettlementNet` / `CostNet` 零改动。
 DB 14→15，沿用稳定版前不注册 Migration 口径，装前导出备份、卸载重装再导入。
 两批均出包传坚果云，push CI 与 release 全绿；真机逐项仍留白，尚未归档。
+
+第 159 批真机回归修复（2026-12-06，v0.2.136）：第 157 / 158 批尚未归档时，
+使用者反馈两处真机问题 —— 退款时间弹窗被 AlertDialog 盖住（时间 picker
+分支在重组里立即复位 state）、点报销 / 退款或中奖返款后详情页让位回列表
+且系统手势返回退出 App（两个入口置 `actionRow = null` + 二级态无
+`BackHandler`）。判定为实现偏离修正，不新建 change：时间 picker 改
+`LaunchedEffect` + dismiss 复位，两个入口保留 `actionRow`，二级态各挂
+`BackHandler`，退款关闭收敛为 `closeSettle()`，新增 `detailRevision`
+让详情页摘要刷新。相对 `v0.2.135` 零改表，可直接覆盖安装。
+两批真机逐项仍留白，待复验后一起归档。

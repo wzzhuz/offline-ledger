@@ -129,14 +129,21 @@ fun DetailScreen(
     val context = LocalContext.current
     /** 第 150 批：中奖返款独立全屏页，命中时整页让位（early return）。 */
     var prizeReturnRow by remember { mutableStateOf<RecordRow?>(null) }
+    /** 第 159 批：退款 / 返款保存后让详情页三个摘要重新查一次。 */
+    var detailRevision by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+
+    // 第 159 批真机修复：中奖返款全屏页既不是 NavHost 路由也不是 Dialog，
+    // 没有内部 BackHandler 时系统手势返回会直接收掉 Activity 退出 App。
+    // 放在 early return 之前注册，返回只关这一层，回到下面的详情页。
+    BackHandler(enabled = prizeReturnRow != null) { prizeReturnRow = null }
 
     val prizeTarget = prizeReturnRow
     if (prizeTarget != null) {
         PrizeReturnScreen(
             original = prizeTarget,
             onBack = { prizeReturnRow = null },
-            onSaved = { prizeReturnRow = null; vm.bumpRevision() }
+            onSaved = { prizeReturnRow = null; detailRevision++; vm.bumpRevision() }
         )
         return
     }
@@ -279,21 +286,21 @@ fun DetailScreen(
         // 第 147 批：打开原支出详情时一次查回逐笔退款；refreshTick 变化时重查，
         // 保证刚确认的退款立刻反映到「已退累计 / 剩余可报」。
         val settlementSummary by produceState<SettlementSummary?>(
-            null, target.id, refreshTick
+            null, target.id, refreshTick, detailRevision
         ) {
             value = if (canSettle) vm.settlementSummary(target.id) else null
         }
         // 第 150 批：中奖返款摘要，与退款摘要并列但独立；refreshTick 变化即重查，
         // 刚保存的返款会立刻把入口收起并显示摘要。
         val prizeReturnSummary by produceState<PrizeReturnSummary?>(
-            null, target.id, refreshTick
+            null, target.id, refreshTick, detailRevision
         ) {
             value = if (canSettle) vm.prizeReturnSummary(target.id) else null
         }
         // 第 158 批：权益钱包拆出的两条在详情页合成「一笔消费」；
         // 明细列表仍两条，MUST NOT 在列表里合并。
         val walletOffsetSummary by produceState<WalletOffsetSummary?>(
-            null, target.id, refreshTick
+            null, target.id, refreshTick, detailRevision
         ) {
             value = if (canSettle) vm.walletOffsetSummary(target.id) else null
         }
@@ -310,13 +317,15 @@ fun DetailScreen(
             walletOffset = walletOffsetSummary,
             onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
                 {
-                    actionRow = null
+                    // 第 159 批：保留 actionRow，详情页留在底层；
+                    // 置 null 会让详情页让位回列表页，同时丢掉详情页的 BackHandler。
                     prizeReturnRow = target
                 }
             } else null,
             onSettle = if (canSettle) {
                 {
-                    actionRow = null
+                    // 第 159 批：保留 actionRow，退款弹窗盖在详情页之上，
+                    // MUST NOT 让详情页让位回列表页。
                     scope.launch {
                         settleAmount = Cents(vm.remainingSettlement(target.id)).toYuanString()
                         settleError = null
@@ -333,6 +342,26 @@ fun DetailScreen(
     }
 
     val settleTarget = settleRow
+    /** 第 159 批：单一关闭出口（系统返回 / 取消 / 保存成功共用）。 */
+    val closeSettle = {
+        settleRow = null
+        settleToAccountId = null
+        settleError = null
+        showSettleAccountPicker = false
+        showSettleDatePicker = false
+        showSettleTimePicker = false
+    }
+    // 第 159 批真机修复：picker 展开时 AlertDialog 已收起，系统手势返回 MUST
+    // 由这一层消费（先关 picker，再关弹窗），MUST NOT 直接退出 App。
+    // 注册在 actionRow 的 BackHandler 之后，优先级更高。
+    BackHandler(enabled = settleTarget != null) {
+        when {
+            showSettleDatePicker -> showSettleDatePicker = false
+            showSettleTimePicker -> showSettleTimePicker = false
+            showSettleAccountPicker -> showSettleAccountPicker = false
+            else -> closeSettle()
+        }
+    }
     // 第 147 批：到账账户可改、默认原路；第 157 批：日期 / 时间也可改。
     // 模态壳不嵌套：任一 picker 展开时先收起 AlertDialog，选完（state 在顶层）再重开。
     if (settleTarget != null && !showSettleAccountPicker &&
@@ -344,13 +373,7 @@ fun DetailScreen(
         val settleToday = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
         val settleTimeLabel = "%02d:%02d".format(settleZoned.hour, settleZoned.minute)
         AlertDialog(
-            onDismissRequest = {
-                settleRow = null
-                settleToAccountId = null
-                showSettleAccountPicker = false
-                showSettleDatePicker = false
-                showSettleTimePicker = false
-            },
+            onDismissRequest = { closeSettle() },
             title = { Text("报销 / 退款") },
             text = {
                 Column {
@@ -415,11 +438,8 @@ fun DetailScreen(
                             settleTarget.id, cents, settleToAccountId, settleTimestamp
                         )
                         if (ok) {
-                            settleRow = null
-                            settleToAccountId = null
-                            showSettleAccountPicker = false
-                            showSettleDatePicker = false
-                            showSettleTimePicker = false
+                            closeSettle()
+                            detailRevision++
                         } else {
                             settleError =
                                 "报销失败：累计已报可能超过原支出金额，或到账账户币种不一致"
@@ -428,13 +448,7 @@ fun DetailScreen(
                 }) { Text("确认") }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    settleRow = null
-                    settleToAccountId = null
-                    showSettleAccountPicker = false
-                    showSettleDatePicker = false
-                    showSettleTimePicker = false
-                }) { Text("取消") }
+                TextButton(onClick = { closeSettle() }) { Text("取消") }
             }
         )
     }
@@ -477,18 +491,27 @@ fun DetailScreen(
         )
     }
     if (settleTarget != null && showSettleTimePicker) {
-        showSettleTimePicker = false
-        val z = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
-        android.app.TimePickerDialog(
-            context,
-            { _, hour, minute ->
-                val day = Instant.ofEpochMilli(settleTimestamp)
-                    .atZone(LedgerClock.zoneId).toLocalDate()
-                settleTimestamp = day.atTime(hour, minute)
-                    .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
-            },
-            z.hour, z.minute, true
-        ).show()
+        // 第 159 批真机修复：MUST NOT 在重组里立即把 showSettleTimePicker 置回
+        // false —— 那样 AlertDialog 会立刻重新出现，盖住同步 show 的平台
+        // TimePickerDialog，表现为「时间弹窗在下层、选不了」。
+        // 改为 LaunchedEffect 只 show 一次，dismiss（确认 / 取消 / 系统返回）
+        // 后才复位，此时 AlertDialog 才重新出现且金额与到账账户不丢。
+        val timeBase = settleTimestamp
+        LaunchedEffect(Unit) {
+            val z = Instant.ofEpochMilli(timeBase).atZone(LedgerClock.zoneId)
+            val dialog = android.app.TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    val day = Instant.ofEpochMilli(settleTimestamp)
+                        .atZone(LedgerClock.zoneId).toLocalDate()
+                    settleTimestamp = day.atTime(hour, minute)
+                        .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
+                },
+                z.hour, z.minute, true
+            )
+            dialog.setOnDismissListener { showSettleTimePicker = false }
+            dialog.show()
+        }
     }
 
     if (showFilter) {

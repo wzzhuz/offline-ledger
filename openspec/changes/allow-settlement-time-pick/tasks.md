@@ -71,3 +71,25 @@
 - 产物 `offline-ledger-v0.2.134-release-8b5d5157.apk`，**3.61 MiB**（零改表，
   可直接覆盖安装）；按 commit sha 用 Trees API 逐文件比对远端 blob 一致
 - 真机 §7 四项仍 `[ ]`，待使用者按组级确认回填
+
+## 10. 第 159 批真机回归修复（v0.2.136）
+
+使用者真机反馈：① 报销 / 退款选时间时，时间弹窗在下层选不了；
+② 进详情页点报销 / 退款后跑到明细列表页，选中奖返款不修改时
+系统手势返回直接退出 App。判定为**实现偏离修正**，两批尚未归档，
+不新建 change，随 `v0.2.136` 一起出包。
+
+- [x] 10.1 时间 picker 去掉重组里立即 `showSettleTimePicker = false`，
+      改 `LaunchedEffect(Unit)` 只 show 一次 + `setOnDismissListener` 复位
+- [x] 10.2 「报销 / 退款」「中奖返款」入口不再置 `actionRow = null`，
+      详情页留在底层，关闭后回详情页而非列表页
+- [x] 10.3 两个二级态各挂 `BackHandler`；退款态 picker 展开时只关 picker
+- [x] 10.4 退款关闭收敛为单一出口 `closeSettle()`
+- [x] 10.5 退款成功 / 返款保存 `detailRevision++`，三个摘要
+      `produceState` key 追加 `detailRevision`，避免保留详情页后摘要不刷新
+- [x] 10.6 `check_settlement_time.py` 正面锁修复锚点、反面拦旧写法
+- [x] 10.7 版本 `0.2.136`（相对 `v0.2.135` 零改表，可直接覆盖安装）
+- [ ] 10.8 真机复验：时间弹窗可点、选完金额与到账账户不丢；
+      两个入口系统手势返回回详情页而非退出 App
+
+§7 真机四项因上述回归未实际验完，仍留 `[ ]`，MUST NOT 回填为通过。

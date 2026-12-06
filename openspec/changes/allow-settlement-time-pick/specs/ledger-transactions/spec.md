@@ -52,3 +52,12 @@
 - **GIVEN** 垫付 100、报销到账 60、退款时间选任意历史时刻
 - **WHEN** 查看统计页
 - **THEN** 支出 40 / 收入不变 / 结余 −40，与第 148 批逐字一致
+
+---
+
+## 第 159 批真机修复修订（v0.2.136）
+
+`recordSettlement` 的 `atEpochMilli` 写库路径零改动；
+本批只修 UI 层「时间选不了」与「返回栈」两处回归，
+时间参数 MUST 仍由调用方显式传入且真正落库，MUST NOT 借修复退回
+`System.currentTimeMillis()`。详见 `reporting-ui` delta 的同名章节。

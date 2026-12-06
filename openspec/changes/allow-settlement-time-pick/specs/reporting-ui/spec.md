@@ -60,3 +60,38 @@ MUST NOT 混入 `MECHANISMS` 或 `FAQS`。
 - **GIVEN** 关于页案例区
 - **WHEN** 点「中奖返款怎么记」「报销 / 退款怎么记」「余额调整怎么用」
 - **THEN** 三条仍逐字可点开，内容零改动
+
+---
+
+## 第 159 批真机修复修订（v0.2.136）
+
+使用者真机发现两处回归，均为实现偏离、不是新功能，随本批修正：
+
+1. **时间弹窗在下层、选不了时间**：时间 picker 分支在重组里立即执行
+   `showSettleTimePicker = false`，使 `AlertDialog` 当帧重新出现，
+   盖住随后同步 `.show()` 的 `android.app.TimePickerDialog`。
+   改为 `LaunchedEffect(Unit)` 只 show 一次、平台 dialog 的
+   `setOnDismissListener` 里才复位；日期 picker 是 Compose
+   `DatePickerDialog`，本身不受影响。
+2. **点入口回到列表页 / 系统手势返回退出 App**：两个入口都执行了
+   `actionRow = null`，详情页让位回列表、且详情页自带的 `BackHandler`
+   随之消失；中奖返款是普通全屏 Composable（非路由、非 Dialog），
+   没有任何返回消费者，系统 back 直接收掉 Activity。
+
+现行口径（与上方 Requirement 冲突时以本节为准）：
+
+- 点「报销 / 退款」/「中奖返款」SHALL **保留 `actionRow`**，
+  详情页留在底层，弹窗 / 全屏页盖在其上；关闭后回到详情页，
+  MUST NOT 退回明细列表页。
+- `prizeReturnRow != null` 与 `settleTarget != null` 两个二级态 SHALL
+  各自挂 `BackHandler`；系统手势返回 MUST 先关这一层，
+  MUST NOT 退出 App。退款态的 BackHandler 在 picker 展开时
+  SHALL 只关 picker，未展开时才关整个弹窗。
+- 退款成功 / 返款保存 SHALL `detailRevision++`，三个摘要
+  `produceState` 的 key MUST 含 `detailRevision`，否则保留详情页后
+  「已退累计 / 剩余可报」不会刷新。
+- 退款弹窗的关闭 SHALL 走单一出口 `closeSettle()`，
+  系统返回 / 取消 / 保存成功共用，MUST NOT 再有第二份清理代码。
+
+`check_settlement_time.py` 正面锁上述锚点、反面主动拦
+「分支里立即复位 state」与「两个入口仍置 `actionRow = null`」。

@@ -57,6 +57,19 @@ def main():
         if k not in screen:
             e.append("DetailScreen 缺退款时间锚点：" + k)
 
+    # ---- 第 159 批真机修复：时间弹窗层级 + 二级态返回栈 ----
+    for k in ["detailRevision", "closeSettle", "LaunchedEffect(Unit)",
+              "dialog.setOnDismissListener { showSettleTimePicker = false }",
+              "dialog.show()", "val timeBase = settleTimestamp",
+              "BackHandler(enabled = prizeReturnRow != null)",
+              "BackHandler(enabled = settleTarget != null)",
+              "showSettleDatePicker -> showSettleDatePicker = false",
+              "null, target.id, refreshTick, detailRevision"]:
+        if k not in screen:
+            e.append("DetailScreen 缺第 159 批真机修复锚点：" + k)
+    if screen.count("null, target.id, refreshTick, detailRevision") != 3:
+        e.append("三个详情页摘要 produceState MUST 都挂 detailRevision")
+
     # ---- 正面：案例第 4 条与单测 ----
     for k in ["刷卡金返还怎么记", "应还款直接少了 0.18",
               "统计支出 17.82", "消费 18 元，返刷卡金 0.18"]:
@@ -87,6 +100,28 @@ def main():
     screen_clean = strip_comments(screen)
     if "vm.settle(settleTarget.id, cents, settleToAccountId)" in screen_clean:
         e.append("退款仍用旧 3 参调用，未把选中时间传进写库")
+
+    # 第 159 批反面：时间 picker 分支 MUST NOT 在重组里立即复位 state。
+    # 剥注释后截取分支开头到 LaunchedEffect 之前，出现复位即会让 AlertDialog
+    # 立刻重新出现、盖住平台 TimePickerDialog（真机「时间弹窗在下层」根因）。
+    ti = screen_clean.find("if (settleTarget != null && showSettleTimePicker)")
+    if ti < 0:
+        e.append("时间 picker 分支丢失")
+    else:
+        head = screen_clean[ti:ti + 900].split("LaunchedEffect")[0]
+        if "showSettleTimePicker = false" in head:
+            e.append("时间 picker 仍在重组里立即复位 state，AlertDialog 会盖住弹窗")
+    # 两个入口 MUST NOT 再把 actionRow 置 null（会让详情页让位回列表页、
+    # 并丢掉详情页的 BackHandler，系统手势返回直接退出 App）。
+    for marker, label, span in [
+        ("onPrizeReturn = if", "中奖返款入口", 420),
+        ("onSettle = if", "报销 / 退款入口", 520),
+    ]:
+        si = screen_clean.find(marker)
+        if si >= 0 and "actionRow = null" in screen_clean[si:si + span]:
+            e.append(label + " 仍置 actionRow = null，详情页会退回列表页")
+    if "BackHandler(enabled = true, onBack = closeDetail)" not in screen_clean:
+        e.append("详情页自身 BackHandler 被删")
     mech = facts.split("val MECHANISMS", 1)[1].split("val CASE_STUDIES", 1)[0]
     if "刷卡金返还怎么记" in mech:
         e.append("案例 MUST NOT 混回 MECHANISMS")
@@ -104,7 +139,8 @@ def main():
             print("  - " + x)
         return 1
     print("check_settlement_time: PASS（退款可选日期时间 / 时间传入写库 / "
-          "刷卡金案例第 4 条 / 单测与双 workflow / 零改表 / 旧写死进反面）")
+          "第159批真机修复：时间弹窗层级+二级态返回栈 / 刷卡金案例第 4 条 / "
+          "单测与双 workflow / 零改表 / 旧写死进反面）")
     return 0
 
 
