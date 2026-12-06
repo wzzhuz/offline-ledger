@@ -37,11 +37,11 @@ def main():
     # 第 134 批修订：备份 DTO 补齐字段（零改表）→ CURRENT 12→13；允许五者。
     # 注意：备份格式版本与 Room version 互相独立，同号纯属巧合。
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13, 14)):
-        e.append("Room version MUST 为 10 / 11 / 12 / 13 / 14 / 14 / 14")
+    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13, 14, 15)):
+        e.append("Room version MUST 为 10 / 11 / 12 / 13 / 14 / 15 / 15")
     env = read(MAIN + "backup/dto/BackupEnvelope.kt")
     if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12, 13)):
-        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12 / 13 / 14 / 14 / 14")
+        e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12 / 13 / 14 / 15 / 15")
     # 完成判定唯一出口
     core = read(MAIN + "core/installment/InstallmentPlan.kt")
     if "plan.settled || remainingPeriods(plan, currentLocalDate) <= 0" not in core:

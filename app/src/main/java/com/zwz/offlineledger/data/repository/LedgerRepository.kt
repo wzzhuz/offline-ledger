@@ -42,6 +42,7 @@ import com.zwz.offlineledger.data.model.BudgetScope
 import com.zwz.offlineledger.data.model.LedgerAdjustment
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.engine.CategoryDeletionPolicy
+import com.zwz.offlineledger.engine.WalletOffsetMath
 import com.zwz.offlineledger.data.model.LedgerCategory
 import com.zwz.offlineledger.backup.csv.CsvImportOutcome
 import com.zwz.offlineledger.backup.csv.ImportCandidate
@@ -1199,6 +1200,68 @@ class LedgerRepository @Inject constructor(
         id
     }
 
+    /**
+     * 第 158 批：权益钱包优先抵扣 —— 由记一笔「用立减金抵扣」入口发起。
+     *
+     * 权益账户（PREPAID）是我们的钱换了个口袋：优先 100% 抵扣，
+     * 余额不足时才同时从权益账户与实付账户扣。两条都是普通 EXPENSE，
+     * 金额之和 = 原价，故统计 / 余额 / 分类占比零改动即自洽。
+     *
+     * 单事务：walletUsed = min(当前余额, 原价)（WalletOffsetMath 纯 JVM 护栏），
+     * 100% 时只插 1 条，混合时插 2 条共享 paymentGroupId；
+     * 任一校验失败整体回滚，末尾重算余额。
+     */
+    suspend fun recordWalletOffset(
+        originalCents: Long,
+        walletAccountId: Long,
+        actualAccountId: Long,
+        atEpochMilli: Long,
+        categoryId: Long?,
+        rootCategoryId: Long?,
+        counterparty: String,
+        description: String,
+        note: String,
+        tagNames: List<String>
+    ): Long? = db.withTransaction {
+        val split = WalletOffsetMath.split(
+            expectedBalances()[walletAccountId] ?: 0L, originalCents
+        ) ?: return@withTransaction null
+        val wallet = accountDao.byId(walletAccountId) ?: return@withTransaction null
+        val actual = accountDao.byId(actualAccountId) ?: return@withTransaction null
+        if (wallet.isArchived || actual.isArchived) return@withTransaction null
+        if (wallet.type != AccountType.PREPAID) return@withTransaction null
+        if (wallet.currencyCode != actual.currencyCode) return@withTransaction null
+        val ld = LedgerClock.fromEpochMilli(atEpochMilli)
+        val groupId = if (split.needsTwoRecords) java.util.UUID.randomUUID().toString() else null
+        fun base(amountCents: Long, fromAccountId: Long) = RecordEntity(
+            type = RecordType.EXPENSE,
+            amountCents = amountCents,
+            categoryId = categoryId,
+            rootCategoryId = rootCategoryId,
+            fromAccountId = fromAccountId,
+            timestamp = atEpochMilli,
+            localDate = ld.localDate,
+            yearMonth = ld.yearMonth,
+            note = note,
+            counterparty = counterparty,
+            description = description,
+            currencyCode = actual.currencyCode,
+            paymentGroupId = groupId
+        )
+        val walletId = recordDao.insert(
+            withResolvedRoot(base(split.walletCents, walletAccountId))
+        )
+        bindTags(walletId, tagNames)
+        if (split.needsTwoRecords) {
+            val actualId = recordDao.insert(
+                withResolvedRoot(base(split.actualCents, actualAccountId))
+            )
+            bindTags(actualId, tagNames)
+        }
+        rebuildAllBalancesInternal()
+        walletId
+    }
+
     private fun validateBudget(b: BudgetEntity) {
         require(b.name.isNotBlank()) { "预算名不能为空" }
         require(b.limitCents > 0L) { "预算限额必须大于 0" }
@@ -1753,7 +1816,8 @@ class LedgerRepository @Inject constructor(
                 "costCents" to n(r.costCents),
                 "costRowKey" to (r.costRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
                 "costCategoryKey" to categoryKey(r.costCategoryId),
-                "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId)
+                "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId),
+                "paymentGroupId" to s(r.paymentGroupId)
             )
         }
         val budgetRows = budgets.map { x ->

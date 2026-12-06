@@ -134,12 +134,35 @@ fun RecordEditorDialog(
     var showTagPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    /** 第 158 批：权益钱包优先抵扣独立全屏页，编辑态不进入。 */
+    var showWalletOffset by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val localDate = LedgerClock.fromEpochMilli(state.timestamp).localDate
     val todayLocalDate = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
     val zonedTime = java.time.Instant.ofEpochMilli(state.timestamp)
         .atZone(LedgerClock.zoneId)
     val timeLabel = "%02d:%02d".format(zonedTime.hour, zonedTime.minute)
+
+    // 第 158 批：权益抵扣按原价拆 1~2 条普通 EXPENSE，与「实付 + 优惠」
+    // 语义相反，MUST NOT 混进 save() 的编辑态 / 分期 / 来源 / 附加金额校验。
+    // 整页让位（同第 150 批中奖返款 early return 口径），不嵌套模态壳。
+    if (showWalletOffset) {
+        Dialog(
+            onDismissRequest = { showWalletOffset = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                WalletOffsetScreen(
+                    initialAmountYuan = state.amountExpr,
+                    accounts = accounts,
+                    categories = categories,
+                    onBack = { showWalletOffset = false },
+                    onSaved = { showWalletOffset = false; onSaved() }
+                )
+            }
+        }
+        return
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -298,7 +321,8 @@ fun RecordEditorDialog(
                     onTag = { showTagPicker = true },
                     onExtra = { activeSheet = EntrySheet.EXTRA },
                     onInstallment = { activeSheet = EntrySheet.INSTALLMENT },
-                    onSource = { activeSheet = EntrySheet.SOURCE }
+                    onSource = { activeSheet = EntrySheet.SOURCE },
+                    onWallet = { showWalletOffset = true }
                 )
                 CalculatorKeypad { key -> vm.onKey(key) }
 
@@ -922,7 +946,9 @@ private fun EntryChipBar(
     onTag: () -> Unit,
     onExtra: () -> Unit,
     onInstallment: () -> Unit,
-    onSource: () -> Unit
+    onSource: () -> Unit,
+    /** 第 158 批：仅支出新建态显示「立减金」chip。 */
+    onWallet: () -> Unit = {}
 ) {
     val isTransfer = state.type == RecordType.TRANSFER
     val chosenId = if (state.type == RecordType.EXPENSE)
@@ -978,6 +1004,8 @@ private fun EntryChipBar(
                 EntryChip("分期", 0.9f, state.installmentEnabled, onInstallment),
                 tagChip,
                 sourceChip
+            ) + (if (state.isEditing) emptyList()
+                 else listOf(EntryChip("立减金", 0.9f, false, onWallet))
             ) + templateChips
         }
         else -> {

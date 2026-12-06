@@ -62,9 +62,9 @@ def main():
               "统计支出 17.82", "消费 18 元，返刷卡金 0.18"]:
         if k not in facts:
             e.append("AppFacts 缺刷卡金案例锚点：" + k)
-    for k in ["assertEquals(4, AppFacts.CASE_STUDIES.size)",
-              "creditCardRebateCaseIsShortAndConcrete",
-              '"刷卡金返还怎么记", "余额调整怎么用"']:
+    # 第 158 批已把案例数推到 5；这里只锁「第 4 条仍在」，MUST NOT 锁死总数。
+    for k in ["creditCardRebateCaseIsShortAndConcrete",
+              '"刷卡金返还怎么记"', "应还款直接少了 0.18"]:
         if k not in test:
             e.append("AppFactsTest 缺第 157 批断言：" + k)
     if "刷卡金返还怎么记" not in about:
@@ -90,8 +90,10 @@ def main():
     mech = facts.split("val MECHANISMS", 1)[1].split("val CASE_STUDIES", 1)[0]
     if "刷卡金返还怎么记" in mech:
         e.append("案例 MUST NOT 混回 MECHANISMS")
-    if "version = 15" in db:
-        e.append("第 157 批 MUST 零改表（AppDatabase.version 被改）")
+    # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
+    # 只防「未登记地升到 16+」。
+    if "version = 16" in db:
+        e.append("AppDatabase.version 出现未登记的后续改表")
     if "suspend fun recordSettlement(" not in C(
             "app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt"):
         e.append("recordSettlement 写方法被删或改名")

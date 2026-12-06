@@ -47,5 +47,7 @@ data class TrashEntryEntity(
     @ColumnInfo(name = "costRecordId") val costRecordId: Long? = null,
     @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,
     @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null,
+    /** 第 158 批：与 records.paymentGroupId 同步，删除→恢复不丢同笔支付组。 */
+    @ColumnInfo(name = "paymentGroupId") val paymentGroupId: String? = null,
     @ColumnInfo(name = "deletedAt") val deletedAt: Long = 0L
 )

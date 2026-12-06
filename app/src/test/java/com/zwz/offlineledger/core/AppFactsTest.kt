@@ -25,7 +25,7 @@ class AppFactsTest {
         val m = AppFacts.MECHANISMS.first { it.first == "分类生效顺序" }
         assertTrue(m.second.startsWith(AppFacts.CATEGORY_PRIORITY))
         assertEquals(11, AppFacts.MECHANISMS.size)
-        assertEquals(4, AppFacts.CASE_STUDIES.size)
+        assertEquals(5, AppFacts.CASE_STUDIES.size)
         assertEquals(6, AppFacts.FAQS.size)
         assertTrue(AppFacts.MECHANISMS.none { it.first == "中奖返款怎么记" })
         assertTrue(AppFacts.MECHANISMS.none { it.first == "余额调整怎么用" })
@@ -78,7 +78,7 @@ class AppFactsTest {
         assertEquals(
             listOf(
                 "中奖返款怎么记", "报销 / 退款怎么记",
-                "刷卡金返还怎么记", "余额调整怎么用"
+                "刷卡金返还怎么记", "立减金怎么记", "余额调整怎么用"
             ),
             titles
         )
@@ -113,6 +113,19 @@ class AppFactsTest {
         }
         assertShortLines(m.second, 6..9)
         assertFalse(m.second.contains("deduction"))
+    }
+
+    /** 第 158 批：立减金案例 MUST 具体、短行、与 UI 逐词对齐。 */
+    @Test
+    fun walletOffsetCaseIsShortAndConcrete() {
+        val m = AppFacts.CASE_STUDIES.first { it.first == "立减金怎么记" }
+        for (k in listOf("车险 5000", "立减金 1000", "充值 / 储值卡",
+                         "报销 / 退款", "到账", "统计车险开销 4000",
+                         "信用卡明细只有一笔", "立减金", "余额逐笔自动减")) {
+            assertTrue("立减金案例缺 " + k, m.second.contains(k))
+        }
+        assertShortLines(m.second, 6..9)
+        assertFalse(m.second.contains("paymentGroupId"))
     }
 
     private fun assertShortLines(body: String, range: IntRange) {

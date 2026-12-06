@@ -18,7 +18,8 @@
 `paymentGroupId` SHALL 是独立新列，MUST NOT 复用 `linkedRecordId`
 （SETTLEMENT → 被冲减原支出）或 `costRecordId`（返款 INCOME → 成本支出）。
 账户 SHALL 校验存在、未归档、与实付账户同币种。
-本批 `AppDatabase.version` SHALL 14→15 并注册 `Migration`。
+本批 `AppDatabase.version` SHALL 14→15；按项目稳定版前既定口径
+**不注册 Migration**（实施期核查修正），覆盖安装需卸载重装再导入备份。
 
 **理由**：使用者明确「立减金充足时 100% 优先、最后一笔才混合」，
 且「返的立减金是我们的钱，换了个账户」。一个字段两种方向相反的关联

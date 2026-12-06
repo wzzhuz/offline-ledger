@@ -37,6 +37,7 @@ def main():
     cases = facts.split("val CASE_STUDIES", 1)[1].split("val FAQS", 1)[0]
     for k in ["中奖返款怎么记", "报销 / 退款怎么记", "余额调整怎么用",
               "刷卡金返还怎么记", "应还款直接少了 0.18", "统计支出 17.82",
+              "立减金怎么记", "统计车险开销 4000", "余额逐笔自动减",
               "买彩票先付 10 元", "没中奖就结束",
               "统计只认净收入 20，支出 0", "中奖 5 记支出 5",
               "垫付 100 元，报销到账 100", "剩余可报 40", "统计支出 0，收入不增加",
@@ -161,6 +162,7 @@ def main():
                   "balanceAdjustmentExampleIsShortAndConcrete",
                   "caseStudiesAreIndependentAndConcrete",
                   "creditCardRebateCaseIsShortAndConcrete",
+                  "walletOffsetCaseIsShortAndConcrete",
                   "resolveCoversFourGroupsAndBounds"]:
             if k not in t:
                 e.append("单测未覆盖: " + k)
@@ -181,7 +183,7 @@ def main():
             print("  FAIL", x)
         print("check_about_and_launcher: %d 项失败" % len(e))
         return 1
-    print("check_about_and_launcher: PASS（四块分区 / 整行可点新页 / 四条案例 / "
+    print("check_about_and_launcher: PASS（四块分区 / 整行可点新页 / 五条案例 / "
           "resolve 单一出口 / 口径单一真相 / 自适应矢量图标 / 版本 " + EXPECTED_VERSION + "）")
     return 0
 

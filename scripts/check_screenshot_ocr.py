@@ -94,8 +94,10 @@ def main():
               "cacheDir", "filesDir"]:
         if k in clean:
             e.append("TextIntakeActivity 出现被禁锚点：" + k)
-    if "version = 15" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
-        e.append("AppDatabase.version 被改，违反零改表")
+    # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
+    # 只防「未登记地升到 16+」。
+    if "version = 16" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
+        e.append("AppDatabase.version 出现未登记的后续改表")
 
     if e:
         print("check_screenshot_ocr: FAIL")

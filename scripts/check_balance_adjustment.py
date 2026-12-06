@@ -101,8 +101,8 @@ def main():
     db = C(str(MAIN / "data/local/AppDatabase.kt"))
     # 第 131 批是零改表；第 132 批 Q1=D 明确改表（使用者：还是测试数据、不考虑升级）。
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if "version = 13," not in db and "version = 14," not in db:
-        e.append("DB version MUST 为 13 或 14（第 132 批锚点 13 / 第 149 批本金回收 14）")
+    if not any(v in db for v in ["version = 13,", "version = 14,", "version = 15,"]):
+        e.append("DB version MUST 为 13 / 14 / 15（第 158 批权益钱包改表）")
     env = C(str(MAIN / "backup/dto/BackupEnvelope.kt"))
     # 第 132 批升 12；第 134 批备份 DTO 补齐字段（零改表）→ 升 13。
     if "const val CURRENT: Int = 13" not in env:

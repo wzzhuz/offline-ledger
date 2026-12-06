@@ -69,8 +69,8 @@ def main():
         e.append("MIN_SUPPORTED MUST 仍为 1")
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if "version = 13," not in db and "version = 14," not in db:
-        e.append("第 149 批改表：DB version MUST 为 13 或 14")
+    if not any(v in db for v in ["version = 13,", "version = 14,", "version = 15,"]):
+        e.append("DB version MUST 为 13 / 14 / 15（第 158 批权益钱包改表）")
     mig = C("app/src/main/java/com/zwz/offlineledger/data/local/Migrations.kt")
     if "emptyArray" not in mig:
         e.append("稳定版前 MUST NOT 注册 Migration")

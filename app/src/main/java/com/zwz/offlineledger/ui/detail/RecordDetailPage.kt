@@ -55,7 +55,9 @@ fun RecordDetailPage(
     /** 第 150 批：中奖返款摘要；null = 尚无返款，入口才可见。 */
     prizeReturn: PrizeReturnSummary? = null,
     /** 第 150 批：与「报销 / 退款」并列的独立入口。 */
-    onPrizeReturn: (() -> Unit)? = null
+    onPrizeReturn: (() -> Unit)? = null,
+    /** 第 158 批：同笔支付组合成；null = 普通单条流水。 */
+    walletOffset: WalletOffsetSummary? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -112,6 +114,14 @@ fun RecordDetailPage(
                 } else if (type == RecordType.TRANSFER && f != null && f < 0L) {
                     DetailLine("转账优惠", Cents(-f).toYuanString() + " 元")
                     DetailLine("转出实际扣款", Cents(row.amountCents + f).toYuanString() + " 元")
+                }
+                // 第 158 批：权益钱包优先抵扣的同组两条，合成显示「一笔消费」。
+                // 词与记一笔预览逐词对齐；discountCents 为 null，MUST NOT 与上面三行混。
+                val wo = walletOffset
+                if (type == RecordType.EXPENSE && wo != null) {
+                    DetailLine("账单金额（原价）", Cents(wo.originalCents).toYuanString() + " 元")
+                    DetailLine("立减金抵扣", Cents(wo.walletCents).toYuanString() + " 元")
+                    DetailLine("实付", Cents(wo.actualCents).toYuanString() + " 元")
                 }
                 Spacer(Modifier.height(12.dp))
                 DetailLine("类型", when (type) {

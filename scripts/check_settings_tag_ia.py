@@ -109,8 +109,8 @@ def main():
 
     # ---- 5. 零改表 / 零新增依赖 ----
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if 'version = 13' not in db and 'version = 14' not in db:
-        e.append('AppDatabase.version MUST 为 13 或 14')
+    if not any(v in db for v in ['version = 13', 'version = 14', 'version = 15']):
+        e.append('AppDatabase.version MUST 为 13 / 14 / 15（第 158 批权益钱包改表）')
     if 'const val CURRENT: Int = 13' not in env:
         e.append('备份 CURRENT 13 MUST 不动')
     if not gradle_matches():

@@ -46,7 +46,9 @@ WRITE_METHODS = [
     # 第 142 批：全量 CSV 包重建（复用 importBackup，外层仍是 withTransaction）
     'rebuildFromFullCsvPackage',
     # 第 150 批：中奖返款由详情页发起，单事务只新增一条 INCOME
-    'recordPrizeReturn'
+    'recordPrizeReturn',
+    # 第 158 批：权益钱包优先抵扣，单事务 1 或 2 条 EXPENSE
+    'recordWalletOffset'
 ]
 
 TEMPLATE_SQL_COLS = [

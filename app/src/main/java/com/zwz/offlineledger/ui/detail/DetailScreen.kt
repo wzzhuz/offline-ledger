@@ -290,6 +290,13 @@ fun DetailScreen(
         ) {
             value = if (canSettle) vm.prizeReturnSummary(target.id) else null
         }
+        // 第 158 批：权益钱包拆出的两条在详情页合成「一笔消费」；
+        // 明细列表仍两条，MUST NOT 在列表里合并。
+        val walletOffsetSummary by produceState<WalletOffsetSummary?>(
+            null, target.id, refreshTick
+        ) {
+            value = if (canSettle) vm.walletOffsetSummary(target.id) else null
+        }
         // 只消费事件，不接管返回动画、不拦 predictive back 预览；
         // 编辑表单是外部 Dialog，其自身 onDismiss 处理未保存改动，无需在此重复拦截。
         BackHandler(enabled = true, onBack = closeDetail)
@@ -300,6 +307,7 @@ fun DetailScreen(
             onDelete = { actionRow = null; pendingDelete = target },
             settlementSummary = settlementSummary,
             prizeReturn = prizeReturnSummary,
+            walletOffset = walletOffsetSummary,
             onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
                 {
                     actionRow = null

@@ -89,8 +89,12 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // Migrations.ALL 仍空，覆盖安装 v0.2.95 会开库失败，MUST 卸载重装并恢复备份。
     // 第 149 批：records / trash 增本金回收 4 列 → version 14。仍按稳定版前口径
     // 不注册 Migration（ALL 仍为空），覆盖安装会开库失败，MUST 卸载重装、装前先导出。
-    version = 14,  // 第 132 批：balance_adjustments 加锚点快照 3 列。稳定版前不注册
-                 // Migration（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
+    // 第 158 批：records / trash 增 paymentGroupId（权益钱包同笔支付组）→ version 15。
+    // 沿用稳定版前既定口径：Migrations.ALL 仍为空、
+    // MigrationContractTest.ALL.isEmpty() 零改动；覆盖安装会开库失败，
+    // MUST 卸载重装再导入加密备份，装前先导出（Release body MUST 写明）。
+    version = 15,  // 第 158 批：权益钱包优先抵扣改表。稳定版前不注册 Migration
+                 //（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
     exportSchema = false
 )
 @TypeConverters(Converters::class)

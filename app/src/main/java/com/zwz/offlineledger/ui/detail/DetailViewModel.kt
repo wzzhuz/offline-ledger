@@ -80,6 +80,17 @@ data class PrizeReturnSummary(
     val costCents: Long = 0L
 )
 
+/**
+ * 第 158 批：同笔支付组合成摘要。
+ * 明细列表仍显示两条（对齐账户流水），详情页把「一笔消费」还原成三段。
+ * originalCents = walletCents + actualCents，MUST 恒等于原价。
+ */
+data class WalletOffsetSummary(
+    val originalCents: Long = 0L,
+    val walletCents: Long = 0L,
+    val actualCents: Long = 0L
+)
+
 /** 筛选面板的取值，与 Room 查询参数一一对应。 */
 data class FilterValues(
     val fromDate: Int? = null,
@@ -429,6 +440,22 @@ class DetailViewModel(
             rows = rows,
             settledCents = settled,
             remainingCents = (original.amountCents - settled).coerceAtLeast(0L)
+        )
+    }
+
+    /** 第 158 批：按 paymentGroupId 查同组两条并合成；非同组返回 null。 */
+    suspend fun walletOffsetSummary(id: Long): WalletOffsetSummary? {
+        val row = recordDao.byId(id) ?: return null
+        val group = row.paymentGroupId ?: return null
+        val siblings = recordDao.recordsByPaymentGroup(group)
+        if (siblings.size < 2) return null
+        // Repository 先插权益条再插实付条，ORDER BY id ASC 保证顺序稳定。
+        val wallet = siblings.first()
+        val actual = siblings.last()
+        return WalletOffsetSummary(
+            originalCents = wallet.amountCents + actual.amountCents,
+            walletCents = wallet.amountCents,
+            actualCents = actual.amountCents
         )
     }
 

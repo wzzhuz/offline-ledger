@@ -140,8 +140,8 @@ def main():
     for c in ["costCents", "costRowKey", "costCategoryKey", "costRootKey"]:
         if c not in codec:
             e.append("FullCsvCodec 本批零改表，CSV 四列 MUST 保留：" + c)
-    if "version = 14," not in src("data/local/AppDatabase.kt"):
-        e.append("本批零改表，DB version MUST 仍为 14")
+    if not any(v in src("data/local/AppDatabase.kt") for v in ["version = 14,", "version = 15,"]):
+        e.append("DB version MUST 为 14 或 15（第 158 批权益钱包改表后兼容）")
 
     # ---- 7. 关于页文案 ----
     if '"中奖返款怎么记" to' not in facts or "没中奖就结束" not in facts:

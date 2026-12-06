@@ -71,7 +71,8 @@ object FullCsvCodec {
             "importSource", "sourceId", "timestamp", "localDate", "yearMonth",
             "excludeFromStats", "linkedRowKey", "discountCents", "feeCents",
             "currencyCode", "tagKeys",
-            "costCents", "costRowKey", "costCategoryKey", "costRootKey"
+            "costCents", "costRowKey", "costCategoryKey", "costRootKey",
+            "paymentGroupId"
         ),
         BUDGETS to listOf(
             "key", "name", "scope", "categoryKey", "limitCents",

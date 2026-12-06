@@ -10,7 +10,11 @@
 恢复后详情页仍能合成展示。旧 14 列备份 SHALL 可导入并升级，
 缺失列按 null 处理，旧流水零回归。
 
-本批 `AppDatabase.version` SHALL 14→15 并注册 `Migration`；
+本批 `AppDatabase.version` SHALL 14→15。实施期核查修正：项目自稳定版前
+一律**不注册 Migration**（`Migrations.ALL` 保持空数组），
+故覆盖安装会开库失败，SHALL 卸载重装再导入备份，
+MUST NOT 写成「可直接覆盖安装」。`paymentGroupId` 是 UUID 字符串、
+不是外键 id，全量 CSV SHALL 原样透传，MUST NOT 套 rowKey 重映射。
 加密信封结构与全量 CSV **格式语义** SHALL 不变（只增一列），
 `.icons.zip`、余额调整、标签、模板、规则覆盖层 SHALL 零回归。
 

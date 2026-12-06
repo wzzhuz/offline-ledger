@@ -193,6 +193,10 @@ interface RecordDao {
     @Query("SELECT * FROM records WHERE id = :id")
     suspend fun byId(id: Long): RecordEntity?
 
+    /** 第 158 批：同笔支付组的两条 EXPENSE，供详情页合成展示（非金额运算）。 */
+    @Query("SELECT * FROM records WHERE paymentGroupId = :groupId ORDER BY id ASC")
+    suspend fun recordsByPaymentGroup(groupId: String): List<RecordEntity>
+
     /** 备份导出用；日常明细分页走范围查询（阶段 2接入 Paging 3）。 */
     @Query("SELECT * FROM records ORDER BY localDate DESC, timestamp DESC, id DESC")
     suspend fun all(): List<RecordEntity>

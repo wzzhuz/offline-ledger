@@ -25,9 +25,15 @@ MUST NOT 要求「两个账户流水条数相等」—— 权益账户是账本�
 ## 2. 数据模型：新增「同笔支付组」列
 
 - `RecordEntity` 新增 `paymentGroupId: String? = null`（UUID 字符串，同组两条共享），
-  `TrashEntryEntity` 同步；`AppDatabase.version` 14 → **15** 并注册 `Migration`。
-- 全链路 MUST 过：`BackupPayload`（备份 DTO）、`FullCsvCodec` 表头与读写、
-  `FullCsvPlanner` 的 rowKey 重映射、`SeedData` 默认值、静态契约。
+  `TrashEntryEntity` 同步；`AppDatabase.version` 14 → **15**。
+  **实施期核查修正**：本项目自第 23 批起稳定版前一律**不注册 Migration**
+  （`Migrations.ALL` 保持 `emptyArray()`、`MigrationContractTest.ALL.isEmpty()`
+  零改动），故本批沿用既定口径：改表后覆盖安装会开库失败，
+  MUST 卸载重装再导入备份，Release body MUST 写明。
+- 全链路 MUST 过：`BackupPayload`（备份 DTO，新字段带默认值兼容旧备份）、
+  `FullCsvCodec` 表头与读写、`FullCsvPlanner` 解析、`LedgerMappers`、
+  `SeedData` 默认值、静态契约。`paymentGroupId` 是 UUID 字符串**不是外键 id**，
+  CSV 原样透传即可，MUST NOT 套 `rowKey → newId` 重映射。
 - **MUST NOT 复用** `linkedRecordId`（SETTLEMENT → 被冲减原支出）或
   `costRecordId`（返款 INCOME → 成本支出）。两者方向相反、
   金额含义不同；塞第三种语义会让详情页「退款记录」「中奖返款摘要」

@@ -34,6 +34,7 @@ fun RecordEntity.toTrash(deletedAt: Long, tagNames: String = ""): TrashEntryEnti
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
+    paymentGroupId = paymentGroupId,
     tagNames = tagNames, deletedAt = deletedAt
 )
 
@@ -48,7 +49,8 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
-    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
+    paymentGroupId = paymentGroupId
 )
 
 fun AccountEntity.toDto(): BackupAccount = BackupAccount(
@@ -114,7 +116,8 @@ fun RecordEntity.toDto(): BackupRecord = BackupRecord(
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
-    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
+    paymentGroupId = paymentGroupId
 )
 
 fun BackupRecord.toEntity(): RecordEntity = RecordEntity(

@@ -88,5 +88,11 @@ data class RecordEntity(
     /** 成本支出的分类快照，净支出抵扣按它归类；MUST NOT 参与账户余额。 */
     @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,
     /** 成本支出的一级分类快照；与 categoryId 配对，避免 JOIN 反查。 */
-    @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null
+    @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null,
+    /**
+     * 第 158 批：同笔支付组（权益钱包优先抵扣拆出的两条 EXPENSE 共享）。
+     * UUID 字符串、不是外键 id；100% 权益抵扣只一条时为 null。
+     * MUST NOT 复用 linkedRecordId（SETTLEMENT）/ costRecordId（返款 INCOME）。
+     */
+    @ColumnInfo(name = "paymentGroupId") val paymentGroupId: String? = null
 )
