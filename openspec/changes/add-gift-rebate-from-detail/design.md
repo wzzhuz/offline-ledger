@@ -303,3 +303,105 @@ FullCsvPlanner: giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
 `paymentGroupId` 反查用既有 `recordsByPaymentGroup(groupId)` 排除自身，
 不套 `byId`。原支出侧「返红包记录」用 `giftRebateLinksFor(originalId)`
 返回列表（可多条），MUST NOT 套中奖返款的 `LIMIT 1`。
+
+
+## 12. 真机回归修正（第 164 批，v0.2.140）：编辑派生流水丢关联
+
+### 12.1 现状核查（已读远端 `8051fde` 代码）
+
+`RecordEditorViewModel.save()` 第 639 行编辑态**全新构造**
+`RecordEntity(...)`，只传 18 个字段；`Repository.updateRecord()` 第 346 行是
+`recordDao.update(withResolvedRoot(record))`，Room 全字段覆盖写回。
+用正则比对 `RecordEntity` 25 个字段与构造体，漏掉 **8 列**：
+
+| 漏列 | 后果 |
+|---|---|
+| `giftRecordId` | 返红包 INCOME 关联消失（使用者真机发现）；原支出页「返红包记录」与派生侧「关联记录」都没了 |
+| `linkedRecordId` | 退款 SETTLEMENT 关联消失：原支出页「已退累计 / 剩余可报」归零，`settlementTotalFor` 累计限额可被绕过反复退款；统计净额不受影响（SQL 按 `type` 聚合） |
+| `costCents` / `costRecordId` / `costCategoryId` / `costRootCategoryId` | 中奖返款 INCOME 四列快照丢失：`costTotalsForCurrency` 按 `costCents IS NOT NULL` 聚合 → **`CostNet` 净收入/净支出统计漂移**；`prizeReturnFor` 查不到 → 同一原支出可再发起一次返款；中奖返款摘要消失 |
+| `paymentGroupId` | 权益抵扣同组两条散开，详情页「合成三段」消失（统计不变，两条都是普通 EXPENSE） |
+| `currencyCode` | 非 CNY 流水编辑后被重置为 `CNY`，按币种聚合串数据 |
+
+这是**同型 bug 的漏网**：第 128 批修过一次，注释原话「否则『只改分类、
+直接保存』会把它们整行写成 null」，但只把 `importSource` / `sourceId`
+两列回填进 `EditorState`，没覆盖关联列。
+`Repository.applyBulkTargets()` 第 362 行反而写对了（`entity.copy(...)`）。
+
+### 12.2 修法：`existing.copy()` 单一出口
+
+- 编辑态（`editingId != null`）先 `val existing = recordDao.byId(editingId)
+  ?: return "流水不存在"`，再基于 `existing.copy(可编辑字段…)` 生成 entity；
+  新建态仍走 `RecordEntity(...)` 构造，第 128 批来源归一化逻辑零改动
+- 抽纯 JVM `core/record/EditorEntityMerge.kt`：
+  `fun applyEditable(existing: RecordEntity, patch: EditablePatch): RecordEntity`
+  内部就是 `existing.copy(...)`；抽出只为让纯 JVM 单测能真测「8 列不变」，
+  不引入第二套写路径、不改 `updateRecord`
+- `EditablePatch` 只含 18 个可编辑字段（含 `normalizedSource` 两列），
+  **8 列关联 MUST NOT 进 patch**：它们由 `existing` 原样带过来
+- `withResolvedRoot` / `setRecordTags` / 分期计划原地更新逻辑全部零改动；
+  `Repository.updateRecord` 零改动
+- **MUST NOT** 把 8 列塞进 `EditorState` 逐个回填：每加一列要改
+  `EditorState` / `load()` / `save()` 三处，正是这次漏的根因
+
+### 12.3 已丢数据不自动恢复
+
+8 列都是**唯一指向原流水**的字段，丢了之后没有可靠线索反推；按时间+金额
+相似度猜测会违反铁律 2「账要算得准」。本批只修代码防今后再丢，
+真机上已编辑过的那笔由使用者重录（使用者第 2 项拍板「只修代码、真机重录」），
+MUST NOT 顺带做「手动补关联」入口。
+
+### 12.4 备份 / 全量 CSV 核查结论（使用者第 2 问）
+
+**加密备份 `.ledgerbak`：信息全的** ✓
+`exportSnapshot()` 的 records 走 `toDto()`、trash 手工构造逐列带齐
+（四类关联 + `currencyCode` 全在）；`importBackup()` 走 `toEntity()` +
+`toTrash()`，关联 id 原值保留，不因 id 重分配而断；第 158 批漏带的
+`paymentGroupId` 已于第 163 批补齐。
+
+**全量 CSV：关联列本身全的**，表头 / 导出行 / `FullCsvPlanner` 解析四类关联
+齐备，`costRowKey` / `linkedRowKey` / `giftRowKey` 都按 `rowIds` 重映射到新 id。
+两个**已知边界**按使用者第 3 项拍板只登记、不动格式语义：
+
+1. CSV `tables` 只有 8 张表、**不导出回收站**（既有设计，加密备份才有 trash）；
+   CSV 恢复后回收站为空
+2. `recordKeys` 只含有效流水，若关联的原支出**已进回收站**，导出时三个
+   RowKey 判空输出 `""` → CSV 恢复后该关联丢；加密备份不受影响
+
+另：若派生流水在导出前已被编辑（12.1 的 bug），备份里本来就没有关联——
+这是编辑 bug 的后果，不是备份链路缺陷。
+
+### 12.5 静态契约与兼容清单
+
+新增 `scripts/check_editor_preserves_links.py` 挂 `build.yml` / `release.yml`：
+
+- **正面**：`EditorEntityMerge.applyEditable`、`existing.copy(`、
+  `recordDao.byId(editingId)`、8 列关联名出现在 merge 语义注释 / 单测断言里、
+  纯 JVM `EditorEntityMergeTest` 存在、`version_contract.py` 为 `0.2.140`
+- **反面**：编辑分支残留 `val entity = RecordEntity(`、
+  `EditorState` 里出现 8 列关联字段、`updateRecord` 被改成按列 patch、
+  CSV 表头删掉三个 RowKey
+
+**实施时 MUST 逐个复核的既有锚点**（6 个脚本读 ViewModel）：
+
+| 脚本 | 锚点 | 兼容写法 |
+|---|---|---|
+| `check_record_source.py` | `importSource = normalizedSource.importSource` / `countByImportSourceExcept(...)` | 两行原样保留在 patch 构造处 |
+| `check_extra_amount.py` | `discountCents = discountCents, feeCents = feeCents`（Mapper ≥4 处） | 不动 Mapper |
+| `check_installment.py` | `plans.filterNot { it.recordId == editingId }`、禁 `&& editingId == null` | 分期段零改动 |
+| `check_prize_return.py` | Repository 写段 `RecordEntity(` 计数 1 | 不动 Repository |
+| `check_text_intake.py` | 草稿态 `importSource` / `discountCents` 锚点 | 不动草稿链路 |
+| `check_virtual_books.py` | 只读 ViewModel 存在性 | 无冲突 |
+
+### 12.6 版本与安装口径
+
+`v0.2.140`，**零改表**（DB 仍 16）、同签名，从 `v0.2.139` 可直接覆盖安装；
+从 `v0.2.134`（DB 14）跳装仍会开库失败，沿用第 163 批提醒。
+Release body MUST NOT 写成「改表 / 卸载重装」。
+第 163 批 delta 里「版本升 `0.2.139`」是首版留痕，本修正出 `0.2.140`；
+归档合并时两条按批次留痕，现行版本以 `version_contract.py` 单一真相为准。
+
+### 12.7 真机验收（留白，见 `docs/真机验收待确认清单.md` 第 164 批）
+
+改返红包 / 退款 / 中奖返款 / 同组两条 / 非 CNY 流水的分类或时间后，
+关联、摘要、统计、币种均不变；编辑修复后重新导出加密备份与全量 CSV，
+恢复关联仍在；覆盖安装冷启动正常。

@@ -115,3 +115,62 @@ MUST NOT 改动任何统计 / 余额 / 写路径。
 - **GIVEN** 一笔加油支出有两条返红包（20 与 30）
 - **WHEN** 打开原支出详情页
 - **THEN** 「返红包记录」按时间列出两条，MUST NOT 只显示 `LIMIT 1` 的一条
+
+
+### Requirement: 编辑派生流水 MUST 原样保留全部关联列
+
+编辑态保存 SHALL 以 `recordDao.byId(editingId)` 取回原 `RecordEntity`，
+再基于 `existing.copy(可编辑字段…)` 生成写回实体；系统 MUST NOT 在编辑分支
+全新构造 `RecordEntity(...)`。以下 8 列 SHALL 由原实体原样带入、逐列不变：
+
+`linkedRecordId`、`currencyCode`、`costCents`、`costRecordId`、
+`costCategoryId`、`costRootCategoryId`、`paymentGroupId`、`giftRecordId`。
+
+系统 SHALL 提供纯 JVM `EditorEntityMerge.applyEditable(existing, patch)`，
+`EditablePatch` MUST NOT 含上述 8 列。新建态 SHALL 仍走 `RecordEntity(...)`
+构造；`Repository.updateRecord` / `withResolvedRoot` / `setRecordTags` /
+分期计划原地更新 SHALL 全部零改动。
+`EditorState` MUST NOT 新增 8 列关联字段做逐个回填。
+
+系统 MUST NOT 自动恢复已丢失的关联，MUST NOT 按时间或金额相似度猜测原流水。
+
+**理由**：`RecordEditorViewModel.save()` 编辑态只传 18/25 字段，
+`recordDao.update` 是全字段覆盖写回，导致退款 / 中奖返款 / 权益抵扣 /
+返红包 / 非 CNY 流水在「只改分类或时间」后关联整行变 null。
+其中 `costCents` 丢失会让 `costTotalsForCurrency` 的
+`costCents IS NOT NULL` 聚合漏掉该行、`CostNet` 统计漂移；
+`linkedRecordId` 丢失让 `settlementTotalFor` 累计归零、退款限额可被绕过。
+第 128 批已修过同型问题（当时只补 `importSource` / `sourceId`），
+把 8 列逐个塞进 `EditorState` 需改三处、正是漏因，故用 `existing.copy()`
+单一出口；已丢关联无可靠线索，猜值违反「账要算得准」。
+
+#### Scenario: 改返红包流水的分类与时间
+
+- **GIVEN** 一条 `INCOME` 带 `giftRecordId = 42`，从支出详情页发起的返红包
+- **WHEN** 进「编辑流水」只改分类与时间并保存
+- **THEN** `giftRecordId` 仍为 42，详情页「关联记录」与原支出页
+      「返红包记录」都仍可点回原支出
+- **AND** 金额、到账账户、对方 / 描述 / 备注 / 标签按编辑结果更新
+
+#### Scenario: 退款与中奖返款不串台、统计不漂移
+
+- **GIVEN** 一条 SETTLEMENT 带 `linkedRecordId = 7`，
+      一条中奖返款 INCOME 带 `costCents = 1000` 与成本分类快照
+- **WHEN** 分别只改分类并保存
+- **THEN** 原支出页「已退累计 / 剩余可报」不变、累计限额仍生效；
+      中奖返款四列不变，`CostNet.incomeDisplay` 与该笔统计结果不变，
+      `prizeReturnFor` 仍能查到该行
+- **AND** 原支出详情页 MUST NOT 出现「返红包记录」
+
+#### Scenario: 币种与同组两条
+
+- **GIVEN** 一条 HKD 流水、两条共享 `paymentGroupId` 的权益抵扣 EXPENSE
+- **WHEN** 分别编辑保存
+- **THEN** `currencyCode` 仍为 HKD、同组两条仍能合成详情页三段展示
+
+#### Scenario: 编辑分支不再全新构造
+
+- **GIVEN** `RecordEditorViewModel.save()` 的 `editingId != null` 分支
+- **WHEN** 跑 `check_editor_preserves_links.py`
+- **THEN** 正面锚点命中 `EditorEntityMerge.applyEditable`，
+      反面锚点「编辑分支残留 `val entity = RecordEntity(`」不命中

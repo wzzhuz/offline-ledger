@@ -175,3 +175,44 @@
 - [x] 11.7 `recordGiftRebate` 不显式写 `costCents`（Entity 默认 null），
       故 `costTotalsForCurrency` 的 `costCents IS NOT NULL` 不会命中，
       原支出 200 一分不减；纯 JVM `GiftRebateRulesTest` 覆盖校验与恒等式
+
+
+## 12. 真机回归修正（第 164 批，v0.2.140；实施项全留 `[ ]`）
+
+> 使用者真机反馈「返红包的流水进入编辑会丢关联，改分类/时间后关系就没了」，
+> 并要求同步核查退款 / 中奖返款、备份与全量 CSV。
+> 判定：已实现功能的真机回归修正（同第 159 批 v0.2.136 口径），
+> **不新建 change**，修订写进本批 delta / tasks；零改表、可直接覆盖安装。
+
+- [ ] 12.1 新增纯 JVM `core/record/EditorEntityMerge.kt`：
+      `applyEditable(existing, patch)` 内部 `existing.copy(...)`，
+      `EditablePatch` 只含 18 个可编辑字段、MUST NOT 含 8 列关联
+- [ ] 12.2 `RecordEditorViewModel.save()` 编辑分支改为
+      `recordDao.byId(editingId)` + `EditorEntityMerge.applyEditable`；
+      新建分支仍 `RecordEntity(...)`；第 128 批来源归一化两行原样保留
+- [ ] 12.3 8 列关联（`linkedRecordId` / `currencyCode` / `costCents` /
+      `costRecordId` / `costCategoryId` / `costRootCategoryId` /
+      `paymentGroupId` / `giftRecordId`）编辑后逐列不变；
+      `Repository.updateRecord` / `withResolvedRoot` / 分期逻辑零改动
+- [ ] 12.4 纯 JVM `EditorEntityMergeTest`：构造带 8 列关联的
+      `RecordEntity`，套用 patch 后逐列断言相等；另测
+      `importSource` / `sourceId` 归一化仍生效、`id` 不变
+- [ ] 12.5 新增 `scripts/check_editor_preserves_links.py` 挂双 workflow，
+      正反锚点按 `design.md §12.5`
+- [ ] 12.6 按 `design.md §12.5` 逐个复核 6 个既有脚本的 ViewModel 锚点，
+      全量 `scripts/check_*.py` 零失败
+- [ ] 12.7 版本 `defaultVersionName` / `version_contract.py` → `0.2.140`；
+      DB version 保持 16、`Migrations.ALL` 零改动
+- [ ] 12.8 push CI 与 release 全绿，出 `v0.2.140` tag + 坚果云上传，
+      Release body 写「零改表、可直接覆盖安装」+ DB 14 跳装提醒
+- [ ] 12.9 按 commit sha 用 Trees API 逐文件比对远端 blob 一致；
+      回填发版留痕与真机清单
+
+### 不做（如实登记）
+
+- 自动恢复真机上已丢的关联 / 「手动补关联」入口 → 使用者第 2 项拍板不要
+- CSV 导出回收站表、改动 CSV 格式语义 → 使用者第 3 项拍板只登记边界
+- 把 8 列关联塞进 `EditorState` 逐个回填 → 每加列改三处，正是漏因
+- 改 `Repository.updateRecord` / `CostNet` / `SettlementNet` / 6 条聚合 SQL → 零改动
+- 3 个活跃 change（`stats-period-picker` / `refund-settlement-detail` /
+  `unify-settlement-net-display`）→ 本批不动

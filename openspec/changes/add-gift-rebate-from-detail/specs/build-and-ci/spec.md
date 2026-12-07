@@ -76,3 +76,46 @@ release workflow SHALL 产出 `v0.2.139` tag 与坚果云上传且 step 未跳�
 - **WHEN** 查看 Release body 与附件
 - **THEN** 含改表与备份提示、附件名含 `v0.2.139`、坚果云 step 为 success
 - **AND** 远端逐文件 blob 与本地 commit 一致
+
+
+### Requirement: 编辑保留关联的静态契约与 v0.2.140 发版
+
+`scripts/check_editor_preserves_links.py` SHALL 挂
+`.github/workflows/build.yml` 与 `release.yml` 双 workflow。
+正面 MUST 锁：`EditorEntityMerge.applyEditable`、`existing.copy(`、
+`recordDao.byId(editingId)`、8 列关联名、纯 JVM `EditorEntityMergeTest`
+存在、版本 `0.2.140`、DB version 保持 16。
+反面 MUST 主动拦：编辑分支残留 `val entity = RecordEntity(`、
+`EditorState` 出现 8 列关联字段、`updateRecord` 被改成按列 patch、
+CSV 表头删掉三个 RowKey。
+
+实施时 SHALL 逐个复核 `check_record_source.py` /
+`check_extra_amount.py` / `check_installment.py` /
+`check_prize_return.py` / `check_text_intake.py` /
+`check_virtual_books.py` 六个读 ViewModel 的既有锚点（清单见 `design.md §12.5`），
+全量 `scripts/check_*.py` SHALL 零失败。
+
+`defaultVersionName` 与 `scripts/version_contract.py` SHALL 同步为 `0.2.140`；
+`AppDatabase.version` SHALL 保持 16、`Migrations.ALL` 零改动。
+Release body SHALL 写「零改表、从 `v0.2.139` 可直接覆盖安装」与
+「从 `v0.2.134`（DB 14）跳装仍会开库失败」提醒，
+MUST NOT 写成「改表 / 卸载重装」。
+第 163 批 delta 的「版本升 `0.2.139`」SHALL 作为首版留痕保留，
+归档合并时两条按批次留痕，现行版本以 `version_contract.py` 单一真相为准。
+
+**理由**：编辑态丢关联是「改了没改干净」的回归，沿用第 150/152/154/158/161
+批正反断言口径；六个既有脚本都锁了 ViewModel 的构造体锚点，
+不逐个复核会在第一次推送就误报。
+
+#### Scenario: 反面锚点命中
+
+- **GIVEN** 有人把编辑分支改回全新 `RecordEntity(...)`
+- **WHEN** 跑 `check_editor_preserves_links.py`
+- **THEN** 返回非 0 并指出「编辑分支全新构造会抹掉关联列」
+
+#### Scenario: 全链路发版
+
+- **GIVEN** 修订落地
+- **WHEN** 跑本地全量静态检查并推送
+- **THEN** 零失败，push CI 静态 / 单测 / Debug / lintVital 全绿，
+      release 出 `v0.2.140` tag 且坚果云上传 step 未跳过
