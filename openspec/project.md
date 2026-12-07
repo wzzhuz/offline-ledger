@@ -4454,3 +4454,43 @@ push CI `47791093773` / `47793063402`、release `47793098506` 全绿，
 真机 8 项仍留 `[ ]`（`docs/真机验收待确认清单.md` 第 163 批）；
 `add-gift-rebate-from-detail` 尚未归档，三批 157/158/161 已于第 162 批归档，
 另 3 个活跃 change 未动。
+
+
+## 第 164 批（2026-12-07，v0.2.140）：编辑派生流水不再丢关联
+
+使用者真机反馈「返红包的流水进入编辑会丢失关联关系」，并要求同步核查
+退款 / 中奖返款、备份与全量 CSV 完整性。核查远端 `8051fde`：
+
+- `RecordEditorViewModel.save()` 编辑态全新构造 `RecordEntity`，
+  25 字段只传 18；`recordDao.update` 全字段覆盖 → **8 列一起丢**：
+  `linkedRecordId`（退款累计限额归零）、成本四列（`CostNet` 统计漂移）、
+  `paymentGroupId`（权益合成三段消失）、`giftRecordId`（返红包关联消失）、
+  `currencyCode`（非 CNY 重置为 CNY）。第 128 批同型修复的漏网。
+- 加密备份 `.ledgerbak` 信息齐全；全量 CSV 四类关联也齐，两个既有边界
+  （不导出回收站、关联原支出在回收站时 RowKey 判空）按使用者拍板只登记。
+
+**修订**（不新建 change，写进第 163 批 delta / tasks，同第 159 批口径）：
+
+- 新增纯 JVM `core/record/EditorEntityMerge.kt` + `EditablePatch`（18 可编辑字段），
+  编辑态 `recordDao.byId(editingId!!)` → `applyEditable(existing, patch)`
+  内部 `existing.copy(...)`；新建态 `fromNew(patch)` 仍走 `RecordEntity(...)`
+- 8 列关联由原实体自动保留，以后 Entity 新增列也无需改这里；
+  `EditorState` MUST NOT 逐个回填关联列（每加列改三处正是漏因）
+- 纯 JVM `EditorEntityMergeTest` 6 个用例逐列断言 8 列不变；
+  `check_editor_preserves_links.py` 挂双 workflow，正反锚点锁住
+  `existing.copy` / 禁编辑分支全新构造 / 禁 `EditorState` 塞关联列
+- 已丢关联 MUST NOT 猜值恢复（违反「账要算得准」），真机上编辑过的那笔重录
+
+**实施期勘误**：首次 CI 挂在 Kotlin smart cast（`editingId` 是 `var`），
+改显式 `!!` 后全绿。Release body 首版漏 DB 14 跳装提醒，回填轮补
+`release.yml` else 分支并同步更新已发布 Release。
+
+**发版**：`0443131` 实现 / `39637ca` smart cast 修复 /
+回填本提交；push CI `47818602952`、release `47819783497` 全绿，
+坚果云上传 success。包 `offline-ledger-v0.2.140-release-39637ca9.apk`，
+SHA256 `4ad6ad389052c2fab7387c2e4928eb3b9b11ef0a6bbd4ae1d6d95257a0fd547f`。
+**零改表（DB 仍 16），从 `v0.2.139` 可直接覆盖安装**；
+从 `v0.2.134`（DB 14）跳装仍会开库失败。包仍 debug 密钥签名，勿对外分发。
+
+真机 8 项仍留 `[ ]`（`docs/真机验收待确认清单.md` 第 164 批）；
+`add-gift-rebate-from-detail` 尚未归档，另 3 个活跃 change 未动。

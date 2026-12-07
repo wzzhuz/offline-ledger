@@ -184,28 +184,28 @@
 > 判定：已实现功能的真机回归修正（同第 159 批 v0.2.136 口径），
 > **不新建 change**，修订写进本批 delta / tasks；零改表、可直接覆盖安装。
 
-- [ ] 12.1 新增纯 JVM `core/record/EditorEntityMerge.kt`：
+- [x] 12.1 新增纯 JVM `core/record/EditorEntityMerge.kt`：
       `applyEditable(existing, patch)` 内部 `existing.copy(...)`，
       `EditablePatch` 只含 18 个可编辑字段、MUST NOT 含 8 列关联
-- [ ] 12.2 `RecordEditorViewModel.save()` 编辑分支改为
+- [x] 12.2 `RecordEditorViewModel.save()` 编辑分支改为
       `recordDao.byId(editingId)` + `EditorEntityMerge.applyEditable`；
       新建分支仍 `RecordEntity(...)`；第 128 批来源归一化两行原样保留
-- [ ] 12.3 8 列关联（`linkedRecordId` / `currencyCode` / `costCents` /
+- [x] 12.3 8 列关联（`linkedRecordId` / `currencyCode` / `costCents` /
       `costRecordId` / `costCategoryId` / `costRootCategoryId` /
       `paymentGroupId` / `giftRecordId`）编辑后逐列不变；
       `Repository.updateRecord` / `withResolvedRoot` / 分期逻辑零改动
-- [ ] 12.4 纯 JVM `EditorEntityMergeTest`：构造带 8 列关联的
+- [x] 12.4 纯 JVM `EditorEntityMergeTest`：构造带 8 列关联的
       `RecordEntity`，套用 patch 后逐列断言相等；另测
       `importSource` / `sourceId` 归一化仍生效、`id` 不变
-- [ ] 12.5 新增 `scripts/check_editor_preserves_links.py` 挂双 workflow，
+- [x] 12.5 新增 `scripts/check_editor_preserves_links.py` 挂双 workflow，
       正反锚点按 `design.md §12.5`
-- [ ] 12.6 按 `design.md §12.5` 逐个复核 6 个既有脚本的 ViewModel 锚点，
+- [x] 12.6 按 `design.md §12.5` 逐个复核 6 个既有脚本的 ViewModel 锚点，
       全量 `scripts/check_*.py` 零失败
-- [ ] 12.7 版本 `defaultVersionName` / `version_contract.py` → `0.2.140`；
+- [x] 12.7 版本 `defaultVersionName` / `version_contract.py` → `0.2.140`；
       DB version 保持 16、`Migrations.ALL` 零改动
-- [ ] 12.8 push CI 与 release 全绿，出 `v0.2.140` tag + 坚果云上传，
+- [x] 12.8 push CI 与 release 全绿，出 `v0.2.140` tag + 坚果云上传，
       Release body 写「零改表、可直接覆盖安装」+ DB 14 跳装提醒
-- [ ] 12.9 按 commit sha 用 Trees API 逐文件比对远端 blob 一致；
+- [x] 12.9 按 commit sha 用 Trees API 逐文件比对远端 blob 一致；
       回填发版留痕与真机清单
 
 ### 不做（如实登记）
@@ -216,3 +216,32 @@
 - 改 `Repository.updateRecord` / `CostNet` / `SettlementNet` / 6 条聚合 SQL → 零改动
 - 3 个活跃 change（`stats-period-picker` / `refund-settlement-detail` /
   `unify-settlement-net-display`）→ 本批不动
+
+
+## 13. 发版留痕与实施期勘误（2026-12-07，v0.2.140）
+
+- [x] 13.1 实现 `0443131`（编辑态 `existing.copy` 单一出口 +
+      `EditorEntityMerge` + 纯 JVM 单测 + 静态契约双挂载 + 版本 `0.2.140`）
+- [x] 13.2 **首次 push CI `47817049387` 挂在 `compileDebugKotlin`**：
+      `editingId` 是 `var`，Kotlin 不做 smart cast，
+      `recordDao.byId(editingId)` 报
+      「Smart cast to 'Long' is impossible, because 'editingId' is a mutable property」。
+      `39637ca` 改显式 `editingId!!`（分支内已判非空，安全），
+      静态契约正面锚点由 `recordDao.byId(editingId)` 放宽为
+      `recordDao.byId(editingId`；详见 `design.md §12.8`
+- [x] 13.3 修复后 push CI `47818602952` 四步全绿
+      （静态检查 / 单测 / Debug / Release lintVital）
+- [x] 13.4 release `47819783497` success：静态 / 单测 / R8 /
+      整理产物 / 签名核对 / 上传 Release APK / 建 tag `v0.2.140` /
+      **上传到坚果云** 全部 success，step 未跳过
+- [x] 13.5 包体 `offline-ledger-v0.2.140-release-39637ca9.apk`，
+      **3,821,788 B**（3.7M），SHA256
+      `4ad6ad389052c2fab7387c2e4928eb3b9b11ef0a6bbd4ae1d6d95257a0fd547f`；
+      坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- [x] 13.6 Release body 首版走 `else` 分支只写「零改表、可直接覆盖安装」，
+      漏了 design §12.6 要求的「DB 14 跳装提醒」；回填轮改 `release.yml`
+      的 else 分支补两条提醒，并同步更新已发布 `v0.2.140` 的 body
+- [x] 13.7 零改表：`AppDatabase.version` 保持 16、`Migrations.ALL` 零改动；
+      `SettlementNet` / `CostNet` / 6 条聚合 SQL / 备份与 CSV 格式语义全部零改动
+- [x] 13.8 按最终 sha 用 Trees API 逐文件比对远端 blob 一致；
+      本地全量 `scripts/check_*.py` 零失败
