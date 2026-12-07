@@ -40,12 +40,14 @@ def main():
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158 批为当期新建：小修先出、权益钱包随后，两批四件套齐备。
+    # 第 161 批 add-share-income-expense-switch：分类占比卡右上角收支切换。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
         "allow-settlement-time-pick": "第 157 批当期（退款时间 + 刷卡金案例）",
         "add-wallet-priority-offset": "第 158 批当期（权益钱包优先抵扣）",
+        "add-share-income-expense-switch": "第 161 批当期（分类占比卡收支切换）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
