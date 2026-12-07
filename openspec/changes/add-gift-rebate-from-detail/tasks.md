@@ -88,11 +88,15 @@
 ## 8. 发版
 
 - [x] 8.1 `defaultVersionName` / `version_contract.py` → `0.2.139`
-- [ ] 8.2 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
-- [ ] 8.3 release 出 `v0.2.139` tag + 坚果云上传（step 未跳过）
-- [ ] 8.4 Release body 写明「改表 DB 15→16，装前导出加密备份、
-      卸载重装再导入」，MUST NOT 写「可直接覆盖安装」
-- [ ] 8.5 按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+- [x] 8.2 push CI `47791093773`（修复后）/ `47793063402` / `47793098506` 全绿；
+      静态检查 / 单测 / Debug / Release lintVital 四步 success
+- [x] 8.3 release `47793098506` success：建 tag `v0.2.139`、
+      「上传到坚果云」step success，附件 `offline-ledger-v0.2.139-release-526316dc.apk`
+- [x] 8.4 Release body 已写「本批改表（DB 15→16）：装前 MUST 先导出加密备份；
+      覆盖安装会开库失败，需卸载重装后再导入」与 DB 14 跳装提醒；
+      `526316d` 专项提交，MUST NOT 写「可直接覆盖安装」
+- [x] 8.5 按 HEAD `526316d` 用 Trees API 比对 **1017 个 blob 全一致**；
+      本地全量 `scripts/check_*.py` 零失败
 
 ## 9. 真机验收（留白）
 
@@ -138,3 +142,36 @@
       `check_settlement_time.py` 的两处契约（三个摘要 / 旧 BackHandler 字面量）
       随边界翻转成「四个摘要 + 关联栈」，不是悄悄绕过
 - [x] 11.6 本地全量 `scripts/check_*.py` 零失败；编译与单测以 push CI 为准
+
+
+## 11. 发版留痕与实施期勘误（2026-12-07）
+
+- [x] 11.1 包体：`offline-ledger-v0.2.139-release-526316dc.apk`，
+      3,805,404 B（3.7M），SHA256
+      `15ce4c5fa3356a37962fcefde6108d2e3d3d956806b6529fce3beb3606810b28`
+- [x] 11.2 坚果云：`/my-apps/offline-ledger-releases/` 同名文件，
+      release run 的「上传到坚果云」step 未跳过
+- [x] 11.3 首次 CI 两次 failure（`47789822279` / `47789819925`）：
+      `check_gift_rebate.py` 挂双 workflow 时缩进比相邻行少 2 空格，
+      YAML 解析失败导致 run 无 jobs。`59535e90` 对齐缩进后复跑全绿，
+      属 workflow 语法错误、非业务代码问题
+- [x] 11.4 **CSV 外键重映射勘误**：`giftRecordId` 是 Long 外键 id
+      （不是 `paymentGroupId` 那种 UUID 字符串），全量 CSV 导入后 id 会重分配，
+      故实现按 `linkedRowKey` 同构引入 `giftRowKey` 表头，
+      `FullCsvPlanner` 写 `giftRecordId = rowIds[r["giftRowKey"]]`。
+      四件套 `backup-restore` delta 的「原样透传、MUST NOT 套 rowKey 重映射」
+      措辞按本勘误订正为「按 rowKey 重映射到新 id」，
+      `design.md §3 / tasks 1.4` 已预判本列是 Long 外键；
+      关联不丢的目标不变，归档时按本节为准
+- [x] 11.5 **顺带修复第 158 批既有遗漏**：
+      `LedgerMappers.BackupRecord.toEntity()` 漏带 `paymentGroupId`，
+      加密备份恢复后同组两条会散成互不相识的流水；本批补齐
+      （代码注释已留痕），属既有 bug 修正、非新口径
+- [x] 11.6 `GiftRebateScreen.kt` 的 `DropdownMenu` 仅出现在
+      「MUST NOT 用 DropdownMenu」注释中，`check_gift_rebate.py`
+      剥注释后反面断言不误报；表单实际复用
+      `AccountSelectDialog` / `CategorySelectDialog` / `TagPickerDialog` /
+      `DateTimeRow` 现成组件
+- [x] 11.7 `recordGiftRebate` 不显式写 `costCents`（Entity 默认 null），
+      故 `costTotalsForCurrency` 的 `costCents IS NOT NULL` 不会命中，
+      原支出 200 一分不减；纯 JVM `GiftRebateRulesTest` 覆盖校验与恒等式

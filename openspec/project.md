@@ -4415,3 +4415,42 @@ DB version 白名单实际 20 个脚本（§8 漏数 8 个）、CSV 列定为
 `giftRowKey` 走 rowKey 重映射、顺带补齐第 158 批 `toEntity` 与
 `exportSnapshot` 漏掉的 `paymentGroupId`、写方法签名收敛、
 详情页返回栈契约翻转。真机 8 项留白，CI 全绿不替代真机。
+
+
+## 第 163 批（2026-12-07，v0.2.139）：储值卡返红包 + 四类关联反向展示
+
+使用者真机发现「报销 / 退款」记红包会把 200 冲成 180，
+储值卡花完时统计支出变 1000 而非实际的 1020。
+根因是语义方向：红包是**商家额外送的购买力**（净资产 +20），
+不是「这笔油少花了 20」。四件套 `79fb22f`（第 163 批），实现 `a44157f`：
+
+- 支出详情页并列第 3 个「返红包 / 赠送」→ `recordGiftRebate`
+  单事务生成**一条 INCOME**（毛额、到账账户可选、时间可选、
+  对方/描述/备注/标签默认继承可改），复用现成选择器
+- 新增 `giftRecordId: Long?` 独立关联列、`AppDatabase.version` 15→16；
+  `costCents` 恒 null 故不进 `CostNet.deduction`，原支出 200 一分不减；
+  `SettlementNet` / `CostNet` / 6 条收支聚合 SQL / `StatRules` 零改动
+- 恒等式（纯 JVM 实跑）：支出 1020 / 收入 20 / 结余 −1000 = 净资产 −1000；
+  卡侧 `+1000 −200 +20 −820 = 0`
+- 统一「关联记录」区块覆盖四类：SETTLEMENT → `linkedRecordId`、
+  中奖返款 → `costRecordId`、返红包 → `giftRecordId`、
+  同组两条 → `paymentGroupId`；整行可点跳原流水，纯只读
+- 关于页第 6 条案例「储值卡返红包怎么记」（8 行、每行 ≤19 字、
+  数字 1000/200/20/820/1020）；`AppFactsTest` 案例数 5→6
+- 新增 `check_gift_rebate.py` 挂双 workflow；**12 个脚本** DB version
+  白名单整体翻转 15→16，两个「拦 16」反面断言改拦 17
+
+**实施期勘误（见 design §11）**：① 全量 CSV 按 `linkedRowKey` 同构引入
+`giftRowKey` 重映射（Long 外键 id，非 UUID 原样透传）；
+② 顺带补齐第 158 批 `BackupRecord.toEntity()` 漏带的 `paymentGroupId`；
+③ 首次双 workflow 挂载缩进错误导致两个 run 无 jobs，`59535e90` 修复。
+
+**发版**：`526316d` Release body 写明改表 / 卸载重装 / DB 14 跳装提醒；
+push CI `47791093773` / `47793063402`、release `47793098506` 全绿，
+坚果云上传 success；按 `526316d` 比对 1017 个 blob 全一致。
+本批**改表**，装前 MUST 导出加密备份、卸载重装再导入，
+包仍用仓库内 debug 密钥签名、勿对外分发。
+
+真机 8 项仍留 `[ ]`（`docs/真机验收待确认清单.md` 第 163 批）；
+`add-gift-rebate-from-detail` 尚未归档，三批 157/158/161 已于第 162 批归档，
+另 3 个活跃 change 未动。

@@ -258,3 +258,48 @@ incomeCategoryId, counterparty, description, note, tagNames)`；
 逐项同构（含 `tagNames` 子查询），MUST NOT 手工拼装 `RecordRow`
 导致账户名 / 分类名丢失。点击由 `DetailViewModel.rowById` 取回后换
 `actionRow` + 压 `relatedStack`，不新开 NavHost 路由。
+
+
+## 11. 实施期勘误（2026-12-07，v0.2.139）
+
+### 11.1 全量 CSV 用 `giftRowKey` 重映射，不是原样透传
+
+`giftRecordId` 是 **Long 外键 id**，与 `linkedRecordId` 同构，
+与 `paymentGroupId`（UUID 字符串）不同。全量 CSV 导入会重新分配流水 id，
+直接把旧 id 写回去会指向错误流水。实现按既有 `linkedRowKey` 同构处理：
+
+```
+FullCsvCodec.SCHEMAS["records"] 表尾: ..., "paymentGroupId", "giftRowKey"
+FullCsvPlanner: giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
+                              else rowIds[r["giftRowKey"]]
+```
+
+加密备份 DTO 仍用 `giftRecordId` 原值（DTO 保留原 id），两条链路各自正确。
+`backup-restore` delta Scenario 的「原样透传、MUST NOT 套 rowKey 重映射」
+语义应读作「CSV 层按 rowKey 重映射到新 id，MUST NOT 把旧 id 硬写回去」；
+归档合并时以本节为准，MUST NOT 被读成实现偏离。
+
+### 11.2 顺带修复第 158 批 `BackupRecord.toEntity()` 漏带 `paymentGroupId`
+
+实施期核对备份链路时发现 `LedgerMappers.BackupRecord.toEntity()` 未映射
+`paymentGroupId`（`toDto()` / `toTrash()` / `toRecord()` 都有）。
+加密备份导出 → 恢复后同笔支付组关联会静默丢失。
+本批补齐该行并加代码注释留痕，属既有 bug 修正，不改任何统计口径。
+
+### 11.3 双 workflow 挂载缩进
+
+`check_gift_rebate.py` 首次挂 `.github/workflows/build.yml` / `release.yml`
+时比相邻 `python3 scripts/...` 行少 2 空格，YAML 解析失败 →
+两个 run（`47789822279` / `47789819925`）无 jobs 直接 failure。
+`59535e90` 对齐缩进后 `47791093773` / `47793063402` / `47793098506` 全绿。
+这是 workflow 语法错误，不是业务代码或静态契约的问题。
+
+### 11.4 反向展示的实现落点
+
+统一「关联记录」区块在 `RecordDetailPage`，`DetailViewModel` 产出
+四类关联的只读摘要；按 id 取回完整明细行复用
+`RecordDao.byIdForDetailRow`（列与 `pagedFiltered` 主列表 SQL 同构，
+含 `tagNames` 子查询，MUST NOT 手工拼 `RecordRow` 丢账户名 / 分类名）。
+`paymentGroupId` 反查用既有 `recordsByPaymentGroup(groupId)` 排除自身，
+不套 `byId`。原支出侧「返红包记录」用 `giftRebateLinksFor(originalId)`
+返回列表（可多条），MUST NOT 套中奖返款的 `LIMIT 1`。
