@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-EXPECTED_VERSION = "0.2.139"
+EXPECTED_VERSION = "0.2.140"
 
 
 def read_gradle_version():

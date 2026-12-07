@@ -9,6 +9,8 @@ import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
+import com.zwz.offlineledger.core.record.EditablePatch
+import com.zwz.offlineledger.core.record.EditorEntityMerge
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
@@ -636,7 +638,8 @@ class RecordEditorViewModel(
             if (duplicates > 0) return "该来源与交易编号已存在，请检查是否重复记账"
         }
 
-        val entity = RecordEntity(
+        // 第 164 批：18 个可编辑字段收进 patch；8 列关联 MUST NOT 进 patch。
+        val patch = EditablePatch(
             id = editingId ?: 0L,
             type = s.type,
             amountCents = amountCents,
@@ -657,6 +660,15 @@ class RecordEditorViewModel(
             importSource = normalizedSource.importSource,
             sourceId = normalizedSource.sourceId
         )
+        // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
+        // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。
+        val entity = if (editingId != null) {
+            val existing = recordDao.byId(editingId)
+                ?: return "流水不存在或已被删除，请返回刷新"
+            EditorEntityMerge.applyEditable(existing, patch)
+        } else {
+            EditorEntityMerge.fromNew(patch)
+        }
         return try {
             val perCents = installmentPerCents
             val periods = installmentPeriods
