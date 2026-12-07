@@ -405,3 +405,18 @@ Release body MUST NOT 写成「改表 / 卸载重装」。
 改返红包 / 退款 / 中奖返款 / 同组两条 / 非 CNY 流水的分类或时间后，
 关联、摘要、统计、币种均不变；编辑修复后重新导出加密备份与全量 CSV，
 恢复关联仍在；覆盖安装冷启动正常。
+
+
+### 12.8 实施期勘误：smart cast 与契约锚点
+
+首次 push CI 挂在 `compileDebugKotlin`：
+`RecordEditorViewModel.kt` 的 `editingId` 是 `var`（可变属性），
+Kotlin 在 `if (editingId != null)` 分支里**不做 smart cast**，
+`recordDao.byId(editingId)` 报
+「Smart cast to 'Long' is impossible, because 'editingId' is a mutable
+property that could be mutated concurrently」。
+改为显式 `recordDao.byId(editingId!!)`（分支内已判非空，安全）；
+`check_editor_preserves_links.py` 的正面锚点相应由
+`recordDao.byId(editingId)` 放宽为 `recordDao.byId(editingId`，
+兼容 `!!` 写法。`tasks §12.2` 的 `recordDao.byId(editingId)` 描述
+按本勘误读作「显式非空断言取回原实体」。

@@ -53,7 +53,7 @@ def main():
     for k in LINKS:
         if k not in merge:
             e.append("EditorEntityMerge 注释未登记关联列: " + k)
-    for k in ["val patch = EditablePatch(", "recordDao.byId(editingId)",
+    for k in ["val patch = EditablePatch(", "recordDao.byId(editingId",
               "EditorEntityMerge.applyEditable(existing, patch)",
               "EditorEntityMerge.fromNew(patch)",
               "importSource = normalizedSource.importSource",

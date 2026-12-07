@@ -663,7 +663,8 @@ class RecordEditorViewModel(
         // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
         // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。
         val entity = if (editingId != null) {
-            val existing = recordDao.byId(editingId)
+            // editingId 是可变属性，MUST 显式 !!，Kotlin 不做 smart cast。
+            val existing = recordDao.byId(editingId!!)
                 ?: return "流水不存在或已被删除，请返回刷新"
             EditorEntityMerge.applyEditable(existing, patch)
         } else {
