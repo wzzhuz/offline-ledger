@@ -181,3 +181,66 @@ Release body 沿用「零改表、同签名、可直接覆盖安装」，
   扩维度会连带改预算 / 趋势口径，超出本批范围。
 - 真机 chip 宽度、收入绿色金额对比度、深色模式红绿反转，沙盒验不了，
   列入真机清单留白。
+
+---
+
+## 7. 第 161 批实施期勘误（2026-12-07，v0.2.138）
+
+### 7.1 收入侧抵扣的分类树 MUST 是 INCOME 自身分类
+
+§2.3 初版写「复用 `StatsViewModel` 已经算好的 `costRoot` / `costChild`」
+是**错的**。核查 `LedgerRepository.recordPrizeReturn` 后确认，返款 INCOME 行
+同时带两套分类：
+
+- `categoryId` / `rootCategoryId`：使用者在返款页选的**收入分类**；
+- `costCategoryId` / `costRootCategoryId`：原成本支出的分类快照。
+
+`costByCategoryForCurrency` 的 SQL 是
+`GROUP BY costCategoryId, costRootCategoryId`，即**成本支出分类树**，
+供支出侧把成本净额扣回原分类。把它直接减到收入侧，抵扣会挂到支出分类 id 上，
+收入分类的 30 元毛额一分不减，中心 `incomeDisplay` 与切片必然对不上。
+
+**现行口径**：新增 `incomeCostByCategoryForCurrency`，按
+`GROUP BY categoryId, rootCategoryId` 聚合带成本 INCOME 行；
+抵扣规则收口到纯 JVM `engine/ShareSlicePolicy.incomeDeductions(rows, byRoot)`，
+VM 只做 DAO 行 → 纯 JVM 行的映射。`costRoot` / `costChild` 仍只服务支出侧，
+MUST NOT 混用。§2.2 的「新增 4 条 DAO」相应订正为 **5 条**（4 条收入分类聚合
++ 1 条按收入分类的带成本聚合），`IncomeCostCategoryRow` / `ShareSlicePolicy`
+一并登记。
+
+### 7.2 右上角 chip 用自绘胶囊，不用 M3 `FilterChip`
+
+`category-stats` 主 spec 与 delta 里「MUST NOT 出现 `FilterChip` 式口径标签」
+针对的是左上角「大类 / 小类」口径标签；右上角收支 chip 若也用 M3
+`FilterChip`，静态契约无法区分二者且会带回边框/大留白。实现改为
+`Box + clip + background + clickable` 自绘胶囊（选中态红/绿 14% 浅底），
+与第 127 批 `TrendMetricTab` 同一套路。
+
+### 7.3 主 spec 合并时机订正为归档轮
+
+tasks §5 的 5.1 / 5.2 / 5.3 标注为**归档轮**（阶段 5「把 delta 合并回
+specs」），与 §4 及 `reporting-ui` delta 的 REMOVED 段口径一致。
+实施轮不动主 spec，`check_stats_merge.py` 第 10 节标题清单保留
+「分类占比卡提供分类管理短跳转」；归档轮删 Requirement 时同步移除该清单项，
+MUST NOT 留下矛盾断言。
+
+### 7.4 两条静态契约的分工
+
+- `check_stats_merge.py`：第 69/70 批历史契约的整体翻转（正反锚点）、
+  第 10 节标题清单、DonutChart 指示线等既有零回归。
+- `check_share_dimension.py`：本批新增能力（枚举 / 护栏 / 5 条收入 DAO /
+  下钻 typeFilter / 语义色 / 双 workflow / 单测）的独立正反断言。
+
+两者都挂 `build.yml` 与 `release.yml`。
+
+### 7.5 已知遗留：两套 checkTotals 的 drift 与支出侧同构
+
+`incomeCheckTotal` 走 `CostNet.incomeDisplay`，用的是**全局**
+`min(Σ到账毛额, Σ成本)`；收入切片抵扣按 INCOME 自身分类分组求和
+`Σ min(组毛额, 组成本)`，且 `ChartData.netSlices` 会过滤 `<= 0` 的切片。
+多笔返款且「中奖额互相反向跨越成本」时，两者可能相差几分，
+`checkTotals` 会如实显示「合计不一致」警告卡。
+
+这与支出侧 `netTotal` 与 `costRoot/costChild` 的既有关系**完全同构**（第 150 批口径），
+不是本批引入的回归；修它要改 `CostNet.incomeDisplay` 这个全局单一真相，
+超出本批范围。真机上若出现该警告，按既有解释处理：逐笔对账以明细与账户余额为准。

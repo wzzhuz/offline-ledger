@@ -585,6 +585,27 @@ interface RecordDao {
     @Query("SELECT categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'EXPENSE' AND excludeFromStats = 0 AND yearMonth = :ym AND currencyCode = :currencyCode GROUP BY categoryId ORDER BY totalCents DESC")
     suspend fun expenseByCategoryForCurrency(ym: Int, currencyCode: String): List<CategoryTotalRow>
 
+    // ───── 第 161 批：收入侧分类占比（按 INCOME 自身分类，与支出侧四条一一同构）─────
+    @Query("SELECT rootCategoryId AS categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'INCOME' AND excludeFromStats = 0 AND yearMonth = :ym AND currencyCode = :currencyCode GROUP BY rootCategoryId ORDER BY totalCents DESC")
+    suspend fun incomeByRootForCurrency(ym: Int, currencyCode: String): List<CategoryTotalRow>
+
+    @Query("SELECT categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'INCOME' AND excludeFromStats = 0 AND yearMonth = :ym AND currencyCode = :currencyCode GROUP BY categoryId ORDER BY totalCents DESC")
+    suspend fun incomeByCategoryForCurrency(ym: Int, currencyCode: String): List<CategoryTotalRow>
+
+    @Query("SELECT rootCategoryId AS categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'INCOME' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY rootCategoryId ORDER BY totalCents DESC")
+    suspend fun incomeRootTotalsForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<CategoryTotalRow>
+
+    @Query("SELECT categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'INCOME' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY categoryId ORDER BY totalCents DESC")
+    suspend fun incomeCategoryTotalsForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<CategoryTotalRow>
+
+    /**
+     * 第 161 批：按【INCOME 自身分类】聚合的带成本行，收入侧净额抵扣的唯一来源。
+     * MUST NOT 复用 `costByCategoryForCurrency`（那条按成本支出的 costCategoryId
+     * 分组，是支出侧抵扣口径；两者是不同分类树，混用会把抵扣减到错误分类）。
+     */
+    @Query("SELECT categoryId AS categoryId, rootCategoryId AS rootCategoryId, SUM(amountCents) AS grossCents, SUM(costCents) AS costCents FROM records WHERE type = 'INCOME' AND costCents IS NOT NULL AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :cc GROUP BY categoryId, rootCategoryId")
+    suspend fun incomeCostByCategoryForCurrency(fromYm: Int, toYm: Int, cc: String): List<IncomeCostCategoryRow>
+
     @Query("SELECT yearMonth, type, SUM(amountCents) AS totalCents FROM records WHERE type IN ('EXPENSE','INCOME') AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY yearMonth, type ORDER BY yearMonth")
     suspend fun monthlyTrendForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<MonthTotalRow>
 
@@ -601,12 +622,12 @@ interface RecordDao {
     suspend fun subcategoryTotalsUnderRootForCurrency(fromYm: Int, toYm: Int, rootId: Long, currencyCode: String): List<CategoryTotalRow>
 
     /** 第 69 批：按小类下钻，一次 LEFT JOIN 取回明细行所需全部字段。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.categoryId = :categoryId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
-    suspend fun drillDownRowsForCurrency(fromYm: Int, toYm: Int, categoryId: Long, limit: Int, currencyCode: String): List<DrillRow>
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.categoryId = :categoryId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
+    suspend fun drillDownRowsForCurrency(fromYm: Int, toYm: Int, categoryId: Long, limit: Int, currencyCode: String, typeFilter: String): List<DrillRow>
 
     /** 第 69 批：按大类下钻（该大类下全部二级流水），口径与 LIMIT 同上。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type IN ('EXPENSE','INCOME') AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.rootCategoryId = :rootId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
-    suspend fun drillDownRowsForRootCurrency(fromYm: Int, toYm: Int, rootId: Long, limit: Int, currencyCode: String): List<DrillRow>
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND r.rootCategoryId = :rootId AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
+    suspend fun drillDownRowsForRootCurrency(fromYm: Int, toYm: Int, rootId: Long, limit: Int, currencyCode: String, typeFilter: String): List<DrillRow>
 
     @Query("SELECT rootCategoryId AS categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY rootCategoryId")
     suspend fun settlementByRootForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<CategoryTotalRow>
@@ -805,6 +826,14 @@ data class DayCostRow(
 /** 第 149 批：按月聚合，统计趋势线用。 */
 data class MonthCostRow(
     @androidx.room.ColumnInfo(name = "yearMonth") val yearMonth: Int,
+    @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
+    @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)
+
+/** 第 161 批：按 INCOME 自身分类聚合的带成本行，收入侧净额抵扣用。 */
+data class IncomeCostCategoryRow(
+    @androidx.room.ColumnInfo(name = "categoryId") val categoryId: Long?,
+    @androidx.room.ColumnInfo(name = "rootCategoryId") val rootCategoryId: Long?,
     @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
     @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
 )

@@ -153,3 +153,25 @@ x 沿环外缘弧分布，MUST NOT 把折点 x 固定在同一竖线；
 - **WHEN** 查看环与图例列表
 - **THEN** 中心「净收入 ¥Y」、图例金额为绿色、百分比之和为 100%
 - **AND** 指示线标签颜色与各自扇区一致，分母为 Y 而非支出合计
+
+---
+
+## 第 161 批实施期勘误（v0.2.138）
+
+上方「收入分类占比按净收入计算」里
+「`deduction(cat)` 按 `costCategoryId` / `costRootCategoryId` 分组、
+复用既有 `CostCategoryRow`」**作废**，现行口径如下：
+
+返款 INCOME 行同时带**收入分类**（`categoryId` / `rootCategoryId`，返款页所选）
+与**成本支出分类快照**（`costCategoryId` / `costRootCategoryId`）。
+收入维度 SHALL 按 `GROUP BY categoryId, rootCategoryId` 的
+`incomeCostByCategoryForCurrency` 聚合带成本 INCOME 行，
+`deduction(cat) = Σ min(grossCents, costCents)` 按 INCOME 自身分类分组；
+抵扣规则 SHALL 收口到纯 JVM `engine/ShareSlicePolicy.incomeDeductions(rows, byRoot)`，
+`StatsViewModel` SHALL 只做 DAO 行到纯 JVM 行的映射。
+`costByCategoryForCurrency`（按成本分类分组）仍只服务支出侧，
+MUST NOT 减到收入侧，否则抵扣挂错分类、中心与切片合计必然不一致。
+
+收入侧 DAO SHALL 为 5 条：4 条收入分类聚合（月 / 区间 × 大类 / 小类）
++ 1 条按收入分类的带成本聚合。右上角切换 SHALL 用自绘胶囊 chip，
+MUST NOT 用 M3 `FilterChip`（与左上角「大类 / 小类」口径标签的既有禁令冲突）。

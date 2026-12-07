@@ -268,7 +268,6 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 // DetailViewModel 的 filterBy* 方法保留，供明细侧两个进行中 change 使用。
                 StatsScreen(
                     refreshTick = refreshTick,
-                    onOpenCategories = { navController.navigate("categories") },
                     onEditRecord = { rid -> openEditor(rid) }
                 )
             }

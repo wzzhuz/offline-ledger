@@ -60,16 +60,59 @@ def main():
         errors.append("StatsScreen 缺既有周期 / 币种切换")
 
     # 2. 分类占比卡只做分类 + 第 70 批「文本 + 独立图标」标题
+    #    第 161 批：右上角由使用者显式改成单枚「支出 ⇌ / 收入 ⇌」切换 chip，
+    #    「分类管理 ›」短跳转删除，正面/反面锚点整体翻转（旧口径进反面）。
     for key in ("CategoryShareCard(", "OtherRankCard(", '"大类"', '"小类"',
                 "SwitchLevelIcon()", "StatsCard {", '"收款方 ⇄"', '"账户 ⇄"',
-                "分类管理 ›", "合计不一致"):
+                "合计不一致", '"支出 ⇌"', '"收入 ⇌"',
+                "ShareDimension.INCOME", "setShareDimension",
+                "incomeRootSlices", "incomeTotalsCheck", "amountColor"):
         if key not in stats:
-            errors.append("StatsScreen 缺第 69/70 批要素: " + key)
-    # 第 70 批：文本里 MUST NOT 再带 ⇄、MUST NOT 出现支出切换按钮或蓝底 Tab。
-    for key in ('"按大类 ⇄"', '"按小类 ⇄"', '"支出 ⇌"', '"分析"', '"概览"',
+            errors.append("StatsScreen 缺第 69/70/161 批要素: " + key)
+    for key in ('"按大类 ⇄"', '"按小类 ⇄"', '"分析"', '"概览"',
                 "StatsHeader(", "TabRow("):
         if key in stats:
             errors.append("第 70 批不加回项残留: " + key)
+    # 分类占比卡函数体内 MUST NOT 用下拉框做收支切换（⋮ 菜单的 DropdownMenu 在第 125 批，不受此限）。
+    share_body = stats.split("private fun CategoryShareCard(", 1)[-1].split(
+        "/* ③", 1)[0]
+    if "DropdownMenu(" in share_body or "TabRow(" in share_body:
+        errors.append("分类占比卡仍用下拉框 / 两枚 Tab 做维度切换")
+    # 第 161 批反面：旧短跳转 / 旧跨 Tab 参数 / 硬编码中心 / 两枚 Tab 不得回来。
+    for key in ("分类管理 ›", "onOpenCategories",
+                'centerLabel = "净支出"', 'centerLabel = "净收入"',
+                "totalCents = state.netExpenseCents"):
+        if key in stats:
+            errors.append("第 161 批旧口径残留: " + key)
+    if stats.count('"支出 ⇌"') != 1 or stats.count('"收入 ⇌"') != 1:
+        errors.append("第 161 批：右上切换 chip 的两种文案各应恰好 1 处（单枚 chip）")
+    # 下钻 SQL MUST 按维度单类型过滤，MUST NOT 再 IN 两种 type。
+    for fn in ("drillDownRowsForCurrency", "drillDownRowsForRootCurrency"):
+        i = dao.find("fun " + fn)
+        if i < 0:
+            errors.append("缺下钻查询 " + fn); continue
+        q = dao[dao.rfind("@Query", 0, i):i]
+        if "r.type = :typeFilter" not in q or "IN ('EXPENSE','INCOME')" in q:
+            errors.append("第 161 批：下钻 %s 未按维度单类型过滤" % fn)
+    # 收入侧 MUST 有独立聚合，且按 INCOME 自身分类（不是成本分类）。
+    for key in ("incomeByRootForCurrency", "incomeByCategoryForCurrency",
+                "incomeRootTotalsForCurrency", "incomeCategoryTotalsForCurrency",
+                "incomeCostByCategoryForCurrency", "IncomeCostCategoryRow"):
+        if key not in dao:
+            errors.append("RecordDao 缺第 161 批收入聚合: " + key)
+    for key in ("incomeDeductRoot", "incomeDeductChild",
+                "ChartData.checkTotals(incomeRoots, incomeChildren, incomeCheckTotal)",
+                "CostNet.incomeDisplay", "shareDimension.type",
+                "ShareSlicePolicy.incomeDeductions", "ShareSlicePolicy.incomeTotal",
+                "ShareDimension.EXPENSE"):
+        if key not in vm:
+            errors.append("StatsViewModel 缺第 161 批收入维度要素: " + key)
+    if "incomeRootSlices = roots" in vm or "incomeChildSlices = children" in vm:
+        errors.append("第 161 批：收入切片 MUST NOT 复用支出切片")
+    if "amountColor: Color = LedgerColors.ExpenseRed" not in donut or "color = amountColor" not in donut:
+        errors.append("DonutChart 缺第 161 批金额语义色参数")
+    if 'onOpenCategories' in ledger:
+        errors.append("LedgerApp 仍传 onOpenCategories")
     for key in ("CategoryInsightCard", "RankInsightCard", "RankDim",
                 "expandableIds", "onChildClick"):
         if key in stats or key in donut:
@@ -284,6 +327,8 @@ def main():
     #     且归档副本仍在；顺带锁住第 72 批径向折点已进主 spec。
     titles = [
         "统计页落地月年切换与三种图表",
+        # 第 161 批归档轮：本条按 delta REMOVED 从主 spec 删除后，
+        # MUST 同步从本清单移除，否则「SHALL 提供」与「SHALL NOT」矛盾。
         "分类占比卡提供分类管理短跳转",
         "分类全量选择器采用分组 chips 且不用下拉框",
         "环形图支持一级与二级切换并落地三级下钻",

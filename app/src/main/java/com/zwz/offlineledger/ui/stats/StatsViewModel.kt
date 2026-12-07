@@ -19,6 +19,7 @@ import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.engine.InsightData
 import com.zwz.offlineledger.engine.SettlementNet
 import com.zwz.offlineledger.engine.CostNet
+import com.zwz.offlineledger.engine.ShareSlicePolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,8 @@ data class StatsUiState(
     /** 第 146 批：多年视图年数，页面内 state（重启回 5），不进备份 DTO。 */
     val multiYearCount: Int = 5,
     val sliceLevel: SliceLevel = SliceLevel.ROOT,
+    /** 第 161 批：分类占比卡收支维度，默认支出；不写 prefs / 备份 DTO，冷启动回默认。 */
+    val shareDimension: ShareDimension = ShareDimension.EXPENSE,
     /** 阶段 6c-1：当前币种；默认必须选中一个具体币种，不提供「全部」混算选项。 */
     val currencyCode: String = LedgerCurrency.DEFAULT,
     val currencies: List<String> = listOf(LedgerCurrency.DEFAULT),
@@ -60,6 +63,10 @@ data class StatsUiState(
     val rootSlices: List<ChartSlice> = emptyList(),
     val childSlices: List<ChartSlice> = emptyList(),
     val totalsCheck: ChartData.TotalsCheck? = null,
+    /** 第 161 批：收入侧两套切片与独立合计校验，MUST NOT 与支出切片混用。 */
+    val incomeRootSlices: List<ChartSlice> = emptyList(),
+    val incomeChildSlices: List<ChartSlice> = emptyList(),
+    val incomeTotalsCheck: ChartData.TotalsCheck? = null,
     val daily: List<ChartData.DailyPoint> = emptyList(),
     val monthly: List<ChartData.MonthPoint> = emptyList(),
     /** 第 23 批逐年汇总；第 146 批起年数由 multiYearCount 决定。 */
@@ -152,6 +159,19 @@ class StatsViewModel(
         _state.value = _state.value.copy(sliceLevel = level, drillRootId = null)
     }
 
+    /**
+     * 第 161 批：只切收支维度。MUST NOT 重置周期 / 币种 / 大类小类 / 趋势指标；
+     * 两套切片在 reload 时已一并算好，切换无需重查；关掉旧维度残留的下钻 sheet。
+     */
+    fun setShareDimension(dimension: ShareDimension) {
+        if (dimension == _state.value.shareDimension) return
+        _state.value = _state.value.copy(
+            shareDimension = dimension,
+            drillRootId = null, drillChildren = emptyList(),
+            drillCategoryId = null, drillRows = emptyList()
+        )
+    }
+
     fun setCurrency(code: String) {
         if (code == _state.value.currencyCode) return
         _state.value = _state.value.copy(currencyCode = code, drillRootId = null)
@@ -196,7 +216,9 @@ class StatsViewModel(
         val (from, to) = range(s)
         viewModelScope.launch {
             val name = categoryName(categoryId)
-            val rows = recordDao.drillDownRowsForCurrency(from, to, categoryId, 100, s.currencyCode)
+            val rows = recordDao.drillDownRowsForCurrency(
+                from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+            )
             _state.value = _state.value.copy(
                 drillCategoryId = categoryId, drillCategoryName = name, drillRows = rows
             )
@@ -214,9 +236,13 @@ class StatsViewModel(
         val (from, to) = range(s)
         viewModelScope.launch {
             val rows = if (isRoot) {
-                recordDao.drillDownRowsForRootCurrency(from, to, categoryId, 100, s.currencyCode)
+                recordDao.drillDownRowsForRootCurrency(
+                    from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+                )
             } else {
-                recordDao.drillDownRowsForCurrency(from, to, categoryId, 100, s.currencyCode)
+                recordDao.drillDownRowsForCurrency(
+                    from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+                )
             }
             _state.value = _state.value.copy(
                 drillRootId = null, drillChildren = emptyList(),
@@ -285,6 +311,21 @@ class StatsViewModel(
                     .map { r -> r.categoryId to r.totalCents }
             }
 
+            // ───── 第 161 批：收入侧分类切片（与支出侧同构，但分类来自 INCOME 自身）─────
+            val incomeRootRows: List<Pair<Long, Long>>
+            val incomeChildRows: List<Pair<Long, Long>>
+            if (s.mode == StatsMode.MONTH) {
+                incomeRootRows = recordDao.incomeByRootForCurrency(s.yearMonth, cc)
+                    .map { r -> r.categoryId to r.totalCents }
+                incomeChildRows = recordDao.incomeByCategoryForCurrency(s.yearMonth, cc)
+                    .map { r -> r.categoryId to r.totalCents }
+            } else {
+                incomeRootRows = recordDao.incomeRootTotalsForCurrency(from, to, cc)
+                    .map { r -> r.categoryId to r.totalCents }
+                incomeChildRows = recordDao.incomeCategoryTotalsForCurrency(from, to, cc)
+                    .map { r -> r.categoryId to r.totalCents }
+            }
+
             val settleRoot = recordDao.settlementByRootForCurrency(from, to, cc)
                 .associate { it.categoryId to it.totalCents }
             val settleChild = recordDao.settlementByCategoryForCurrency(from, to, cc)
@@ -326,6 +367,31 @@ class StatsViewModel(
             val roots = ChartData.netSlices(toSlices(rootRows, nameOf, colorOf), rootDeductions)
             val children = ChartData.netSlices(toSlices(childRows, nameOfChild, colorOf), childDeductions)
             val check = ChartData.checkTotals(roots, children, netTotal)
+
+            // ───── 第 161 批：收入侧净额切片 ─────
+            // 带成本 INCOME 行的「本金覆盖额」按【INCOME 自身分类】分组，
+            // MUST NOT 复用支出侧 costRoot / costChild（那条按 costCategoryId 分组，
+            // 是成本支出的分类树，减到收入侧会把抵扣挂到错误分类）。
+            // SETTLEMENT 抵扣 MUST NOT 进收入侧：退款只冲减支出。
+            val incomeCostRows = recordDao.incomeCostByCategoryForCurrency(from, to, cc)
+                .map { r ->
+                    ShareSlicePolicy.IncomeCostRow(
+                        r.categoryId, r.rootCategoryId, r.grossCents, r.costCents
+                    )
+                }
+            // 抵扣规则收口在纯 JVM ShareSlicePolicy，MUST NOT 在 ViewModel 里各写一份。
+            val incomeDeductRoot = ShareSlicePolicy.incomeDeductions(incomeCostRows, byRoot = true)
+            val incomeDeductChild = ShareSlicePolicy.incomeDeductions(incomeCostRows, byRoot = false)
+            val incomeCheckTotal = ShareSlicePolicy.incomeTotal(
+                totalIncome, costTotals.grossCents, costTotals.costCents
+            )
+            val incomeRoots = ChartData.netSlices(
+                toSlices(incomeRootRows, nameOf, colorOf), incomeDeductRoot
+            )
+            val incomeChildren = ChartData.netSlices(
+                toSlices(incomeChildRows, nameOfChild, colorOf), incomeDeductChild
+            )
+            val incomeCheck = ChartData.checkTotals(incomeRoots, incomeChildren, incomeCheckTotal)
 
             // 第 27 批：排行卡「点一级展开二级」复用已有 childSlices 聚合，
             // 按 CategoryEntity.parentId 归组；不新增 DAO 查询、不改统计口径。
@@ -518,6 +584,9 @@ class StatsViewModel(
                 rootSlices = roots,
                 childSlices = children,
                 totalsCheck = check,
+                incomeRootSlices = incomeRoots,
+                incomeChildSlices = incomeChildren,
+                incomeTotalsCheck = incomeCheck,
                 daily = daily,
                 monthly = monthly,
                 yearly = yearly,

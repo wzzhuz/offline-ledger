@@ -92,7 +92,6 @@ private enum class OtherDim { COUNTERPARTY, ACCOUNT }
 @Composable
 fun StatsScreen(
     refreshTick: Int = 0,
-    onOpenCategories: () -> Unit = {},
     onEditRecord: (Long) -> Unit = {}
 ) {
     // 第 69 批 Q6A：三个跨 Tab 回调全部删除，统计页不再向明细 VM 注入状态。
@@ -216,13 +215,16 @@ fun StatsScreen(
             )
         }
 
-        val check = state.totalsCheck
+        // 第 161 批：合计校验按当前维度取对应那份，MUST NOT 用支出 check 报收入漂移。
+        val check = if (state.shareDimension == ShareDimension.INCOME)
+            state.incomeTotalsCheck else state.totalsCheck
         if (check != null && !check.consistent) {
             StatsCard {
                 Text(
                     text = "⚠ 合计不一致：一级 " + formatCents(check.rootCents) +
                         " / 二级 " + formatCents(check.childCents) +
-                        " / 总净支出 " + formatCents(check.totalCents) +
+                        " / 总" + (if (state.shareDimension == ShareDimension.INCOME) "净收入" else "净支出") +
+                        " " + formatCents(check.totalCents) +
                         "，差额 " + check.driftCents + " 分",
                     color = LedgerColors.ExpenseRed,
                     style = MaterialTheme.typography.bodySmall,
@@ -248,7 +250,7 @@ fun StatsScreen(
                 },
                 yLabels = { max -> yLabels(max) }
             )
-            CategoryShareCard(state = state, vm = vm, onOpenCategories = onOpenCategories)
+            CategoryShareCard(state = state, vm = vm)
             OtherRankCard(state = state, dim = otherDim, onDim = { otherDim = it })
             TagRankCard(state = state, refreshTick = refreshTick)
             if (state.mode == StatsMode.YEAR) {
@@ -486,11 +488,13 @@ private fun MiniBar(ratio: Float, isOver: Boolean) {
 @Composable
 private fun CategoryShareCard(
     state: StatsUiState,
-    vm: StatsViewModel,
-    onOpenCategories: () -> Unit
+    vm: StatsViewModel
 ) {
+    // 第 161 批：按收支维度取对应那份切片，MUST NOT 在同一张环里混两份数据。
+    val isIncome = state.shareDimension == ShareDimension.INCOME
     val slices = if (state.sliceLevel == SliceLevel.ROOT)
-        state.rootSlices else state.childSlices
+        (if (isIncome) state.incomeRootSlices else state.rootSlices)
+    else (if (isIncome) state.incomeChildSlices else state.childSlices)
     val isRoot = state.sliceLevel == SliceLevel.ROOT
     val sectors = ChartData.sectors(slices)
     val categoryIds: List<Long?> = slices.map { it.id }
@@ -511,7 +515,9 @@ private fun CategoryShareCard(
             ) {
                 // 第 70 批：一羽式「蓝色竖条 + 纯文本口径 + 独立切换图标」。
                 // 文本只写「大类 / 小类」，切换交给旁边单独的图标按钮，
-                // MUST NOT 把 ⇄ 拼进 chip 文本，也 MUST NOT 加「支出 ⇌」按钮。
+                // MUST NOT 把 ⇄ 拼进 chip 文本。
+                // 第 161 批：使用者显式提出右上收支切换，右上角改单枚 chip；
+                // 这与左上角「大类 / 小类」是两个独立维度，互不重置。
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
@@ -543,16 +549,34 @@ private fun CategoryShareCard(
                         SwitchLevelIcon()
                     }
                 }
-                TextButton(onClick = onOpenCategories) {
-                    Text("分类管理 ›", style = MaterialTheme.typography.labelSmall)
+                // 第 161 批：单枚「支出 ⇌ / 收入 ⇌」切换 chip（使用者 2026-12-07 定）。
+                // 分类管理功能收归设置页一级卡，MUST NOT 在此留第二个入口。
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isIncome) LedgerColors.IncomeGreen.copy(alpha = 0.14f)
+                            else LedgerColors.ExpenseRed.copy(alpha = 0.14f)
+                        )
+                        .clickable { vm.setShareDimension(state.shareDimension.toggled) }
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isIncome) "收入 ⇌" else "支出 ⇌",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isIncome) LedgerColors.IncomeGreen else LedgerColors.ExpenseRed
+                    )
                 }
             }
             DonutChart(
                 sectors = sectors,
-                totalCents = state.netExpenseCents,
-                centerLabel = "净支出",
+                totalCents = if (isIncome) state.totalIncomeCents else state.netExpenseCents,
+                centerLabel = if (isIncome) "净收入" else "净支出",
                 onSectorClick = { i -> openAt(i) },
-                categoryIds = categoryIds
+                categoryIds = categoryIds,
+                amountColor = if (isIncome) LedgerColors.IncomeGreen else LedgerColors.ExpenseRed
             )
             Text(
                 text = "点扇区或图例看该分类流水（页内展示，不跳明细页）",

@@ -4341,3 +4341,16 @@ DB 14→15，沿用稳定版前不注册 Migration 口径，装前导出备份�
 
 第 160 批发版（2026-12-06）：`dd2fc5a`，push CI `47654194311` 与
 release `47654847045` 全绿，产物 `v0.2.137` 3.61 MiB 已传坚果云。
+
+第 161 批（2026-12-07，v0.2.138）：使用者真机对照一羽后，把统计页
+分类占比卡右上角「分类管理 ›」短跳转换成单枚「支出 ⇌ / 收入 ⇌」切换 chip，
+默认支出；功能由设置页既有「分类管理」一级卡承担。收入侧新增 5 条只读聚合
+（4 条收入分类 + 1 条按 INCOME 自身分类的带成本聚合），抵扣规则收口到纯 JVM
+`engine/ShareSlicePolicy`，环中心仍走 `CostNet.incomeDisplay` 单一真相；
+两套切片各跑 `ChartData.checkTotals`，SETTLEMENT 抵扣 MUST NOT 进收入侧。
+下钻 SQL 改 `r.type = :typeFilter` 按维度单类型收口，`LIMIT 100` 与页内 sheet 零改动。
+既有 6 条收支聚合 SQL / `StatRules` / `SettlementNet` / `CostNet` /
+`ChartData.netSlices` / 表结构 / 备份与 CSV 格式 / 4 Tab 全部零改动；
+`check_stats_merge.py` 正反锚点整体翻转，新增 `check_share_dimension.py` 挂双 workflow。
+零改表（DB 15）同签名，`v0.2.137` 及之后可直接覆盖安装；
+从 `v0.2.134`（DB 14）跳装会开库失败，Release body MUST 写明。

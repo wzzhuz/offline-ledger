@@ -130,6 +130,7 @@ jobs:
           python3 scripts/check_screenshot_ocr.py
           python3 scripts/check_settlement_time.py
           python3 scripts/check_wallet_offset.py
+          python3 scripts/check_share_dimension.py
           python3 scripts/check_firefly_mapping.py
 
       - name: 校验固定签名密钥存在
@@ -419,6 +420,10 @@ jobs:
               echo "- ⚠️ 本批改表（DB 14→15）：装前 MUST 先导出加密备份"
               echo "- 覆盖安装会开库失败，需卸载重装后再导入备份恢复"
               echo "- 与历次包同签名，卸载前的数据由备份带走，不会凭空丢失"
+            elif [ "$TAG" = "v0.2.138" ]; then
+              echo "- 本批零改表（DB 15）：从 v0.2.135 及之后可直接覆盖安装，数据不丢"
+              echo "- ⚠️ 若仍停留在 v0.2.134（DB 14）请勿直接跳装：会开库失败"
+              echo "- 需先装 v0.2.135+，或卸载重装后再导入加密备份恢复"
             else
               echo "- 本批零改表：可直接覆盖安装，与历次包同签名、数据不丢"
             fi

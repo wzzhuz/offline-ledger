@@ -16,10 +16,10 @@
 
 新增 `check_share_dimension.py` SHALL 挂
 `.github/workflows/build.yml` 与 `release.yml` 双 workflow：
-正面 MUST 锁 4 条收入分类 DAO 的 `type = 'INCOME' AND excludeFromStats = 0`、
-`shareDimension` 默认 EXPENSE、`CostNet.incomeDisplay` 中心、
+正面 MUST 锁 5 条收入侧 DAO（4 条收入分类聚合 + 1 条按收入分类的带成本聚合）的 `type = 'INCOME' AND excludeFromStats = 0`、
+`shareDimension` 默认 EXPENSE、`ShareSlicePolicy` 纯 JVM 护栏、`incomeDisplay` 中心、
 `amountColor = LedgerColors.IncomeGreen`、下钻 `typeFilter`；
-反面 MUST 主动拦「收入切片复用支出查询」「收入侧减 SETTLEMENT 抵扣」
+反面 MUST 主动拦「收入切片复用支出查询」「收入侧按成本分类分组」「收入侧减 SETTLEMENT 抵扣」
 「`typeFilter` 缺失」「改动既有 6 条收支聚合 SQL」。
 
 `check_archive_state.py` 白名单 SHALL 登记

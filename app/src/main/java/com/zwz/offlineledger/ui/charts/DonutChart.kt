@@ -68,6 +68,9 @@ fun DonutChart(
     centerLabel: String,
     onSectorClick: (Int) -> Unit,
     categoryIds: List<Long?> = emptyList(),
+    /** 第 161 批：图例金额语义色，支出侧默认红、收入侧传绿；
+     *  传 LedgerColors 常量而非硬编码值，applyReverseColors 反转开关自动跟随。 */
+    amountColor: Color = LedgerColors.ExpenseRed,
     modifier: Modifier = Modifier
 ) {
     val chartHeight = 250.dp
@@ -309,7 +312,7 @@ fun DonutChart(
                         Text(
                             text = "¥" + formatCents(row.cents),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = LedgerColors.ExpenseRed,
+                            color = amountColor,
                             maxLines = 1
                         )
                     }
