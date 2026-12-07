@@ -41,11 +41,11 @@
 > 与 design §4、reporting-ui delta REMOVED 段口径一致；实施轮不动主 spec，
 > 避免「changes/ 描述将发生、specs/ 描述现在」被提前改写。
 
-- [ ] 5.1（归档轮）`category-stats` 两条含「MUST NOT 右上支出 ⇌」的
+- [x] 5.1（归档轮）`category-stats` 两条含「MUST NOT 右上支出 ⇌」的
        Requirement 按 delta MODIFIED 改写，并追加「第 161 批修订」留痕
-- [ ] 5.2（归档轮）`reporting-ui` 主 spec「分类占比卡提供分类管理短跳转」
+- [x] 5.2（归档轮）`reporting-ui` 主 spec「分类占比卡提供分类管理短跳转」
        按 delta REMOVED 删除整条 Requirement 与两个 Scenario
-- [ ] 5.3（归档轮）`check_stats_merge.py` 第 10 节主 spec 标题清单同步移除该条
+- [x] 5.3（归档轮）`check_stats_merge.py` 第 10 节主 spec 标题清单同步移除该条
 - [x] 5.4 纯 JVM 单测覆盖：收入切片抵扣 / 钳制 / 两套合计 / 维度枚举切换
 - [x] 5.5 零改表：`AppDatabase.version = 15`、`Migrations.ALL` 零改动；
        备份 DTO / 全量 CSV 格式零改动（本批不碰）
@@ -76,3 +76,13 @@
 - 蓝底 `StatsHeader` /「分析 / 概览」双 Tab → 第 69/70 批已否决，不借本批回潮
 - 改 `SettlementNet` / `CostNet` / 6 条收支聚合 SQL / 表结构 / 备份格式 → 全部零改动
 - 5 个活跃 change（含 157 / 158 两批未归档）→ 本批不动
+
+
+## 9. 归档（2026-12-07，第 162 批）
+
+- [x] 9.1 使用者「157 / 158 / 161 可以归档」，按第 140/150/151 批口径做**组级确认**
+      （非逐条点验）；本文件随 change 移入 `archive/2026-12-07-*`
+- [x] 9.2 7 项真机清单（§7）保持 `[ ]`：`v0.2.138` 装到手机后的 chip 手感、
+      深色反转对比度、收入下钻等仍待使用者持续观察，CI 全绿不替代真机
+- [x] 9.3 delta 逐条合入 6 个主 spec；REMOVED 标题从 reporting-ui 删除；
+      `check_stats_merge.py` 第 10 节标题清单与锚点同步翻转

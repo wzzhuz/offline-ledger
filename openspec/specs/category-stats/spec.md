@@ -274,90 +274,57 @@ SHALL 回退 `CategoryIcon` 中性圆 + 首字，页面 MUST NOT 有空白格、
 统计页分类占比卡 SHALL 提供「大类 / 小类」切换，一级口径 SHALL 走
 `GROUP BY rootCategoryId`，二级口径 SHALL 走 `GROUP BY categoryId`，
 两者 SHALL 按金额降序展示占比与具体金额。
-**第 70 批改法**：卡片左上角 SHALL 为「蓝色竖条 + **纯文本**『大类』/『小类』
-+ **独立的可点切换图标**」三部分；文本 MUST 只写口径名，
-MUST NOT 把 ⇄ 拼进文本或 FilterChip 里，切换 MUST 由旁边单独的图标按钮承担
-（一羽真机图 1/2/3 的 `▌大类 ⇌` / `▌小类 ⇌`）。
-**第 71 批**：那个独立图标 SHALL 是**半箭头**造型（形如 `⇌`）——
-上箭头只有上半个尖（一条横线 + 右端一条「左上→右端点」斜线）、
-下箭头只有下半个尖（一条横线 + 左端一条「右下→左端点」斜线），
-MUST NOT 再用上下两条斜线拼成完整三角箭头（第 70 批那个太"实"）。
-图标 SHALL 用 Canvas `drawLine` 自绘，零新增依赖 / 零资源 / 零实验性 API。
-**第 72 批**：按真机对比，上一版 20dp 图标 / 2f 线宽 / 饱和蓝 / 32dp 按钮盒
-「太大、太丑、很突兀」，与粗体口径文字视觉重量失衡。本批 SHALL 改为
-**14dp 图标 / 1.2f 线宽 / `CategoryHeaderBlue` 55% 透明浅蓝灰 / 24dp 按钮盒**，
-紧贴「大类 / 小类」文字（无额外起始间距），做成一羽那种不抢标题的细小标记；
-半箭头形状 MUST 保持不变。MUST NOT 放大回 20dp、MUST NOT 用饱和蓝、
-MUST NOT 加回 32dp 包围盒。
-MUST NOT 新增右上「支出 ⇌」类按钮（使用者未要求，且第 69 批已因加戏返工）。
-MUST NOT 用两枚 FilterChip，MUST NOT 在「大类」口径下提供一级行「⌄」内联展开二级
-（要看小类 MUST 直接点切换图标）。
+左上角 SHALL 为「蓝色竖条 + **纯文本**『大类』/『小类』+
+**独立的可点切换图标**」三部分；文本 MUST 只写口径名，
+MUST NOT 把 ⇄ 拼进文本或 `FilterChip` 里。
+该独立图标 SHALL 是**半箭头**造型（上箭头只有上半个尖、下箭头只有下半个尖），
+用 Canvas `drawLine` 自绘，零新增依赖 / 零资源 / 零实验性 API；
+尺寸 SHALL 为 14dp 图标 / 1.2f 线宽 / `CategoryHeaderBlue` 55% 透明浅蓝灰 /
+24dp 按钮盒，紧贴口径文字，MUST NOT 放大回 20dp 或用饱和蓝。
+
+**第 161 批修订**：卡片右上角 SHALL 提供单枚「支出 ⇌」/「收入 ⇌」切换 chip，
+默认支出；切换维度 SHALL 换用对应维度的切片与中心合计，
+MUST NOT 重置大类 / 小类口径、周期或币种。
+MUST NOT 用两枚并列 Tab、蓝底 `StatsHeader` 或「分析 / 概览」双 Tab；
+MUST NOT 在「大类」口径下提供一级行「⌄」内联展开二级。
 分类占比卡 SHALL 只承载分类维度，收款方 / 账户 MUST 拆回独立默认折叠卡，
 MUST NOT 混进本卡、MUST NOT 用维度 chip 在本卡内切换。
-环形图与图例列表 SHALL 在这张卡内同时可见、共享同一份净支出切片数据，
+环形图与图例列表 SHALL 在这张卡内同时可见、共享**当前维度**的同一份切片数据，
 MUST NOT 出现两个不一致的合计；MUST NOT 用互斥切换 chip 让两者二选一。
 排行 SHALL 由图例列表承担，每一条 SHALL 由带唯一统计口径的只读 SQL 聚合得出。
 点击一级扇区 / 图例行 SHALL 按 `rootCategoryId` 查该大类下全部流水，
 点击二级扇区 / 图例行 SHALL 按 `categoryId` 查该分类流水，
 两者 SHALL 以**统计页内底部 sheet** 按明细页行样式展示，
-MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入状态。
+MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入状态；
+下钻 SHALL 按当前维度只查对应 `type`（见本批 ADDED）。
 扇区点击与图例整行点击（触摸区 ≥40dp）SHALL 共用同一个回调；
-「分类管理 ›」入口 SHALL 保留。
-环中心 SHALL 统一写「净支出 ¥X」。
-**第 70 批新增 / 第 72 批订正**：环形图 SHALL 为每个扇区绘制环外指示线
-（见本 change ADDED），由**径向短线 + 严格水平折线 + 端点小圆点**组成，
-末端标注「分类名 百分比」，颜色 SHALL 与该扇区一致；
-折点 MUST 沿各扇区自身中点角径向延伸（MUST NOT 把折点 x 固定在同一竖线上，
-否则多扇区会扇形汇聚成交错），同侧标签 MUST 随角度有序、不互相重叠。
-既有 6 条收支聚合 SQL、`ChartData.netSlices`、`colorHex` 与
-「分类支出占比按净支出计算」MUST NOT 改动。
+「分类管理 ›」入口 SHALL 删除（功能收归设置页一级卡）。
+环中心 SHALL 按维度写「净支出 ¥X」或「净收入 ¥Y」，
+MUST NOT 再硬编码「净支出」。
+环外指示线 SHALL 由**径向短线 + 严格水平折线 + 端点小圆点**组成，
+折点沿各扇区自身中点角径向延伸，同侧标签按 y 排序并下推错开，
+末端标注「分类名 百分比」，颜色与该扇区一致。
+既有 6 条收支聚合 SQL、`ChartData.netSlices`、`colorHex`、
+「分类支出占比按净支出计算」与「分类维度按 deduction 抵扣」
+MUST NOT 改动。
 
-#### Scenario: 文本与半箭头图标分离
+**理由**：第 70 批「不加回右上支出 ⇌」是当时的范围收窄；使用者
+2026-12-07 显式提出收支切换后，右上控件与环中心文案 MUST 一起翻转，
+半箭头口径图标 / 指示线 / 页内下钻等已验证能力 MUST 原样保留。
 
-- **GIVEN** 分类占比卡停在「大类」
-- **WHEN** 查看左上角
-- **THEN** 显示蓝色竖条 + 粗体「大类」文本 + 旁边一个独立的半箭头 `⇌` 图标按钮
-- **AND** 上箭头只有上半个尖、下箭头只有下半个尖，不是完整三角箭头
-- **AND** 文本里没有 ⇄、没有 chip 边框、没有右上「支出 ⇌」按钮
+#### Scenario: 维度切换不破坏口径切换
 
-#### Scenario: 图标小细淡不抢标题
+- **GIVEN** 停在「大类」+ 收入维度
+- **WHEN** 点左上角半箭头切到「小类」
+- **THEN** 仍停在收入维度，环与图例按 `categoryId` 重算
+- **AND** 右上角仍显示「收入 ⇌」
 
-- **GIVEN** 分类占比卡停在「小类」
-- **WHEN** 对比一羽真机图与我们的标题栏
-- **THEN** 切换图标为 14dp、1.2f 细线、浅蓝灰（`CategoryHeaderBlue` 55%）、
-  24dp 按钮盒，紧贴「小类」文字右侧
-- **AND** 视觉重量与口径文字接近，MUST NOT 是 20dp 饱和蓝粗线大箭头
-- **AND** 仍可点且点击行为不变（切到大类）
+#### Scenario: 右上角只有一个切换控件
 
-#### Scenario: 点图标切口径
-
-- **WHEN** 点那个独立图标
-- **THEN** 切到「小类」，环与图例列表按 `categoryId` 聚合
-- **AND** 合计与一级口径相等，卡片内没有第二枚口径 chip、没有「⌄」
-
-#### Scenario: 点一级看该大类流水
-
-- **GIVEN** 「大类」口径下「餐饮」为最大扇区
-- **WHEN** 点「餐饮」扇区或图例行
-- **THEN** 统计页内弹出底部 sheet，按 `rootCategoryId` 显示该大类全部流水
-- **AND** 不切换 Tab、不写明细筛选
-
-#### Scenario: 指示线标注每个扇区
-
-- **WHEN** 环上有 4 个扇区
-- **THEN** 每个扇区都有一条同色指示线，末端写「名称 百分比」
-- **AND** 同一侧的标签上下错开，不与环重叠
-
-#### Scenario: 三维度不混卡
-
-- **WHEN** 查看分类占比卡
-- **THEN** 卡内只有分类维度，收款方 / 账户在另一张默认折叠卡上
-
-#### Scenario: 排行按当前币种
-
-- **GIVEN** 账本含 CNY 与 HKD 两类支出、当前选中 CNY
-- **WHEN** 查看收款方 / 账户折叠卡
-- **THEN** 只统计 CNY，MUST NOT 跨币种混算
+- **GIVEN** 分类占比卡
+- **WHEN** 查看标题行
+- **THEN** 左上角是半箭头口径图标、右上角是单枚「支出 ⇌」/「收入 ⇌」chip
+- **AND** 没有「分类管理 ›」、没有两枚 Tab、没有蓝底身份区
 
 ### Requirement: 合计一致性在 UI 与单测双保险
 
@@ -1218,137 +1185,32 @@ MUST NOT 换行撑高格子、MUST NOT 改共用格高；点格仍 SHALL 立即�
 
 统计页 SHALL 用**单张**「分类占比」卡同时承载环形图与分类排行，
 MUST NOT 再挂载独立的「分类排行」卡，也 MUST NOT 把收款方 / 账户混进本卡。
-卡片左上角 SHALL 为「蓝色竖条 + 纯文本『大类』/『小类』 + 独立切换图标按钮」，
-标题右侧 SHALL 保留「分类管理 ›」；MUST NOT 出现 FilterChip 式口径标签、
-维度 chip、一级行「⌄」或右上「支出 ⇌」按钮。
+卡片左上角 SHALL 为「蓝色竖条 + 纯文本『大类』/『小类』+ 独立切换图标按钮」；
+标题右侧 SHALL 为**单枚**「支出 ⇌」/「收入 ⇌」切换 chip（第 161 批），
+MUST NOT 出现 `FilterChip` 式口径标签、维度 chip、一级行「⌄」、
+「分类管理 ›」或两枚并列 Tab。
 环与图例列表 SHALL 同时可见，允许纵向滚动。
-环中心 SHALL 统一写「净支出 ¥X」，由 `state.netExpenseCents` 提供。
-**第 70 批新增（撤回第 68/69 批两次「明确未做」）**：SHALL 为每个扇区绘制
-**环外指示线**：从扇区外缘按中点角引出斜线，再折成水平线到卡片左 / 右边缘，
-端点画小圆点，末端用普通 Compose `Text` 标注「分类名 百分比」，
-颜色 SHALL 与扇区一致；同侧标签 SHALL 按 y 排序并下推错开，
-MUST NOT 互相重叠、MUST NOT 盖住环。
-**第 72 批按一羽真机图重做（撤回第 71 批算法）**：使用者第 71 批后真机仍见
-交错，根因是**折点 x 被固定在同一条竖线** `cx ± (outer + lead)` ——
-多个扇区外缘点被一起拉到同一竖线，形成扇形汇聚，尤其大扇区占多数、
-小扇区挤在窄角度时（真机图三 6 类 / 图四 12 类）必然交叉。
-本批 SHALL 改为**径向折点**：
-① 折点 `knee = (cx + (outer+lead)*cos(mid), cy + (outer+lead)*sin(mid))`，
-即每个扇区沿**自身中点角**从环外缘再往外走 `lead`，x 各不相同、
-沿环外缘弧分布；`anchor → knee` SHALL 是严格径向短线，
-从圆心发散、数学上 MUST NOT 相交；
-② `knee → (endX, knee.y)` SHALL 严格水平，标签 y SHALL 等于 `knee.y`
-（文字贴在该水平线上方约 16dp），**取消一切标签 y 下推 / 整体平移**，
-折点 y、圆点 y、线 y 三者同源；同侧标签顺序天然随角度有序；
-③ 每侧 SHALL 按 `knee.y` 排序后计算**相邻折点 y 的最小间隔**，
-仅当该间隔 `< minGap`（18dp）时，才按金额降序（全局 index 升序）
-降级到 **Top3**；若 Top3 仍挤，SHALL 继续按金额从大到小保留，
-直到相邻间隔达标或只剩 1 条（不交错优先）。
-**判据 MUST 用实际折点 y 的最小相邻间隔，MUST NOT 再用
-「整个图表高度 / minGap」算容量** —— 小扇区挤在窄角度里时高度判据会
-误判成「放得下」，正是第 71 批没兜住真机图四的原因。
-正常数据（一羽图一 5 类、图二 12 类，以及本 App 大类 6~7 类）
-MUST 全量标注、MUST NOT 提前降级；环与图例列表 MUST 始终全量，
-降级只影响指示线，MUST NOT 新增任何提示文字。
-实现 SHALL 用 Canvas `drawLine` / `drawCircle` + `Modifier.onSizeChanged`
-量尺寸 + 普通 `Text` 的 `absoluteOffset` 叠加，
-**MUST NOT** 使用 `DrawScope.drawText` / `TextMeasurer` / `FlowRow` /
-实验性 API，MUST NOT 在 `DrawScope` 内回写 state。
-环半径 SHALL 留出左右文字空间（本批取 `min(cx,cy) * 0.60f`），
-扇区点击命中判定 MUST 与绘制半径同源。
-图例列表每行 SHALL 含：分类彩色图标（或中性圆 + 首字兜底）、名称、
-百分比、¥金额，以及**灰色长条**——浅灰轨道 `0xFFEDEFF5` +
-低饱和 `0xFF5B7CFA` 填充，宽度 SHALL 等于该行占比。
-整行 SHALL 可点且触摸区 ≥40dp，点击 SHALL 与对应扇区共用同一个
-页内 sheet 下钻回调。图例行 SHALL 按金额降序排列，与环形扇区顺序一致。
-百分比 SHALL 复用纯 JVM `StatsLegend`，MUST NOT 在 Compose 里写第二套换算。
-**明确不做**：图例「(N条)」笔数（分类维度 `ChartSlice` 无 count，
-新增分类笔数聚合会撞「既有聚合 SQL 不改」）。两者 MUST NOT 伪造数据。
+环中心 SHALL 按当前维度写「净支出 ¥X」（取 `state.netExpenseCents`）
+或「净收入 ¥Y」（取 `CostNet.incomeDisplay(...)`），
+图例金额色 SHALL 相应为 `ExpenseRed` / `IncomeGreen`，
+`applyReverseColors` 反转开关 MUST NOT 改动。
+环形图 SHALL 为每个扇区绘制**环外指示线**：从扇区外缘按中点角引出径向短线，
+再折成严格水平线到卡片左 / 右边缘，端点画小圆点，末端用普通 Compose `Text`
+标注「分类名 百分比」，颜色 SHALL 与扇区一致；
+折点 `knee = (cx + (outer+lead)*cos(mid), cy + (outer+lead)*sin(mid))`，
+x 沿环外缘弧分布，MUST NOT 把折点 x 固定在同一竖线；
+同侧标签 SHALL 按 y 排序并下推错开，MUST NOT 互相重叠、MUST NOT 盖住环；
+百分比分母 SHALL 是当前维度的中心合计，MUST NOT 跨维度取数。
 
-#### Scenario: 一羽式图例五行
+**理由**：环、图例、指示线标签必须共享同一份当前维度切片，
+否则第 69 批「环与排行两个合计」的老问题会以「支出环 + 收入图例」形式回归。
 
-- **GIVEN** 净支出 510.00，餐饮 223.00 / 交通 95.00 / 日用品 89.00 /
-  购物 58.00 / 外卖 45.00（小类）
-- **WHEN** 查看占比卡
-- **THEN** 环与五行图例同屏可见，每行显示图标 / 名称 / 百分比 / ¥金额 / 灰色长条
-- **AND** 餐饮百分比为 43.73%、灰条最长，五行金额合计等于中心净支出
+#### Scenario: 收入维度图例与中心同色同源
 
-#### Scenario: 指示线与扇区同色
-
-- **GIVEN** 「餐饮 43.73%」为右侧最大扇区
-- **WHEN** 查看环
-- **THEN** 右侧有一条与餐饮扇区同色的指示线，末端写「餐饮 43.73%」
-- **AND** 左侧其余扇区各有自己的指示线，上下错开不重叠
-
-#### Scenario: 径向折点不汇聚、水平段严格水平不交错
-
-- **GIVEN** 小类口径下左侧有 4 个扇区、右侧 1 个
-- **WHEN** 查看环外指示线
-- **THEN** 每个折点都在该扇区自身中点角的径向延长线上，x 各不相同
-- **AND** `anchor → knee` 是从圆心发散的径向短线，任意两条互不相交
-- **AND** 每条水平段都是严格水平线、彼此平行且 y 互不相同
-- **AND** 折点 y、圆点 y、水平线 y 三者一致，文字贴在线上方不压线
-- **AND** 同侧标签顺序与扇区在环上的顺序一致，MUST NOT 出现扇形汇聚
-
-#### Scenario: 大扇区占多数时也不交错
-
-- **GIVEN** 大类口径「活 83.21%」+ 6 个小类挤在左上窄角度（真机图三）
-- **WHEN** 查看环外指示线
-- **THEN** 6 条指示线各自从自己的扇区外缘沿径向引出，不汇聚到同一竖线
-- **AND** 没有任何两条线交叉，标签随角度从上到下有序
-
-#### Scenario: 标签贴线且不越界
-
-- **GIVEN** 最上方与最下方扇区靠近图表上下边缘
-- **WHEN** 查看标签
-- **THEN** 每个标签 y 等于自己折点的 y、落在该水平线上方约 16dp
-- **AND** 不跑出图表、不盖住下方图例、不盖住环
-- **AND** 没有标签 y 下推 / 整体平移，MUST NOT 出现「改了标签 y 没改折点 y」
-
-#### Scenario: 正常数据不降级 / 真挤才 Top3
-
-- **GIVEN** 一羽图一 5 类、图二 12 类，本 App 大类 6~7 类
-- **WHEN** 查看指示线
-- **THEN** 所有扇区全部有指示线（相邻折点 y 间隔 ≥ minGap），MUST NOT 提前降级
-- **AND** 仅当某侧相邻折点 y 的最小间隔 < minGap（真机图四 11 个小类挤在
-  77.86% 大扇区之外的窄角度）时，该侧才按金额降序只标 Top3
-- **AND** 若 Top3 仍挤则继续减到不交错或只剩 1 条
-- **AND** 判据 MUST NOT 用整个图表高度算容量
-- **AND** 降级时环与图例列表仍全量，MUST NOT 少画扇区或少列图例
-
-#### Scenario: 不交错优先于标注数量
-
-- **GIVEN** 某侧降级到 Top3 后相邻折点 y 间隔仍 < minGap
-- **WHEN** 生成指示线
-- **THEN** 继续按金额从大到小保留，直到间隔达标或只剩 1 条
-- **AND** 宁可少标也 MUST NOT 画出交错的线
-
-#### Scenario: 不用文本测量 API
-
-- **WHEN** 检查 `DonutChart.kt` 实现
-- **THEN** 没有 `drawText(` / `TextMeasurer` / `FlowRow` import 或调用
-- **AND** 标签是普通 Compose `Text`，尺寸来自 `onSizeChanged`
-
-#### Scenario: 灰条长度与占比一致
-
-- **WHEN** 对比「餐饮 43.73%」与「外卖 8.82%」两行
-- **THEN** 前者灰条填充明显长于后者，宽度比等于金额比
-
-#### Scenario: 图例整行可点
-
-- **WHEN** 点图例某行名称或图标
-- **THEN** 与点对应扇区行为一致，弹出页内底部 sheet
-
-#### Scenario: 不显示伪造笔数
-
-- **WHEN** 查看图例列表
-- **THEN** 不出现「(N条)」字样
-
-#### Scenario: 无支出
-
-- **GIVEN** 本周期无支出切片
-- **WHEN** 查看占比卡
-- **THEN** 环显示空态、无指示线、图例显示「本期没有支出记录」，无崩溃
+- **GIVEN** 已切到收入维度
+- **WHEN** 查看环与图例列表
+- **THEN** 中心「净收入 ¥Y」、图例金额为绿色、百分比之和为 100%
+- **AND** 指示线标签颜色与各自扇区一致，分母为 Y 而非支出合计
 
 ### Requirement: 分类流水页内底部 sheet 按明细行渲染
 
@@ -1830,3 +1692,126 @@ MUST NOT 残留任何一处旧口径。
 - **GIVEN** 成本支出 10.00 落在分类 X，无返款流水
 - **WHEN** 查看分类占比
 - **THEN** 分类 X 显示 10.00，MUST NOT 因返款聚合为空而被清零
+
+
+---
+
+## 第 157/158/161 批归档合并
+
+> 归档日期 2026-12-07。第 157 批（退款可指定时间 + 刷卡金返还案例）、
+> 第 158 批（权益钱包优先抵扣 + 立减金案例，改表 14→15）、
+> 第 161 批（分类占比卡收支切换，零改表）的 delta 已逐条合入本节，
+> 主 spec 自此描述当前行为。完整提案 / 设计 / 任务 / 修订留痕见
+> `openspec/changes/archive/2026-12-07-*`。同名 MODIFIED 已在上方整块替换；
+> REMOVED「分类占比卡提供分类管理短跳转」已从 reporting-ui 删除。
+
+### Requirement: 权益抵扣两条按原价归集且不新开统计分支
+
+同 `paymentGroupId` 的两条 `EXPENSE` SHALL 各自作为普通支出进入
+既有 6 条收支聚合 SQL、分类占比、预算与趋势，
+合计等于账单原价。`StatRules.SQL_STAT_RELEVANT`、`SettlementNet`、
+`CostNet`、`aggregateAccountDeltas` SHALL 全部零改动，
+MUST NOT 为权益抵扣新增抵扣表、JOIN 或展示层减法。
+
+**理由**：两条本来就是普通支出，统计天然自洽；
+再开一条「权益抵扣」聚合路径会与第 148 批刚收敛的单一真相重复。
+
+#### Scenario: 分类占比
+
+- **GIVEN** 一笔原价 200 的混合抵扣（30 权益 + 170 实付）归「餐饮」
+- **WHEN** 查看分类占比
+- **THEN** 「餐饮」显示 200，MUST NOT 显示 170 或 400（重复计）
+
+#### Scenario: 跨月归集
+
+- **GIVEN** 权益抵扣发生在与车险返现不同的月份
+- **WHEN** 查看月报
+- **THEN** 按两条流水各自 `localDate` 归集，累计仍等于原价之和
+
+---
+
+### Requirement: 收入分类占比按净收入计算
+
+当分类占比卡切到收入维度时，系统 SHALL 用**收入侧**只读聚合生成切片：
+`slice_inc(cat) = (income(cat) − deduction(cat)).coerceAtLeast(0)`，
+其中 `income(cat)` 来自新增的按 `rootCategoryId` / `categoryId` 分组的
+INCOME 查询，`deduction(cat) = Σ min(grossCents, costCents)`
+按 `costRootCategoryId` / `costCategoryId` 分组，复用既有
+`costByCategoryForCurrency` 产出的 `CostCategoryRow`。
+环中心 SHALL 为 `CostNet.incomeDisplay(totalIncome, costTotals.grossCents,
+costTotals.costCents)` 导出的「净收入 ¥Y」，图例分母 SHALL 是同一个值。
+
+SETTLEMENT 抵扣 MUST NOT 减到收入侧（退款只冲减支出）；
+收入切片 MUST NOT 复用支出侧 `expenseByRootForCurrency` 等查询，
+MUST NOT 按支出比例分摊收入，`<= 0` 的切片 SHALL 不绘制扇区。
+新增 4 条收入 DAO SHALL 带 `type = 'INCOME' AND excludeFromStats = 0
+AND currencyCode = :currencyCode`、按 `yearMonth` 过滤（月 / 区间同构）、
+`ORDER BY totalCents DESC`；既有 6 条收支聚合 SQL、
+`StatRules.SQL_STAT_RELEVANT`、`ChartData.netSlices` MUST NOT 改动。
+收入侧 SHALL 独立跑一次 `ChartData.checkTotals(roots, children, total)`，
+MUST NOT 与支出切片在同一张环里混用。
+
+**理由**：只换 chip 文案而不补收入聚合会得到「切到收入、饼图仍是支出数字」；
+净收入按中奖返款本金抵扣各减一次才与中心自洽，沿用第 150 批单一真相。
+
+#### Scenario: 工资与中奖返款同月
+
+- **GIVEN** 当月工资收入 800.00、买彩票成本 10.00、中奖到账 30.00
+- **WHEN** 切到收入维度查看分类占比
+- **THEN** 中心为净收入 820.00，工资分类 800.00、中奖净收入分类 20.00
+- **AND** 图例金额之和等于中心，MUST NOT 出现 830.00 或把 10.00 成本算进收入
+
+#### Scenario: 报销抵扣不进收入侧
+
+- **GIVEN** 某月餐饮支出 100.00、报销 100.00、工资收入 800.00
+- **WHEN** 分别在支出 / 收入维度查看占比
+- **THEN** 支出侧餐饮净支出 0 不绘制；收入侧仍为工资 800.00
+- **AND** 收入侧 MUST NOT 因 SETTLEMENT 100.00 变成 700.00
+
+---
+
+### Requirement: 分类下钻按收支维度收口
+
+`drillDownRowsForCurrency` 与 `drillDownRowsForRootCurrency` SHALL 各增加
+`typeFilter: String` 参数，SQL SHALL 用 `r.type = :typeFilter`，
+MUST NOT 再使用 `IN ('EXPENSE','INCOME')`。
+`openSliceRows` / `openCategory` SHALL 按 `shareDimension.type` 传
+`"EXPENSE"` 或 `"INCOME"`；收入维度点扇区 / 图例 SHALL 只列该分类的
+INCOME 流水，支出维度 SHALL 只列该分类的 EXPENSE 流水。
+`LIMIT :limit`、`excludeFromStats = 0`、`StatsDrillSheet` 页内底部 sheet、
+明细行样式、`DrillRow` 投影 MUST 全部保留，MUST NOT 跳明细 Tab 或
+向 `DetailViewModel` 注入状态；切换维度 SHALL 关掉已展开的 sheet。
+
+**理由**：既有下钻是混类型查询，切到收入后会把同分类支出也列出来，
+与环上「净收入」口径不一致；按维度收口才让「点图例看得到的」与
+「环上算的」是同一批流水。
+
+#### Scenario: 收入扇区下钻不夹带支出
+
+- **GIVEN** 分类「工资」当月有收入 800.00、另有同分类支出 12.00
+- **WHEN** 在收入维度点「工资」扇区
+- **THEN** 页内 sheet 只列 800.00 那条 INCOME，MUST NOT 出现 12.00 支出
+
+---
+
+### 归档附注 · 第 161 批 · 第 161 批实施期勘误（v0.2.138）
+
+上方「收入分类占比按净收入计算」里
+「`deduction(cat)` 按 `costCategoryId` / `costRootCategoryId` 分组、
+复用既有 `CostCategoryRow`」**作废**，现行口径如下：
+
+返款 INCOME 行同时带**收入分类**（`categoryId` / `rootCategoryId`，返款页所选）
+与**成本支出分类快照**（`costCategoryId` / `costRootCategoryId`）。
+收入维度 SHALL 按 `GROUP BY categoryId, rootCategoryId` 的
+`incomeCostByCategoryForCurrency` 聚合带成本 INCOME 行，
+`deduction(cat) = Σ min(grossCents, costCents)` 按 INCOME 自身分类分组；
+抵扣规则 SHALL 收口到纯 JVM `engine/ShareSlicePolicy.incomeDeductions(rows, byRoot)`，
+`StatsViewModel` SHALL 只做 DAO 行到纯 JVM 行的映射。
+`costByCategoryForCurrency`（按成本分类分组）仍只服务支出侧，
+MUST NOT 减到收入侧，否则抵扣挂错分类、中心与切片合计必然不一致。
+
+收入侧 DAO SHALL 为 5 条：4 条收入分类聚合（月 / 区间 × 大类 / 小类）
++ 1 条按收入分类的带成本聚合。右上角切换 SHALL 用自绘胶囊 chip，
+MUST NOT 用 M3 `FilterChip`（与左上角「大类 / 小类」口径标签的既有禁令冲突）。
+
+---

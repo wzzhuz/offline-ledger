@@ -18,6 +18,18 @@ def C(p):
     q = BASE / p
     return q.read_text(encoding="utf-8") if q.is_file() else ""
 
+# 第 162 批归档轮：change 已移入 archive，活跃 delta 不存在时读归档副本，
+# 保证同一套断言在归档前后都能跑（沿用 check_stats_merge.py 的兼容写法）。
+_SPEC_ACTIVE = BASE / "openspec/changes/allow-settlement-time-pick/specs"
+_SPEC_ARCHIVED = BASE / "openspec/changes/archive/2026-12-07-allow-settlement-time-pick/specs"
+
+
+def spec_text(rel):
+    q = _SPEC_ACTIVE / rel
+    if not q.is_file():
+        q = _SPEC_ARCHIVED / rel
+    return q.read_text(encoding="utf-8") if q.is_file() else ""
+
 
 def strip_comments(text):
     out = []
@@ -37,7 +49,7 @@ def main():
     test = C("app/src/test/java/com/zwz/offlineledger/core/AppFactsTest.kt")
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
     about = C("scripts/check_about_and_launcher.py")
-    spec = C("openspec/changes/allow-settlement-time-pick/specs/ledger-transactions/spec.md")
+    spec = spec_text("ledger-transactions/spec.md")
     wfs = [C(".github/workflows/build.yml"), C(".github/workflows/release.yml")]
 
     # ---- 正面：ViewModel 接出时间 ----
@@ -82,8 +94,8 @@ def main():
             e.append("AppFactsTest 缺第 157 批断言：" + k)
     if "刷卡金返还怎么记" not in about:
         e.append("check_about_and_launcher.py 未同步案例锚点")
-    if "atEpochMilli" not in spec or "刷卡金返还怎么记" not in C(
-            "openspec/changes/allow-settlement-time-pick/specs/reporting-ui/spec.md"):
+    if "atEpochMilli" not in spec or "刷卡金返还怎么记" not in spec_text(
+            "reporting-ui/spec.md"):
         e.append("第 157 批 delta spec 缺时间或案例 Requirement")
 
     # ---- 正面：双 workflow 挂载、版本单一真相 ----

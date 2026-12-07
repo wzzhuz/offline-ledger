@@ -1294,3 +1294,199 @@ SHALL 零改动。
 - **WHEN** 跑 `check_screenshot_ocr.py`
 - **THEN** 返回非 0 并列出具体残留锚点
 
+
+---
+
+## 第 157/158/161 批归档合并
+
+> 归档日期 2026-12-07。第 157 批（退款可指定时间 + 刷卡金返还案例）、
+> 第 158 批（权益钱包优先抵扣 + 立减金案例，改表 14→15）、
+> 第 161 批（分类占比卡收支切换，零改表）的 delta 已逐条合入本节，
+> 主 spec 自此描述当前行为。完整提案 / 设计 / 任务 / 修订留痕见
+> `openspec/changes/archive/2026-12-07-*`。同名 MODIFIED 已在上方整块替换；
+> REMOVED「分类占比卡提供分类管理短跳转」已从 reporting-ui 删除。
+
+### Requirement: 退款时间静态契约与案例断言
+
+`check_settlement_time.py` SHALL 挂 `.github/workflows/build.yml` 与
+`release.yml` 双 workflow，正面 MUST 锁：
+`DetailViewModel.settle` 的 `atEpochMilli` 形参、
+退款对话框内 `DateTimeRow`、调用点显式传 `settleTimestamp`、
+`AppFacts.CASE_STUDIES` 第 4 条标题与关键数字、
+`AppFactsTest` 案例数 4 与新断言、`check_about_and_launcher.py` 锚点。
+反面 MUST 主动拦：调用点残留 `System.currentTimeMillis()`、
+退款对话框内嵌套第二层 dialog、案例回到 `MECHANISMS`、
+`recordSettlement` 签名被改、`AppDatabase.version` 被改。
+
+`check_about_and_launcher.py` 案例锚点列表 SHALL 追加本批关键句；
+`AppFactsTest` 的 `assertEquals(3, AppFacts.CASE_STUDIES.size)` SHALL 改 4，
+`titles` 列表 SHALL 追加「刷卡金返还怎么记」。
+`check_version_single_source.py` SHALL 保持「其它脚本零 `0.2.x` 字面量」。
+
+**理由**：第 150/152 批教训 —— 边界翻转时旧口径要同时进反面断言，
+否则「UI 加了时间但 ViewModel 仍写死」不会被 CI 拦下。
+
+#### Scenario: 写死时间被拦下
+
+- **GIVEN** 有人把调用点改回 `System.currentTimeMillis()`
+- **WHEN** 跑 `check_settlement_time.py`
+- **THEN** 返回非 0 并指出具体残留锚点
+
+#### Scenario: 全量检查
+
+- **GIVEN** 四件套与实现落地
+- **WHEN** 跑本地全量 `scripts/check_*.py`
+- **THEN** 零失败，push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+
+---
+
+### Requirement: 版本升 0.2.134 并出包
+
+`app/build.gradle.kts` 的 `defaultVersionName` 与
+`scripts/version_contract.py` 的 `EXPECTED_VERSION` SHALL 同步为 `0.2.134`，
+其余脚本 MUST NOT 出现 `0.2.x` 字面量。本批零改表（DB version 14），
+Release body SHALL 沿用「可直接覆盖安装、装前仍建议先导出备份」，
+MUST NOT 写「必须卸载重装」。
+release workflow SHALL 产出 `v0.2.134` tag 与坚果云上传且 step 未跳过；
+实现推到 main 后 SHALL 按 commit sha 用 Trees API 逐文件比对远端 blob 一致。
+
+**理由**：本批零改表、同签名，覆盖安装不应丢数据；时间字段进了流水表，
+必须靠真机与逐文件比对确认「只加可选时间、不改既有行为」。
+
+#### Scenario: 发版产物可辨别新旧
+
+- **GIVEN** 实现推到 main 并手动触发 release
+- **WHEN** workflow 跑完
+- **THEN** conclusion 为 success，附件名含 `v0.2.134`，坚果云 step 为 success
+- **AND** 远端逐文件 blob 与本地 commit 一致
+
+---
+
+### Requirement: 权益抵扣静态契约与改表闸门
+
+`check_wallet_offset.py` SHALL 挂双 workflow，正面 MUST 锁：
+`paymentGroupId` 在 Entity / Trash / BackupPayload / FullCsvCodec /
+FullCsvPlanner 全链路、`AppDatabase.version = 15` 与
+`Migrations.ALL` 保持空数组（实施期核查修正）、
+`recordWalletOffset`、`AccountType.PREPAID`、预览三段文案、
+详情页合成、案例第 5 条、`AppFactsTest` 案例数 5。
+反面 MUST 主动拦：用 `linkedRecordId` / `costRecordId` 充当支付组、
+`dropdown` / `DropdownMenu`、`min(...)` 缺失导致透支、
+按实付记统计、修改 6 条收支聚合 SQL / `StatRules` / `SettlementNet` /
+`CostNet`、漏登记 `WRITE_METHODS`、案例回到 `MECHANISMS`。
+
+`check_version_single_source.py` SHALL 保持「其它脚本零 `0.2.x` 字面量」；
+`check_archive_state.py` 当期白名单 SHALL 登记本 change。
+
+**理由**：改表 + 新写方法 + 新 UI 的组合最容易「改了没改干净」，
+尤其关联列漏进备份链路；沿用第 150/152/154 批的正反断言口径。
+
+#### Scenario: 复用旧关联列被拦下
+
+- **GIVEN** 有人把 `paymentGroupId` 换回 `linkedRecordId`
+- **WHEN** 跑 `check_wallet_offset.py`
+- **THEN** 返回非 0 并指出「一字段两义」
+
+#### Scenario: 全量检查
+
+- **GIVEN** 四件套与实现落地
+- **WHEN** 跑本地全量 `scripts/check_*.py`
+- **THEN** 零失败，push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+
+---
+
+### Requirement: 版本升 0.2.135 且 Release 写明改表
+
+`defaultVersionName` 与 `version_contract.py` SHALL 同步为 `0.2.135`。
+Release body SHALL 写明「本批改表（DB 14→15），装前 MUST 先导出加密备份；
+覆盖安装开库失败时卸载重装再导入」，
+MUST NOT 沿用「可直接覆盖安装」。
+release workflow SHALL 产出 `v0.2.135` tag 与坚果云上传且 step 未跳过；
+实现推到 main 后 SHALL 按 commit sha 用 Trees API 逐文件比对远端 blob 一致。
+
+**理由**：稳定版前允许改表（`project.md`），但 MUST 把数据风险前置告知，
+不能让使用者覆盖安装后开库失败才看到。
+
+#### Scenario: 发版说明可辨别
+
+- **GIVEN** release workflow 跑完
+- **WHEN** 查看 Release body 与附件
+- **THEN** 含改表与备份提示、附件名含 `v0.2.135`、坚果云 step 为 success
+- **AND** 远端逐文件 blob 与本地 commit 一致
+
+---
+
+### Requirement: 收支维度静态契约整体翻转
+
+`check_stats_merge.py` SHALL 把正面锚点从「分类占比卡保留分类管理 ›」
+换成 `ShareDimension` 枚举、单枚「支出 ⇌」/「收入 ⇌」chip、
+两套切片与两次 `ChartData.checkTotals`、设置页仍可进分类管理；
+反面锚点 SHALL 主动拦：残留 `分类管理 ›`、`onOpenCategories` 参数、
+`centerLabel = "净支出"` 硬编码、下钻 SQL 残留
+`IN ('EXPENSE','INCOME')`、两枚并列 Tab / 蓝底 `StatsHeader` /
+「分析 / 概览」双 Tab。
+第 10 节主 spec 标题清单 SHALL 在归档轮同步移除
+「分类占比卡提供分类管理短跳转」，MUST NOT 留下矛盾断言。
+
+新增 `check_share_dimension.py` SHALL 挂
+`.github/workflows/build.yml` 与 `release.yml` 双 workflow：
+正面 MUST 锁 5 条收入侧 DAO（4 条收入分类聚合 + 1 条按收入分类的带成本聚合）的 `type = 'INCOME' AND excludeFromStats = 0`、
+`shareDimension` 默认 EXPENSE、`ShareSlicePolicy` 纯 JVM 护栏、`incomeDisplay` 中心、
+`amountColor = LedgerColors.IncomeGreen`、下钻 `typeFilter`；
+反面 MUST 主动拦「收入切片复用支出查询」「收入侧按成本分类分组」「收入侧减 SETTLEMENT 抵扣」
+「`typeFilter` 缺失」「改动既有 6 条收支聚合 SQL」。
+
+`check_archive_state.py` 白名单 SHALL 登记
+`add-share-income-expense-switch` 为第 161 批当期；
+`check_version_single_source.py` SHALL 保持「其它脚本零 `0.2.x` 字面量」。
+
+**理由**：第 150/152 批教训 —— 边界翻转时旧口径 MUST 同时进反面断言，
+否则「chip 换了但收入数据仍是支出」不会被 CI 拦下；
+本批还要防第 70 批被否决的蓝底双 Tab 借「参考一羽」回潮。
+
+#### Scenario: 假切换被拦下
+
+- **GIVEN** 有人把右上角改成「收入 ⇌」但环仍读 `state.netExpenseCents`
+- **WHEN** 跑 `check_share_dimension.py`
+- **THEN** 返回非 0，指出「收入维度未接 `incomeDisplay` / 收入切片」
+
+#### Scenario: 旧入口残留被拦下
+
+- **GIVEN** 有人把「分类管理 ›」留在标题行
+- **WHEN** 跑 `check_stats_merge.py`
+- **THEN** 返回非 0，指出残留短跳转与 `onOpenCategories`
+
+---
+
+### Requirement: 版本升 0.2.138 并出包
+
+`app/build.gradle.kts` 的 `defaultVersionName` 与
+`scripts/version_contract.py` 的 `EXPECTED_VERSION` SHALL 同步为 `0.2.138`，
+其余脚本 MUST NOT 出现 `0.2.x` 字面量。本批零改表
+（`AppDatabase.version = 15`、`Migrations.ALL` 保持空数组），
+Release body SHALL 写「零改表、同签名、可直接覆盖安装」，
+**并 SHALL 提醒**从 `v0.2.134`（DB 14）跳装会开库失败，
+需先装 `v0.2.135`+ 或卸载重装再导入备份，
+MUST NOT 让使用者误以为任何旧版本都能直接覆盖。
+
+release workflow SHALL 产出 `v0.2.138` tag 与坚果云上传且 step 未跳过；
+实现推到 main 后 SHALL 按 commit sha 用 Trees API 逐文件比对远端 blob 一致；
+push CI 静态检查 / 单测 / Debug / Release lintVital 全绿。
+
+**理由**：本批零改表、同签名，覆盖安装不应丢数据；但 DB 14→15 发生在
+`v0.2.135`，跳版本安装的开库失败是真实已知限制，MUST 在 Release body 写明。
+
+#### Scenario: 发版产物可辨别新旧
+
+- **GIVEN** 实现推到 main 并手动触发 release
+- **WHEN** workflow 跑完
+- **THEN** conclusion 为 success，附件名含 `v0.2.138`，坚果云 step 为 success
+- **AND** 远端逐文件 blob 与本地 commit 一致
+
+#### Scenario: 全量静态检查
+
+- **GIVEN** 四件套与实现落地
+- **WHEN** 跑本地全量 `scripts/check_*.py`
+- **THEN** 零失败，MUST NOT 因 `check_stats_merge.py` 旧锚点误报
+
+---

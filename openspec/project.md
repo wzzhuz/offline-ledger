@@ -4318,9 +4318,10 @@ PREPAID 账户按 `min(余额, 原价)` 优先抵扣，100% 抵扣只挂权益�
 余额不足拆两条共享 `paymentGroupId` 普通 EXPENSE，详情页合成展示；
 统计按原价之和，6 条聚合 SQL / `SettlementNet` / `CostNet` 零改动。
 DB 14→15，沿用稳定版前不注册 Migration 口径，装前导出备份、卸载重装再导入。
-两批均出包传坚果云，push CI 与 release 全绿；真机逐项仍留白，尚未归档。
+两批均出包传坚果云，push CI 与 release 全绿；真机逐项仍留白，
+第 162 批（2026-12-07）按组级确认归档。
 
-第 159 批真机回归修复（2026-12-06，v0.2.136）：第 157 / 158 批尚未归档时，
+第 159 批真机回归修复（2026-12-06，v0.2.136）：第 157 / 158 批归档前，
 使用者反馈两处真机问题 —— 退款时间弹窗被 AlertDialog 盖住（时间 picker
 分支在重组里立即复位 state）、点报销 / 退款或中奖返款后详情页让位回列表
 且系统手势返回退出 App（两个入口置 `actionRow = null` + 二级态无
@@ -4360,3 +4361,30 @@ release `47654847045` 全绿，产物 `v0.2.137` 3.61 MiB 已传坚果云。
 产物 `offline-ledger-v0.2.138-release-a9a17e6b.apk` 3.63 MiB、
 SHA256 `ce520fa62283f24e0f568dddef13f070c3f39ab23c7c51a4ba0b925ceaa89db7`，
 tag `v0.2.138` 与坚果云上传均完成（step 未跳过）。真机 7 项仍留白。
+
+
+## 第 162 批（2026-12-07）：第 157 / 158 / 161 批归档
+
+使用者明确「157 / 158 / 161 可以归档」。三批 change 移入
+`openspec/changes/archive/2026-12-07-*`；7 份 delta 的 22 条 ADDED /
+3 条 MODIFIED / 1 条 REMOVED 处理如下：
+
+- **ADDED**：逐条以 `### Requirement:` 合入 6 个主 spec 的
+  `## 第 157/158/161 批归档合并` 段（backup-restore / build-and-ci /
+  category-stats / ledger-transactions / money-precision / reporting-ui）
+- **MODIFIED**：`category-stats` 两条含「MUST NOT 右上支出 ⇌」的
+  Requirement 整块替换成第 161 批现行口径；另两条（报销退款净额展示、
+  金额恒正 Long 分）在主 spec 无独立标题，随归档段作为现行口径 Requirement 追加
+- **REMOVED**：`reporting-ui`「分类占比卡提供分类管理短跳转」整块删除；
+  `check_stats_merge.py` 第 10 节标题清单由 8 条改 7 条、锚点同步翻转
+- **修订留痕**：第 159 批 v0.2.136 真机修复、第 161 批实施期勘误
+  （INCOME 自身分类树 / 自绘胶囊 / 归档轮合并时机 / checkTotals 同构 drift）
+  以「归档附注」形式保留
+- **守护**：`check_archive_state.py` 白名单 6→3，新增 2026-12-07 归档目录校验、
+  主 spec MUST 已合入断言、REMOVED 标题 MUST 消失断言；
+  `check_settlement_time.py` / `check_wallet_offset.py` 的 delta 读取改为
+  「活跃不存在 → 回退归档副本」
+
+**组级确认口径**：按第 140/150/151 批惯例，一句「可以归档」记为组级确认，
+非逐条点验。`v0.2.138` 的 7 项真机清单仍留 `[ ]`，CI 全绿不替代真机观感。
+归档后活跃 change 只剩 3 个（第 145 / 147 / 148 批），本批未动它们。

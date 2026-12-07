@@ -436,3 +436,75 @@ MUST NOT 用浮点运算、MUST NOT 猜值补齐 OCR 候选。
 - **WHEN** 走金额解析
 - **THEN** 整数分口径与 v0.2.130 逐字一致，无 OCR 专用分支
 
+
+---
+
+## 第 157/158/161 批归档合并
+
+> 归档日期 2026-12-07。第 157 批（退款可指定时间 + 刷卡金返还案例）、
+> 第 158 批（权益钱包优先抵扣 + 立减金案例，改表 14→15）、
+> 第 161 批（分类占比卡收支切换，零改表）的 delta 已逐条合入本节，
+> 主 spec 自此描述当前行为。完整提案 / 设计 / 任务 / 修订留痕见
+> `openspec/changes/archive/2026-12-07-*`。同名 MODIFIED 已在上方整块替换；
+> REMOVED「分类占比卡提供分类管理短跳转」已从 reporting-ui 删除。
+
+### Requirement: 权益抵扣按原价计支出且净资产自洽
+
+权益抵扣生成的所有 `EXPENSE` 金额 SHALL 之和 = **账单原价**，
+MUST NOT 按「实付金额」记账，MUST NOT 复用 `ExtraAmountRules` 的
+「优惠」字段（其语义是 `amountCents = 实付`、优惠只推导原价）。
+`amountCents` SHALL 恒正 Long 分，MUST NOT 用浮点，
+MUST NOT 为权益抵扣新增金额正则或第二套金额列。
+
+**理由**：1000 的返还已在车险那笔通过 SETTLEMENT 把统计支出从 5000
+冲到 4000；花掉权益是真实开销，若再按实付记，1000 会被减两次，
+且权益账户少减的那部分会让净资产与统计结余漂移。
+
+#### Scenario: 三步恒等式
+
+- **GIVEN** 车险支出 5000 → 返立减金 1000 → 一笔 100% 权益抵扣消费 200
+- **WHEN** 依次按既有「报销 / 退款」与新入口记账
+- **THEN** 统计支出 = 5000 − 1000 + 200 = 4200
+- **AND** 账户余额和 = 信用卡 −5000 + 立减金 800 = −4200
+- **AND** 统计结余 −4200 等于净资产，误差 0 分
+
+#### Scenario: 与优惠字段不混用
+
+- **GIVEN** 一笔用了权益抵扣的消费
+- **WHEN** 查看 `discountCents`
+- **THEN** 为 null，MUST NOT 把立减金金额写进「优惠」列
+
+---
+
+### Requirement: 收支切换的金额展示仍由整数分换算
+
+分类占比卡在支出 / 收入两个维度间切换时，环中心、图例金额、百分比、
+指示线标注与合计一致性警告 SHALL 全部由 `Long` 整数分换算，
+MUST NOT 引入 `Float` / `Double` 参与金额计算，
+MUST NOT 因切换维度改写 `amountCents` 或任何流水字段。
+收入侧中心 SHALL 直接取既有 `CostNet.incomeDisplay(...)` 的 `Long` 结果，
+收入切片 SHALL 按 `ChartData.netSlices` 钳制 `>= 0`，
+支出侧 SHALL 继续走 `CostNet.expenseDisplay(SettlementNet.netExpense(...))`；
+两个维度 SHALL 各跑一次 `ChartData.checkTotals(roots, children, total)`，
+MUST NOT 把两套合计相加、相减或跨维度取分母。
+`SettlementNet` / `CostNet` / `ExtraAmountRules` MUST NOT 改动。
+
+**理由**：三条铁律里「账要算得准」要求全局唯一统计口径；
+新增收入维度是**新增一份只读展示**，不是新增一套金额算法，
+否则「切一下收入，账本数字变了」是最危险的回归。
+
+#### Scenario: 切换不改写金额
+
+- **GIVEN** 当月支出 169.00、收入 800.00
+- **WHEN** 在支出 / 收入维度之间来回切换 3 次
+- **THEN** 中心分别为 169.00 与 800.00，逐次一致，流水 `amountCents` 零变化
+- **AND** 两套 `checkTotals` 都不报「合计不一致」
+
+#### Scenario: 收入抵扣钳制不出负数
+
+- **GIVEN** 某收入分类 `income(cat) = 500` 分、`deduction(cat) = 800` 分
+- **WHEN** 生成收入切片
+- **THEN** 该分类不绘制扇区，MUST NOT 出现 −300 分环段
+- **AND** 其余分类百分比按中心合计重算
+
+---

@@ -18,6 +18,18 @@ def C(p):
     q = BASE / p
     return q.read_text(encoding="utf-8") if q.is_file() else ""
 
+# 第 162 批归档轮：change 已移入 archive，活跃 delta 不存在时读归档副本，
+# 保证同一套断言在归档前后都能跑（沿用 check_stats_merge.py 的兼容写法）。
+_SPEC_ACTIVE = BASE / "openspec/changes/add-wallet-priority-offset/specs"
+_SPEC_ARCHIVED = BASE / "openspec/changes/archive/2026-12-07-add-wallet-priority-offset/specs"
+
+
+def spec_text(rel):
+    q = _SPEC_ACTIVE / rel
+    if not q.is_file():
+        q = _SPEC_ARCHIVED / rel
+    return q.read_text(encoding="utf-8") if q.is_file() else ""
+
 
 def strip_comments(text):
     out = []
@@ -48,7 +60,7 @@ def main():
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
     mig = C("app/src/main/java/com/zwz/offlineledger/data/local/Migrations.kt")
     tx = C("scripts/check_transaction_annotations.py")
-    spec = C("openspec/changes/add-wallet-priority-offset/specs/ledger-transactions/spec.md")
+    spec = spec_text("ledger-transactions/spec.md")
     wfs = [C(".github/workflows/build.yml"), C(".github/workflows/release.yml")]
 
     # ---- 正面：paymentGroupId 全链路 ----
@@ -113,8 +125,8 @@ def main():
         e.append("AppFactsTest 案例数 MUST 为 5")
     if "walletOffsetCaseIsShortAndConcrete" not in test:
         e.append("AppFactsTest 缺立减金案例断言")
-    if "paymentGroupId" not in spec or "按原价计支出" not in C(
-            "openspec/changes/add-wallet-priority-offset/specs/money-precision/spec.md"):
+    if "paymentGroupId" not in spec or "按原价计支出" not in spec_text(
+            "money-precision/spec.md"):
         e.append("第 158 批 delta spec 缺关联列或统计口径")
     for wf in wfs:
         if "check_wallet_offset.py" not in wf:

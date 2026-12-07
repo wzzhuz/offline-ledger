@@ -1351,24 +1351,6 @@ MUST NOT 因拼符号泄密。均值「怎么算」弹窗与预算进度条 SHAL
 
 ---
 
-### Requirement: 分类占比卡提供分类管理短跳转
-
-分类占比卡 SHALL 在标题右侧提供「分类管理 ›」入口，点击 SHALL 进入已有的
-分类管理二级页（Navigation 路由 `categories`），MUST NOT 新增导航格数或第 5 个 Tab。
-第 69 批把收款方 / 账户拆回独立卡后，该入口 SHALL 保留在分类占比卡上，
-MUST NOT 因拆分而丢失；MUST NOT 新增第二个「分类管理」入口。
-
-#### Scenario: 从占比卡进分类管理
-
-- **GIVEN** 统计页分类占比卡
-- **WHEN** 点「分类管理 ›」
-- **THEN** 进入分类管理页，返回后底部仍是 4 个 Tab
-
-#### Scenario: 拆分不丢入口
-
-- **WHEN** 收款方 / 账户拆成独立折叠卡后
-- **THEN** 分类占比卡标题右侧仍只有一个「分类管理 ›」入口且可点
-
 ### Requirement: 预算进度收进总结卡且不新增控件
 
 预算进度 SHALL 收进总结卡底部（显示「已用 / 限额 / 剩余或超支」与自绘进度条），
@@ -4658,3 +4640,224 @@ MUST NOT 抛英文异常、MUST NOT 假装识别成功、MUST NOT 写库。
 - **THEN** 显示含「已封存」与「文本分享」的中文提示
 - **AND** 支付宝文本分享自动入库路径零回归
 
+
+---
+
+## 第 157/158/161 批归档合并
+
+> 归档日期 2026-12-07。第 157 批（退款可指定时间 + 刷卡金返还案例）、
+> 第 158 批（权益钱包优先抵扣 + 立减金案例，改表 14→15）、
+> 第 161 批（分类占比卡收支切换，零改表）的 delta 已逐条合入本节，
+> 主 spec 自此描述当前行为。完整提案 / 设计 / 任务 / 修订留痕见
+> `openspec/changes/archive/2026-12-07-*`。同名 MODIFIED 已在上方整块替换；
+> REMOVED「分类占比卡提供分类管理短跳转」已从 reporting-ui 删除。
+
+### Requirement: 退款对话框提供日期与时间选择
+
+原支出详情页的「报销 / 退款」`AlertDialog` SHALL 在「到账账户」下方
+提供 `DateTimeRow`，可分别选日期与时刻，默认当前时刻、可点「今天」复位。
+实现 SHALL 复用 `PrizeReturnScreen` 现成的 `DateTimeRow` /
+`LedgerDatePicker` / `TimePickerDialog` 与时区换算（`LedgerClock.zoneId`），
+MUST NOT 另写一套时间组件或时区逻辑，MUST NOT 使用下拉框。
+
+账户选择器与日期 / 时间 picker SHALL 与 `AlertDialog` **互斥**：
+任一 picker 展开时先收起对话框、选完再重开；
+`settleAmount` / `settleToAccountId` / `settleTimestamp` SHALL 置于顶层
+composable state，切换时 MUST NOT 丢失。沿用第 147 批「模态壳不嵌套」口径。
+
+**理由**：中奖返款页已验证过这套组合；退款是 `AlertDialog`，
+不按互斥壳处理会出现嵌套模态壳、金额丢失或点区失效。
+
+#### Scenario: 选完时间金额不丢
+
+- **GIVEN** 退款对话框已填 0.18、到账账户已改成另一张卡
+- **WHEN** 点日期 picker 选 12-01、再点时间 picker 选 12:14
+- **THEN** 对话框重开后金额仍 0.18、到账账户仍是那张卡
+- **AND** 显示 12-01 12:14
+
+#### Scenario: 不嵌套模态壳
+
+- **GIVEN** 退款对话框展开
+- **WHEN** 点日期或时间
+- **THEN** 先收起 `AlertDialog` 再展示单个 picker，MUST NOT 同时存在两层 dialog
+
+---
+
+### Requirement: 关于页案例新增「刷卡金返还怎么记」
+
+`AppFacts.CASE_STUDIES` SHALL 由 3 条增至 4 条，新增标题
+「刷卡金返还怎么记」，内容 SHALL 含具体数字 18 / 0.18 / 17.82、
+「应还款直接少了」「报销 / 退款」「到账」「明细」「统计」等 UI 原词。
+案例 SHALL 按 §7.114 用转义 `\n` 拆 6~9 行、每行 ≤28 字，
+MUST NOT 承载设计口径（阈值 / 字段名 / 快照），
+MUST NOT 混入 `MECHANISMS` 或 `FAQS`。
+关于页四块结构、整行可点、详情页 `bodyLarge` 与 `AppFacts.resolve()`
+单一出口 SHALL 零改动。
+
+**理由**：使用者真机确认「应还款直接减少」，这类小额多次返还
+容易被误当成「只是额度未入账」而记错；案例把事实前提写清，
+与「中奖返款」「报销 / 退款」两条形成可区分的三种返还场景。
+
+#### Scenario: 案例整行可点进新页
+
+- **GIVEN** 打开关于 → 案例
+- **WHEN** 点「刷卡金返还怎么记」整行
+- **THEN** 进入 `about-detail` 新页，正文 7 行短句、`bodyLarge` 字号
+- **AND** 返回后四块标题不变
+
+#### Scenario: 旧案例零回归
+
+- **GIVEN** 关于页案例区
+- **WHEN** 点「中奖返款怎么记」「报销 / 退款怎么记」「余额调整怎么用」
+- **THEN** 三条仍逐字可点开，内容零改动
+
+---
+
+### Requirement: 记一笔提供「用权益账户抵扣」入口且复用现成选择器
+
+EXPENSE 表单 SHALL 在「优惠 / 分期 / 标签 / 模板」同族 chips 栏新增
+「用权益账户抵扣」入口，点开用现成 `AccountSelectDialog` 选账户，
+候选 SHALL 限定 `AccountType.PREPAID`、未归档、与实付账户同币种。
+分类 / 标签 / 时间 SHALL 复用 `CategorySelectDialog` /
+`TagPickerDialog` / `DateTimeRow`，MUST NOT 使用 `DropdownMenu`，
+MUST NOT 另写时间组件。保存前 SHALL 预览
+「原价 X / 立减金 Y / 实付 Z」，MUST NOT 静默拆成两条。
+
+**理由**：第 151 批真机已验证下拉框手感差、缺对方等输入框；
+现成选择器与字段组件是既有稳定契约。
+
+#### Scenario: 预览后再保存
+
+- **GIVEN** 原价 200、立减金余额 30
+- **WHEN** 选「用权益账户抵扣」
+- **THEN** 预览显示「原价 200 / 立减金 30 / 实付 170」后才可保存
+
+---
+
+### Requirement: 同组两条在详情页合成展示
+
+明细列表 SHALL 仍显示两条流水（对齐账户流水）；
+记录详情页 SHALL 按 `paymentGroupId` 查同组记录，合成显示
+「原价 / 权益抵扣 / 实付」，字号沿用 `bodyLarge`。
+删一条时同组另一条 MUST NOT 跟着删；回收站恢复后关联 MUST 不丢。
+
+**理由**：列表要能逐笔对账，人读的「一笔消费」要在详情页还原，
+两者不冲突。
+
+#### Scenario: 混合抵扣详情
+
+- **GIVEN** 一笔 200 / 30 / 170 的混合抵扣
+- **WHEN** 打开任一详情
+- **THEN** 显示合成三段且两条流水仍可在明细列表分别看到
+
+---
+
+### Requirement: 关于页案例新增「立减金怎么记」
+
+`AppFacts.CASE_STUDIES` SHALL 由 4 条增至 5 条，新增标题
+「立减金怎么记」，含 5000 / 1000 / 4000 具体数字与
+「充值 / 储值卡」「报销 / 退款」「到账」「统计」「明细」
+「用立减金抵扣」等 UI 原词，转义 `\n` 拆 6~9 行、每行 ≤28 字，
+MUST NOT 承载 `paymentGroupId` / 「原价」等设计口径。
+本批 MUST NOT 重复修改第 157 批已追加的「刷卡金返还怎么记」锚点。
+
+**理由**：使用者要求两种场景都进案例；场景 1 的入口随本批才存在，
+故案例与本批实现同批落地，保证「词与 UI 逐词对齐」。
+
+#### Scenario: 五条案例均可点开
+
+- **GIVEN** 关于 → 案例（5 条）
+- **WHEN** 逐条整行点击
+- **THEN** 均进入 `about-detail` 新页，`bodyLarge` 字号，返回后四块不变
+
+---
+
+### Requirement: 分类占比卡提供支出与收入切换
+
+统计页分类占比卡 SHALL 在标题右侧提供**单枚**可点 chip，在
+「支出 / 收入」两个维度间切换，默认 SHALL 为支出。停在支出维度时
+文案 SHALL 为「支出 ⇌」，停在收入维度时 SHALL 为「收入 ⇌」；
+点击 SHALL 只切到另一维度，MUST NOT 重置月份 / 年 / 多年周期、
+币种、大类 / 小类口径或趋势指标，MUST NOT 写 prefs 持久化
+（冷启动 SHALL 回默认支出），并 SHALL 关掉已展开的下钻 sheet。
+
+chip 选中态 SHALL 用 `LedgerColors.ExpenseRed` / `LedgerColors.IncomeGreen`
+浅底；`applyReverseColors` 反转开关与全局配色板 MUST NOT 改动。
+MUST NOT 使用两枚并列 Tab、蓝底 `StatsHeader`、「分析 / 概览」双 Tab
+或 `DropdownMenu`；MUST NOT 新增第二个「分类管理」入口。
+左上角「蓝色竖条 + 纯文本大类 / 小类 + 独立半箭头图标」SHALL 保留，
+与右上角 chip 是两个独立维度，互不重置。
+
+**理由**：使用者 2026-12-07 真机对照一羽后明确「分类管理在这边用处不大、
+使用率低，换成收入和支出切换，默认支出」。第 70 批「不加回右上支出 ⇌」
+是当时范围收窄，不是永久禁令；本批由使用者显式提出后翻转。
+
+#### Scenario: 默认支出并一次切到收入
+
+- **GIVEN** 首次打开统计页，当月有支出与收入流水
+- **WHEN** 查看分类占比卡
+- **THEN** 右上角显示「支出 ⇌」，环中心为「净支出 ¥X」，图例为支出分类
+- **AND** 点一次后显示「收入 ⇌」、环中心「净收入 ¥Y」、图例为收入分类且金额为绿色
+
+#### Scenario: 换周期不重置维度
+
+- **GIVEN** 已切到收入维度、大类口径、指定币种
+- **WHEN** 切到另一个月份 / 年 / 多年，再切小类口径
+- **THEN** 仍停在收入维度、口径与币种不变，饼图按新周期重算
+- **AND** 冷启动后回到默认支出
+
+---
+
+### Requirement: 分类管理入口收归设置页
+
+统计页分类占比卡 SHALL NOT 再提供「分类管理 ›」短跳转；
+`StatsScreen` 与 `CategoryShareCard` 的 `onOpenCategories` 参数、
+`LedgerApp` 的对应传参 SHALL 删除。分类管理功能 SHALL 继续由
+设置页既有「分类管理」一级卡进入，Navigation 路由 `categories` SHALL 保留，
+MUST NOT 删路由、MUST NOT 新增入口层级、MUST NOT 改成 ⋮ 菜单项。
+
+**理由**：设置页已有同名一级卡，统计页这条短跳转使用率低且占右上角位置；
+删的是重复入口，不是功能。
+
+#### Scenario: 功能不丢
+
+- **GIVEN** 统计页已无「分类管理 ›」
+- **WHEN** 从设置 →「分类管理」进入
+- **THEN** 两级分类列表 / 新增 / 改名 / 排序 / 归档仍可用，返回后底部仍是 4 个 Tab
+
+---
+
+### 归档附注 · 第 157 批 · 第 159 批真机修复修订（v0.2.136）
+
+使用者真机发现两处回归，均为实现偏离、不是新功能，随本批修正：
+
+1. **时间弹窗在下层、选不了时间**：时间 picker 分支在重组里立即执行
+   `showSettleTimePicker = false`，使 `AlertDialog` 当帧重新出现，
+   盖住随后同步 `.show()` 的 `android.app.TimePickerDialog`。
+   改为 `LaunchedEffect(Unit)` 只 show 一次、平台 dialog 的
+   `setOnDismissListener` 里才复位；日期 picker 是 Compose
+   `DatePickerDialog`，本身不受影响。
+2. **点入口回到列表页 / 系统手势返回退出 App**：两个入口都执行了
+   `actionRow = null`，详情页让位回列表、且详情页自带的 `BackHandler`
+   随之消失；中奖返款是普通全屏 Composable（非路由、非 Dialog），
+   没有任何返回消费者，系统 back 直接收掉 Activity。
+
+现行口径（与上方 Requirement 冲突时以本节为准）：
+
+- 点「报销 / 退款」/「中奖返款」SHALL **保留 `actionRow`**，
+  详情页留在底层，弹窗 / 全屏页盖在其上；关闭后回到详情页，
+  MUST NOT 退回明细列表页。
+- `prizeReturnRow != null` 与 `settleTarget != null` 两个二级态 SHALL
+  各自挂 `BackHandler`；系统手势返回 MUST 先关这一层，
+  MUST NOT 退出 App。退款态的 BackHandler 在 picker 展开时
+  SHALL 只关 picker，未展开时才关整个弹窗。
+- 退款成功 / 返款保存 SHALL `detailRevision++`，三个摘要
+  `produceState` 的 key MUST 含 `detailRevision`，否则保留详情页后
+  「已退累计 / 剩余可报」不会刷新。
+- 退款弹窗的关闭 SHALL 走单一出口 `closeSettle()`，
+  系统返回 / 取消 / 保存成功共用，MUST NOT 再有第二份清理代码。
+
+`check_settlement_time.py` 正面锁上述锚点、反面主动拦
+「分支里立即复位 state」与「两个入口仍置 `actionRow = null`」。
+
+---

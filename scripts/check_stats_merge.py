@@ -323,13 +323,13 @@ def main():
     if "第 127 批修订" not in _req_body(BASE, "统计图表可辨与趋势粒度"):
         errors.append("reporting-ui 主 spec 缺第 127 批修订留痕")
 
-    # 10. 8 条 MODIFIED 标题命中主 spec（归档后已整块折叠），
+    # 10. 7 条 MODIFIED 标题命中主 spec（归档后已整块折叠），
     #     且归档副本仍在；顺带锁住第 72 批径向折点已进主 spec。
+    # 第 161 批归档轮：「分类占比卡提供分类管理短跳转」按 delta REMOVED
+    # 从主 spec 删除，MUST 同步从本清单移除，否则「SHALL 提供」与
+    # 「SHALL NOT」矛盾。
     titles = [
         "统计页落地月年切换与三种图表",
-        # 第 161 批归档轮：本条按 delta REMOVED 从主 spec 删除后，
-        # MUST 同步从本清单移除，否则「SHALL 提供」与「SHALL NOT」矛盾。
-        "分类占比卡提供分类管理短跳转",
         "分类全量选择器采用分组 chips 且不用下拉框",
         "环形图支持一级与二级切换并落地三级下钻",
         "分类图标不做字符串映射",
@@ -348,10 +348,13 @@ def main():
         errors.append("第 68 批蓝底 ADDED 未删除")
     if not DELTA.exists():
         errors.append("归档副本与活跃 delta 都不存在")
+    # 第 161 批归档轮：两条 Requirement 已按 delta MODIFIED 整块替换，
+    # 第 72 批「径向折点 / 最小相邻间隔」措辞改为现行「knee 径向折点 +
+    # 当前维度分母」，断言同步换成现行锚点，MUST NOT 留旧字面量自误报。
     for key in ("### Requirement: 分类占比卡采用一羽式图例列表、灰色长条与环外指示线",
-                "径向折点", "最小相邻间隔", "14dp", "1.2f"):
+                "折点 `knee =", "当前维度的中心合计", "环外指示线", "14dp", "1.2f"):
         if key not in base_text:
-            errors.append("主 spec 缺第 72 批折叠后的规格措辞: " + key)
+            errors.append("主 spec 缺第 72/161 批折叠后的规格措辞: " + key)
 
     if errors:
         for e in errors:

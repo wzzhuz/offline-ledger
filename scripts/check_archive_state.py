@@ -15,6 +15,8 @@ ARCHIVED_20261205 = ["add-net-income-with-cost", "add-prize-return-from-detail",
                      "refine-about-page-sections"]
 ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs",
                      "add-screenshot-ocr-draft"]
+ARCHIVED_20261207 = ["allow-settlement-time-pick", "add-wallet-priority-offset",
+                     "add-share-income-expense-switch"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -39,15 +41,12 @@ def main():
     # 第 149/150/151 批三个 change 已于 2026-12-05 归档，白名单移除；
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
-    # 第 157/158 批为当期新建：小修先出、权益钱包随后，两批四件套齐备。
-    # 第 161 批 add-share-income-expense-switch：分类占比卡右上角收支切换。
+    # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
+    # 活跃只剩第 145/147/148 批三个当期 change。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "allow-settlement-time-pick": "第 157 批当期（退款时间 + 刷卡金案例）",
-        "add-wallet-priority-offset": "第 158 批当期（权益钱包优先抵扣）",
-        "add-share-income-expense-switch": "第 161 批当期（分类占比卡收支切换）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -89,6 +88,18 @@ def main():
     # ---- 2b'. 2026-12-06 归档两个 change 四件套齐 ----
     for n in ARCHIVED_20261206:
         d = CH / "archive" / ("2026-12-06-" + n)
+        if not d.is_dir():
+            e.append("缺归档目录：" + d.name)
+            continue
+        for f in ["proposal.md", "design.md", "tasks.md"]:
+            if not (d / f).is_file():
+                e.append("归档目录缺 %s：%s" % (f, d.name))
+        if not (d / "specs").is_dir():
+            e.append("归档目录缺 specs/：" + d.name)
+
+    # ---- 2b''. 2026-12-07 归档三个 change 四件套齐 ----
+    for n in ARCHIVED_20261207:
+        d = CH / "archive" / ("2026-12-07-" + n)
         if not d.is_dir():
             e.append("缺归档目录：" + d.name)
             continue
@@ -155,6 +166,31 @@ def main():
     if "archive/screenshot-ocr-full" not in doc or "2026-12-06-add-screenshot-ocr-draft" not in doc:
         e.append("OCR 启用文档缺存档分支或归档路径")
 
+    # ---- 2g. 第 157/158/161 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    HDR = "## 第 157/158/161 批归档合并"
+    for mod, key in [
+        ("ledger-transactions", "报销 / 退款流水时间 MUST 可由调用方指定"),
+        ("ledger-transactions", "权益钱包优先抵扣且同笔支付组独立成列"),
+        ("money-precision", "权益抵扣按原价计支出且净资产自洽"),
+        ("money-precision", "收支切换的金额展示仍由整数分换算"),
+        ("category-stats", "收入分类占比按净收入计算"),
+        ("category-stats", "权益抵扣两条按原价归集且不新开统计分支"),
+        ("reporting-ui", "分类占比卡提供支出与收入切换"),
+        ("reporting-ui", "退款对话框提供日期与时间选择"),
+        ("backup-restore", "同笔支付组列随全链路备份往返"),
+        ("build-and-ci", "收支维度静态契约整体翻转"),
+        ("build-and-ci", "权益抵扣静态契约与改表闸门"),
+    ]:
+        t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if HDR not in t or key not in t:
+            e.append("主 spec 未合入第 157/158/161 批契约：" + mod + " / " + key[:18])
+    ru = (BASE / "openspec/specs" / "reporting-ui" / "spec.md").read_text(encoding="utf-8")
+    if "### Requirement: 分类占比卡提供分类管理短跳转" in ru:
+        e.append("reporting-ui 主 spec 仍残留第 161 批 REMOVED 标题")
+    cs = (BASE / "openspec/specs" / "category-stats" / "spec.md").read_text(encoding="utf-8")
+    if "MUST NOT 新增右上「支出 ⇌」类按钮" in cs:
+        e.append("category-stats 主 spec 仍残留第 70 批否决口径")
+
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
     for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
@@ -187,6 +223,14 @@ def main():
                 if bad + q in s:
                     e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
 
+    for n in ARCHIVED_20261207:
+        bad = "openspec/changes/" + n
+        if bad in s and "openspec/changes/archive/2026-12-07-" + n not in s:
+            e.append("%s 残留活跃路径 %s" % (p.name, bad))
+        for q in ['"', "'"]:
+            if bad + q in s:
+                e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
+
     # ---- 5. 关键契约在主 spec ----
     cs = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
     if "标签维度在无命中流水时不渲染" not in cs:
@@ -202,8 +246,10 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 5 个 / 归档 17+3+3 / 第150/151/152/153/154-156批已合入主 spec / "
-          "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / C 5.4 契约在 / 双 workflow）")
+    print("check_archive_state: PASS（活跃仅当期 3 个 / 归档 17+3+3+3 / "
+          "第150/151/152/153/154-156/157-158-161批已合入主 spec / "
+          "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / "
+          "C 5.4 契约在 / 双 workflow）")
     return 0
 
 
