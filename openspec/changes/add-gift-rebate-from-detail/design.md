@@ -1,0 +1,208 @@
+# 设计：储值卡返红包由支出详情页发起
+
+## 1. 现状核查（已读远端 `533bf66` 代码）
+
+| 位置 | 事实 |
+|---|---|
+| `RecordDetailPage.kt:169–195` | 「退款记录 / 已退累计 / 剩余可报」只在 `type == EXPENSE` 时渲染，数据源 `SettlementSummary` |
+| `RecordDetailPage.kt:196–214` | 「中奖返款」摘要同样只在原支出页渲染，数据源 `PrizeReturnSummary` |
+| `RecordDetailPage.kt:215–231` | 两个并列 `TextButton`：「报销 / 退款」与「中奖返款」 |
+| `RecordDetailPage.kt:59–60` | `walletOffset: WalletOffsetSummary?` 同组两条的合成展示 |
+| `RecordDetailPage.kt:150–153` | SETTLEMENT 详情页只显示「入账账户 / 分类」，**不显示关联的原支出** |
+| `RecordDao.prizeReturnFor` | `SELECT * FROM records WHERE type='INCOME' AND costRecordId=:originalId LIMIT 1` —— 复用 `costRecordId` 必被误判 |
+| `RecordDao.costTotalsForCurrency` | `WHERE type='INCOME' AND costCents IS NOT NULL` —— 新 INCOME 的 `costCents` 必须为 null 才不进 `CostNet` 抵扣 |
+| `LedgerRepository.recordSettlement` | 生成 `SETTLEMENT`，`excludeFromStats` 继承原支出，累计 ≤ 原金额，同币种校验 |
+| `SettlementNet.netExpense` | `(grossExpense − settlement).coerceAtLeast(0)` —— 用退款记红包会把 200 冲成 180 |
+| `RecordEntity` | `linkedRecordId: Long?`（SETTLEMENT）/ `costRecordId: Long?`（中奖返款）/ `paymentGroupId: String?`（UUID） |
+| `AppDatabase.kt` | `version = 15`，`Migrations.ALL` 保持空数组 |
+| `AppFacts.CASE_STUDIES` | 5 条（中奖返款 / 报销退款 / 刷卡金返还 / 立减金 / 余额调整） |
+| `RecordDao.byId(id: Long)` | 已存在，可用于「关联记录」整行点击跳原流水 |
+
+纯 JVM 等价实跑（单位：分，含最后花完 820）：
+
+| 记法 | 毛支出 | 收入 | 退款 | 展示净支出 | 结余 | 净资产变动 |
+|---|---|---|---|---|---|---|
+| 旧 SETTLEMENT | 102000 | 0 | 2000 | **100000** | −100000 | −100000 |
+| 修正后 INCOME | 102000 | **2000** | 0 | **102000** | −100000 | −100000 |
+
+## 2. 经济口径（本批最易写错的地方，MUST 先定）
+
+红包 20 是**商家额外送的购买力**（净资产 +20），不是「这笔油少花了 20」。
+
+| 步骤 | 银行/付款账户 | 储值卡账户 | 统计支出 | 收入 | 结余 | 净资产 |
+|---|---|---|---|---|---|---|
+| ① 充值 1000（转账） | −1000 | +1000 | 0 | 0 | 0 | 0 |
+| ② 加油 200（普通支出） | −1000 | **+800** | +200 | 0 | −200 | −200 |
+| ③ 红包 20 充值进卡（新 INCOME） | −1000 | **+820** | +200 | **+20** | **−180** | −180 |
+| ④ 后续加油 820 花完 | −1000 | **0** | **+1020** | +20 | **−1000** | −1000 |
+
+恒等式：`支出 1020 − 收入 20 = 1000`（银行实掏）；
+`净资产 −1000 = 结余 −1000`；卡侧 `+1000 −200 +20 −820 = 0`。
+三个数各管一件事：支出 1020 = 总共加了多少油；收入 20 = 中石化白送的；
+结余 −1000 = 自己实际掏的钱。
+
+**MUST NOT** 把 ③ 写成 SETTLEMENT、`costCents`、或勾「不计入收支」——
+三者分别会把支出冲掉、二次抵扣、或让结余与净资产差 20。
+
+## 3. 数据模型
+
+新增 `giftRecordId: Long?`（不是 String：`linkedRecordId` / `costRecordId`
+都是 Long 主键引用；`paymentGroupId` 才是 UUID 字符串）。
+语义单一：**返红包 INCOME → 原成本支出**。
+`costCents` / `costRecordId` / `costCategoryId` / `costRootCategoryId`
+四列 MUST 全为 null，`discountCents` / `feeCents` MUST 为 null。
+
+`AppDatabase.version` 15→16；沿用第 158 批实施期核查结论：项目稳定版前
+**不注册 Migration**（`Migrations.ALL` 保持空数组），
+故覆盖安装会开库失败，SHALL 卸载重装再导入备份，
+MUST NOT 写成「可直接覆盖安装」。
+
+`giftRecordId` 全链路清单（沿用 §7.115 教训，少一处就静默丢关联）：
+`RecordEntity` → `TrashEntryEntity` → `BackupPayload`（带默认值）→
+双向 Mapper（`LedgerMappers`）→ 导出构造 → 导入构造 →
+`FullCsvCodec` 表头与读写 → `FullCsvPlanner` → `SeedData` 默认值 →
+静态断言字段差集。加密信封结构与全量 CSV **格式语义**不变（只增一列）。
+旧 15 列备份 SHALL 可导入并升级，缺失列按 null 处理。
+
+## 4. 写路径 `recordGiftRebate`
+
+登记进 `scripts/check_transaction_annotations.py` 的 `WRITE_METHODS`，
+`db.withTransaction` 包裹、末尾 `rebuildAllBalancesInternal()`：
+
+```
+suspend fun recordGiftRebate(
+    originalId: Long,
+    amountCents: Long,
+    atEpochMilli: Long,
+    toAccountId: Long,
+    categoryId: Long?, rootCategoryId: Long?,
+    counterparty: String, description: String, note: String,
+    tagNames: List<String>
+): Long?
+```
+
+校验：`amountCents > 0`；原流水存在且 `type == EXPENSE`；
+到账账户存在、未归档、与原支出同币种；MUST NOT 设「累计 ≤ 原金额」上界
+（红包可大于该笔消费，例如加油 200 返 300）。
+插入**恰好一条** `RecordEntity(type = INCOME, ...)`，
+`toAccountId` = 使用者选的到账账户（默认原支出 `fromAccountId`），
+`giftRecordId = originalId`，`timestamp` / `localDate` / `yearMonth`
+由 `atEpochMilli` 派生（`LedgerClock.fromEpochMilli`）。
+对方 / 描述 / 备注 / 标签默认继承原支出值、表单可改
+（沿用第 150 批中奖返款页口径）。任一校验失败整体回滚。
+
+**不做**：不生成 SETTLEMENT、不改动原支出、不写 `excludeFromStats`、
+不写四列成本快照、不新增金额列、不新增 RecordType。
+
+## 5. 统一「关联记录」反向展示
+
+四类关联共用一套只读反查 + 整行可点（复用 `RecordDao.byId` 与
+`DetailScreen` 的 `actionRow` 二级页；点击后换 `row` 而非新开路由）：
+
+| 派生流水 | 关联列 | 反查结果 |
+|---|---|---|
+| `SETTLEMENT` | `linkedRecordId` | 被冲减的原支出 |
+| 中奖返款 `INCOME` | `costRecordId` | 成本支出 |
+| 返红包 `INCOME` | `giftRecordId` | 产生红包的原支出 |
+| 权益抵扣同组两条 | `paymentGroupId` | 同组另一条 |
+
+实现要点：
+- 新增只读 DAO 按 `giftRecordId` 查原支出摘要（对方 / 金额 / 时间 / 账户），
+  以及原支出页「返红包记录」列表（可多条，MUST NOT 套中奖返款的 `LIMIT 1`）
+- 详情页统一区块标题「关联记录」，与既有「退款记录」「中奖返款」
+  「合成三段」并列但独立，MUST NOT 混进 `SettlementSummary` /
+  `PrizeReturnSummary` / `WalletOffsetSummary`
+- 整行 `clickable`、触控区 ≥40dp；点进原流水后系统返回回当前详情页
+  （沿用第 159 批 `BackHandler` / `actionRow` 保留口径）
+- 纯只读展示，MUST NOT 改任何统计 / 余额 / 写路径
+
+## 6. 关于页第 6 条案例（§7.114 口径）
+
+标题：**储值卡返红包怎么记**
+
+```
+例：储值卡充 1000，加油花 200\n
+返 20 红包再充进卡，可用 820\n
+进加油那笔详情页\n
+点「返红包 / 赠送」填 20\n
+到账选储值卡，时间选充值时刻\n
+· 卡侧 4 条逐笔对得上\n
+· 卡用完后统计支出 1020\n
+· 收入 20，结余 −1000
+```
+
+8 行、每行 ≤28 字、转义 `\n`、具体数字 1000/200/20/820/1020；
+「详情页」「返红包 / 赠送」「到账」「时间」「统计」逐词与 UI 对齐；
+MUST NOT 承载 `giftRecordId` / `costCents` / 「新增购买力」等设计口径，
+MUST NOT 混入 `MECHANISMS` 或 `FAQS`。
+关于页四块结构、整行可点、`bodyLarge`、`AppFacts.resolve()` 零改动。
+同步：`AppFactsTest` 案例数 `assertEquals(5 → 6)` 与短行断言、
+`check_about_and_launcher.py` 案例锚点清单追加关键句、
+`check_wallet_offset.py` 的案例数断言 5→6。
+
+## 7. 入口与表单
+
+支出详情页「报销 / 退款」「中奖返款」下方并列第 3 个 `TextButton`
+「返红包 / 赠送」；沿用第 150/159 批口径：保留 `actionRow`、
+二级态挂 `BackHandler`、关闭回详情页不退出 App、成功后 `detailRevision++`。
+表单是独立全屏页（二级页壳），MUST NOT 用 `AlertDialog` 嵌套模态壳；
+账户用 `AccountSelectDialog`、收入分类用 `CategorySelectDialog`、
+标签用 `TagPickerDialog`、时间用 `DateTimeRow` + `LedgerDatePicker` +
+`android.app.TimePickerDialog`、金额用 `Cents.fromYuan`；
+MUST NOT 出现 `DropdownMenu` / 下拉框，MUST NOT 另写时间组件或时区逻辑。
+金额填**毛额** 20，MUST NOT 提供净额输入框。
+
+## 8. 静态契约整体翻转
+
+新增 `scripts/check_gift_rebate.py` 挂 `build.yml` 与 `release.yml`：
+
+- **正面**：`giftRecordId` 全链路、`recordGiftRebate` 登记 `WRITE_METHODS`、
+  `costCents` 恒 null、`AppDatabase.version = 16`、入口名、
+  四类关联反查、案例第 6 条、`AppFactsTest` 案例数 6、纯 JVM 单测
+- **反面**：生成 SETTLEMENT、写 `costCents`、复用 `costRecordId` /
+  `linkedRecordId` / `paymentGroupId`、`DropdownMenu`、改 `SettlementNet` /
+  `CostNet` / 6 条收支聚合 SQL、案例回 `MECHANISMS`、残留 `version = 15`
+
+**12 个 DB version 白名单/断言翻转清单**（实施轮 MUST 逐个过）：
+
+| 脚本 | 现状 | 改成 |
+|---|---|---|
+| `check_auto_snapshot_schedule.py` | `13/14/15` | 放行 `16` |
+| `check_balance_adjustment.py` | `13/14/15` | 放行 `16` |
+| `check_complete_backup_payload.py` | `13/14/15` | 放行 `16` |
+| `check_custom_icon_reuse.py` | `14/15` | 放行 `16` |
+| `check_extra_amount.py` | `7~15` | `7~16` |
+| `check_firefly_mapping.py` | `7~15` | `7~16` |
+| `check_prize_return.py` | `14/15` | 放行 `16` |
+| `check_settings_tag_ia.py` | `13/14/15` | 放行 `16` |
+| `check_stats_merge.py` | `7~15` | `7~16` |
+| `check_wallet_offset.py` | `MUST 15` + 案例数 5 | `MUST 16` + 案例数 6 |
+| `check_screenshot_ocr.py` | 反面拦 `version = 16` | 改拦 `version = 17` |
+| `check_settlement_time.py` | 反面拦 `version = 16` | 改拦 `version = 17` |
+
+另：`check_archive_state.py` 当期白名单登记本 change（四件套轮已做）；
+`check_kotlin_strings.py` 转义换行检查；`check_version_single_source.py`
+保持「其它脚本零 `0.2.x` 字面量」。
+
+## 9. 改表代价与安装口径
+
+`v0.2.139` Release body SHALL 写明「本批改表（DB 15→16），装前 MUST 先
+导出加密备份；覆盖安装开库失败时卸载重装再导入」，
+MUST NOT 沿用「可直接覆盖安装」。
+从 `v0.2.134`（DB 14）跳装同样失败，沿用第 161 批既有提醒。
+包仍用仓库内 debug 密钥签名，勿对外分发。
+
+## 10. 已知遗留（如实登记）
+
+- **红包发放但未充值进卡不记**：卡余额没变，账本无流水；
+  使用者若要单独看「红包剩多少」需另建临时 PREPAID 账户并自行两步记账
+- **入口语义标签**：新增「返红包 / 赠送」贴切，但旧「报销 / 退款」
+  在车险立减金 / 刷卡金返还等场景仍会显示「剩余可报」，
+  本批不改旧文案，避免动 3 个活跃 change
+- **跨月归集**：红包按 `atEpochMilli` 的到账月进收入，
+  与原支出月可能不同；累计恒等式不受影响，分月靠明细与账户余额对账
+- **多笔红包**：同一原支出允许多条返红包（MUST NOT 套中奖返款的
+  「同一笔只允许一条」）；原支出页「返红包记录」按时间列全部
+- **同组两条的反向展示**：`paymentGroupId` 是 UUID 字符串非外键 id，
+  反查按 `WHERE paymentGroupId = :gid AND id != :self`，
+  MUST NOT 套 `RecordDao.byId`

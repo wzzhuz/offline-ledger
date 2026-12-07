@@ -1,0 +1,118 @@
+# 任务：第 163 批
+
+> 前置：第 162 批已归档 157 / 158 / 161 三批；活跃 change 3 个，本批不动。
+> 本文件为四件套之一，实施项全部留 `[ ]`；真机验收与出包留白。
+
+## 1. 数据模型与迁移
+
+- [ ] 1.1 `RecordEntity` / `TrashEntryEntity` 新增 `giftRecordId: Long? = null`
+- [ ] 1.2 `AppDatabase.version` 15→16；`Migrations.ALL` 保持空数组，
+      不注册 Migration（沿用第 158 批实施期核查结论）
+- [ ] 1.3 `BackupPayload` DTO 带默认值 / `LedgerMappers` 双向映射 /
+      `exportSnapshot` / `importBackup` / `SeedData` 默认值同步
+- [ ] 1.4 `FullCsvCodec` 表头与读写 / `FullCsvPlanner` 解析同步；
+      UUID 类关联列原样透传约束不适用于本列（本列是 Long 外键）
+- [ ] 1.5 加密信封结构与全量 CSV 格式语义不变（只增一列）；
+      旧 15 列备份可导入升级，缺失列按 null
+
+## 2. 写路径
+
+- [ ] 2.1 `LedgerRepository.recordGiftRebate(...)`：`withTransaction` +
+      末尾 `rebuildAllBalancesInternal()`，登记 `WRITE_METHODS`
+- [ ] 2.2 校验：金额 > 0、原流水存在且 `type == EXPENSE`、
+      到账账户存在未归档且同币种；MUST NOT 设「累计 ≤ 原金额」上界
+- [ ] 2.3 插入恰好一条 `INCOME`，`giftRecordId = originalId`，
+      `costCents` / `costRecordId` / 成本分类四列 / `discountCents` /
+      `feeCents` 全为 null
+- [ ] 2.4 `timestamp` / `localDate` / `yearMonth` 由 `atEpochMilli` 派生；
+      对方 / 描述 / 备注 / 标签默认继承原支出、表单可改
+- [ ] 2.5 纯 JVM 单测：正常 / 原支出非 EXPENSE / 跨币种 / 金额 ≤ 0 /
+      事务回滚 / 恒等式（支出 1020、收入 20、结余 −1000）
+
+## 3. 入口与表单
+
+- [ ] 3.1 支出详情页并列第 3 个 `TextButton`「返红包 / 赠送」
+- [ ] 3.2 独立全屏页（二级页壳）；账户 `AccountSelectDialog`、
+      收入分类 `CategorySelectDialog`、标签 `TagPickerDialog`、
+      时间 `DateTimeRow` + `LedgerDatePicker` + `TimePickerDialog`
+- [ ] 3.3 保留 `actionRow`、二级态挂 `BackHandler`、关闭回详情页、
+      成功后 `detailRevision++`（沿用第 159 批修复口径）
+- [ ] 3.4 金额填毛额，MUST NOT 提供净额输入框；
+      MUST NOT 出现 `DropdownMenu` 或另写时间/时区组件
+- [ ] 3.5 三个入口在点区与返回栈上互不干扰
+
+## 4. 统一「关联记录」反向展示
+
+- [ ] 4.1 新增只读 DAO：按 `giftRecordId` 查原支出摘要、
+      原支出页「返红包记录」列表（可多条，不带 `LIMIT 1`）
+- [ ] 4.2 四类关联统一区块「关联记录」：SETTLEMENT → `linkedRecordId`、
+      中奖返款 → `costRecordId`、返红包 → `giftRecordId`、
+      同组两条 → `paymentGroupId`（按 gid 且排除自身）
+- [ ] 4.3 整行 `clickable`、触控区 ≥40dp，点击换 `row` 不新开路由，
+      系统返回回当前详情页
+- [ ] 4.4 与既有「退款记录」「中奖返款」「合成三段」并列独立，
+      MUST NOT 混进三种既有 Summary
+- [ ] 4.5 纯只读：不改统计 / 余额 / 任何写路径
+
+## 5. 关于页第 6 条案例
+
+- [ ] 5.1 `AppFacts.CASE_STUDIES` 5 → 6，标题「储值卡返红包怎么记」，
+      8 行转义 `\n`、每行 ≤28 字、数字 1000/200/20/820/1020
+- [ ] 5.2 `AppFactsTest` 案例数 `assertEquals(5 → 6)` + 短行断言
+- [ ] 5.3 `check_about_and_launcher.py` 案例锚点清单追加关键句；
+      `check_wallet_offset.py` 案例数断言 5→6
+- [ ] 5.4 跑 `check_kotlin_strings.py`；关于页四块结构 / 整行可点 /
+      `bodyLarge` / `AppFacts.resolve()` 零改动
+
+## 6. 静态契约整体翻转
+
+- [ ] 6.1 新增 `scripts/check_gift_rebate.py`，挂 `build.yml` 与 `release.yml`
+- [ ] 6.2 正面锁：新列全链路 / `recordGiftRebate` 登记 `WRITE_METHODS` /
+      `costCents` 恒 null / `version = 16` / 入口名 / 四类反查 /
+      案例第 6 条 / 纯 JVM 单测
+- [ ] 6.3 反面拦：生成 SETTLEMENT / 写 `costCents` / 复用三类既有关联列 /
+      `DropdownMenu` / 改 `SettlementNet` `CostNet` 6 条 SQL /
+      案例回 `MECHANISMS` / 残留 `version = 15`
+- [ ] 6.4 按 `design.md §8` 逐个翻转 12 个脚本的 DB version 白名单与
+      两个「未登记升到 16」反面断言
+- [ ] 6.5 `check_archive_state.py` 白名单登记本 change（四件套轮已完成）
+- [ ] 6.6 全量 `scripts/check_*.py` 零失败
+
+## 7. 主 spec（归档轮，实施轮不动）
+
+- [ ] 7.1（归档轮）6 份 delta 的 ADDED 逐条以 `### Requirement:` 合入主 spec
+- [ ] 7.2（归档轮）`check_archive_state.py` 移除本 change 白名单，
+      新增 2026-12-07 归档目录与主 spec MUST 已合入断言
+- [ ] 7.3（归档轮）实施期勘误以「归档附注」留痕
+
+## 8. 发版
+
+- [ ] 8.1 `defaultVersionName` / `version_contract.py` → `0.2.139`
+- [ ] 8.2 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
+- [ ] 8.3 release 出 `v0.2.139` tag + 坚果云上传（step 未跳过）
+- [ ] 8.4 Release body 写明「改表 DB 15→16，装前导出加密备份、
+      卸载重装再导入」，MUST NOT 写「可直接覆盖安装」
+- [ ] 8.5 按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+
+## 9. 真机验收（留白）
+
+- [ ] 9.1 先导出备份再卸载重装导入；冷启动正常、旧数据零丢失
+- [ ] 9.2 车险式 4 步走完：卡侧 4 条流水与中石化逐笔对齐
+- [ ] 9.3 统计支出 1020 / 收入 20 / 结余 −1000；
+      分类占比与趋势无 20 元重复抵扣
+- [ ] 9.4 ③ 详情页「关联记录」可点回 ②；② 显示「返红包记录」
+- [ ] 9.5 SETTLEMENT / 中奖返款 / 同组两条三类反向展示均可点
+- [ ] 9.6 三个并列按钮不挤、时间选择器可选且不丢值、手势返回不退出 App
+- [ ] 9.7 关于页第 6 条整行可点、新页字号与行距观感
+- [ ] 9.8 加密备份导出 → 卸载重装 → 导入后关联不丢
+
+## 10. 不做（如实登记）
+
+- 红包发放但未充值进卡时记账 → 使用者拍板「不记」
+- 改旧「报销 / 退款」文案或「剩余可报」标签 → 避免动 3 个活跃 change
+- 改 `SettlementNet` / `CostNet` / 6 条收支聚合 SQL / `StatRules` → 零改动
+- 改 `ExtraAmountRules` 优惠语义 / 中奖返款四列 / `paymentGroupId` → 零改动
+- 新增 RecordType / 金额列 / 自动落库逻辑 / 红包余额同步 → 超出本批
+- 收入侧「收款方 / 账户」排行切换 → 第 161 批已登记遗留，不借本批回潮
+- 3 个活跃 change（`stats-period-picker` / `refund-settlement-detail` /
+  `unify-settlement-net-display`）→ 本批不动

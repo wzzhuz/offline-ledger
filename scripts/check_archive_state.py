@@ -42,11 +42,12 @@ def main():
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
-    # 活跃只剩第 145/147/148 批三个当期 change。
+    # 第 163 批为当期新建：储值卡返红包 + 四类关联反向展示。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
+        "add-gift-rebate-from-detail": "第 163 批当期（储值卡返红包 + 关联反向展示）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
