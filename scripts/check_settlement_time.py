@@ -79,8 +79,10 @@ def main():
               "null, target.id, refreshTick, detailRevision"]:
         if k not in screen:
             e.append("DetailScreen 缺第 159 批真机修复锚点：" + k)
-    if screen.count("null, target.id, refreshTick, detailRevision") != 3:
-        e.append("三个详情页摘要 produceState MUST 都挂 detailRevision")
+    # 第 163 批：新增第 4 个 produceState（四类关联统一反向展示），
+    # 四个摘要 MUST 都挂 detailRevision，MUST NOT 锁死 3。
+    if screen.count("null, target.id, refreshTick, detailRevision") != 4:
+        e.append("四个详情页摘要 produceState MUST 都挂 detailRevision")
 
     # ---- 正面：案例第 4 条与单测 ----
     for k in ["刷卡金返还怎么记", "应还款直接少了 0.18",
@@ -132,14 +134,16 @@ def main():
         si = screen_clean.find(marker)
         if si >= 0 and "actionRow = null" in screen_clean[si:si + span]:
             e.append(label + " 仍置 actionRow = null，详情页会退回列表页")
-    if "BackHandler(enabled = true, onBack = closeDetail)" not in screen_clean:
-        e.append("详情页自身 BackHandler 被删")
+    # 第 163 批：详情页 BackHandler 改为带关联栈弹回的 lambda 形式，
+    # 仍 MUST 存在且 MUST 消费 relatedStack，MUST NOT 再锁死旧字面量。
+    if "BackHandler(enabled = true)" not in screen_clean or "relatedStack" not in screen_clean:
+        e.append("详情页自身 BackHandler 被删或关联栈缺失")
     mech = facts.split("val MECHANISMS", 1)[1].split("val CASE_STUDIES", 1)[0]
     if "刷卡金返还怎么记" in mech:
         e.append("案例 MUST NOT 混回 MECHANISMS")
     # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
-    # 只防「未登记地升到 16+」。
-    if "version = 16" in db:
+    # 只防「未登记地升到 17+」。
+    if "version = 17" in db:
         e.append("AppDatabase.version 出现未登记的后续改表")
     if "suspend fun recordSettlement(" not in C(
             "app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt"):

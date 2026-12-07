@@ -205,7 +205,9 @@ object FullCsvPlanner {
                     else rowIds[r["costRowKey"]],
                 costCategoryId = idOf(categoryIds, r["costCategoryKey"]),
                 costRootCategoryId = idOf(categoryIds, r["costRootKey"]),
-                paymentGroupId = r.blankAsNull("paymentGroupId")
+                paymentGroupId = r.blankAsNull("paymentGroupId"),
+                giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
+                    else rowIds[r["giftRowKey"]]
             )
         }
     }

@@ -95,8 +95,8 @@ def main():
         if k in clean:
             e.append("TextIntakeActivity 出现被禁锚点：" + k)
     # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
-    # 只防「未登记地升到 16+」。
-    if "version = 16" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
+    # 只防「未登记地升到 17+」。
+    if "version = 17" in C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt"):
         e.append("AppDatabase.version 出现未登记的后续改表")
 
     if e:

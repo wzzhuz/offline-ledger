@@ -4388,3 +4388,30 @@ tag `v0.2.138` 与坚果云上传均完成（step 未跳过）。真机 7 项仍
 **组级确认口径**：按第 140/150/151 批惯例，一句「可以归档」记为组级确认，
 非逐条点验。`v0.2.138` 的 7 项真机清单仍留 `[ ]`，CI 全绿不替代真机观感。
 归档后活跃 change 只剩 3 个（第 145 / 147 / 148 批），本批未动它们。
+
+
+## 第 163 批（2026-12-07）：储值卡返红包专用入口（v0.2.139）
+
+使用者确认「B 方案」：红包是商家额外送的购买力，不是「这笔消费少花了」。
+旧「报销 / 退款」走 `SETTLEMENT`，`SettlementNet.netExpense` 把加油 200
+冲成 180，卡花完时统计支出变 1000 而非实际的 1020。
+
+- 支出详情页并列第 3 个入口「返红包 / 赠送」→ 独立全屏页 →
+  `recordGiftRebate` 单事务**只新增一条 INCOME**（毛额、到账账户可选、
+  时间可选、对方/描述/备注/标签默认继承可改，复用现成选择器）
+- 新增独立关联列 `giftRecordId: Long?`（返红包 INCOME → 原成本支出），
+  `costCents` / `costRecordId` / 成本分类四列恒 null，
+  故 `costTotalsForCurrency` 的 `IS NOT NULL` 自动跳过，
+  原支出一分不减；统计支出 = 原价之和
+- 四类关联统一「关联记录」只读区块：SETTLEMENT / 中奖返款 /
+  返红包 / 同组两条，整行可点跳原流水，系统返回按栈弹回
+- 关于页第 6 条案例「储值卡返红包怎么记」（1000/200/20/820/1020）
+- 纯 JVM `GiftRebateRules` + 单测；`check_gift_rebate.py` 挂双 workflow
+- **改表 15→16**，稳定版前不注册 Migration → 装前 MUST 导出加密备份、
+  卸载重装再导入，Release body 写明
+
+实施期核查修正见 `changes/add-gift-rebate-from-detail/design.md §11`：
+DB version 白名单实际 20 个脚本（§8 漏数 8 个）、CSV 列定为
+`giftRowKey` 走 rowKey 重映射、顺带补齐第 158 批 `toEntity` 与
+`exportSnapshot` 漏掉的 `paymentGroupId`、写方法签名收敛、
+详情页返回栈契约翻转。真机 8 项留白，CI 全绿不替代真机。

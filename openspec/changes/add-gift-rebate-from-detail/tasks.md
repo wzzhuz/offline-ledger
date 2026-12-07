@@ -5,78 +5,78 @@
 
 ## 1. 数据模型与迁移
 
-- [ ] 1.1 `RecordEntity` / `TrashEntryEntity` 新增 `giftRecordId: Long? = null`
-- [ ] 1.2 `AppDatabase.version` 15→16；`Migrations.ALL` 保持空数组，
+- [x] 1.1 `RecordEntity` / `TrashEntryEntity` 新增 `giftRecordId: Long? = null`
+- [x] 1.2 `AppDatabase.version` 15→16；`Migrations.ALL` 保持空数组，
       不注册 Migration（沿用第 158 批实施期核查结论）
-- [ ] 1.3 `BackupPayload` DTO 带默认值 / `LedgerMappers` 双向映射 /
+- [x] 1.3 `BackupPayload` DTO 带默认值 / `LedgerMappers` 双向映射 /
       `exportSnapshot` / `importBackup` / `SeedData` 默认值同步
-- [ ] 1.4 `FullCsvCodec` 表头与读写 / `FullCsvPlanner` 解析同步；
+- [x] 1.4 `FullCsvCodec` 表头与读写 / `FullCsvPlanner` 解析同步；
       UUID 类关联列原样透传约束不适用于本列（本列是 Long 外键）
-- [ ] 1.5 加密信封结构与全量 CSV 格式语义不变（只增一列）；
+- [x] 1.5 加密信封结构与全量 CSV 格式语义不变（只增一列）；
       旧 15 列备份可导入升级，缺失列按 null
 
 ## 2. 写路径
 
-- [ ] 2.1 `LedgerRepository.recordGiftRebate(...)`：`withTransaction` +
+- [x] 2.1 `LedgerRepository.recordGiftRebate(...)`：`withTransaction` +
       末尾 `rebuildAllBalancesInternal()`，登记 `WRITE_METHODS`
-- [ ] 2.2 校验：金额 > 0、原流水存在且 `type == EXPENSE`、
+- [x] 2.2 校验：金额 > 0、原流水存在且 `type == EXPENSE`、
       到账账户存在未归档且同币种；MUST NOT 设「累计 ≤ 原金额」上界
-- [ ] 2.3 插入恰好一条 `INCOME`，`giftRecordId = originalId`，
+- [x] 2.3 插入恰好一条 `INCOME`，`giftRecordId = originalId`，
       `costCents` / `costRecordId` / 成本分类四列 / `discountCents` /
       `feeCents` 全为 null
-- [ ] 2.4 `timestamp` / `localDate` / `yearMonth` 由 `atEpochMilli` 派生；
+- [x] 2.4 `timestamp` / `localDate` / `yearMonth` 由 `atEpochMilli` 派生；
       对方 / 描述 / 备注 / 标签默认继承原支出、表单可改
-- [ ] 2.5 纯 JVM 单测：正常 / 原支出非 EXPENSE / 跨币种 / 金额 ≤ 0 /
+- [x] 2.5 纯 JVM 单测：正常 / 原支出非 EXPENSE / 跨币种 / 金额 ≤ 0 /
       事务回滚 / 恒等式（支出 1020、收入 20、结余 −1000）
 
 ## 3. 入口与表单
 
-- [ ] 3.1 支出详情页并列第 3 个 `TextButton`「返红包 / 赠送」
-- [ ] 3.2 独立全屏页（二级页壳）；账户 `AccountSelectDialog`、
+- [x] 3.1 支出详情页并列第 3 个 `TextButton`「返红包 / 赠送」
+- [x] 3.2 独立全屏页（二级页壳）；账户 `AccountSelectDialog`、
       收入分类 `CategorySelectDialog`、标签 `TagPickerDialog`、
       时间 `DateTimeRow` + `LedgerDatePicker` + `TimePickerDialog`
-- [ ] 3.3 保留 `actionRow`、二级态挂 `BackHandler`、关闭回详情页、
+- [x] 3.3 保留 `actionRow`、二级态挂 `BackHandler`、关闭回详情页、
       成功后 `detailRevision++`（沿用第 159 批修复口径）
-- [ ] 3.4 金额填毛额，MUST NOT 提供净额输入框；
+- [x] 3.4 金额填毛额，MUST NOT 提供净额输入框；
       MUST NOT 出现 `DropdownMenu` 或另写时间/时区组件
-- [ ] 3.5 三个入口在点区与返回栈上互不干扰
+- [x] 3.5 三个入口在点区与返回栈上互不干扰
 
 ## 4. 统一「关联记录」反向展示
 
-- [ ] 4.1 新增只读 DAO：按 `giftRecordId` 查原支出摘要、
+- [x] 4.1 新增只读 DAO：按 `giftRecordId` 查原支出摘要、
       原支出页「返红包记录」列表（可多条，不带 `LIMIT 1`）
-- [ ] 4.2 四类关联统一区块「关联记录」：SETTLEMENT → `linkedRecordId`、
+- [x] 4.2 四类关联统一区块「关联记录」：SETTLEMENT → `linkedRecordId`、
       中奖返款 → `costRecordId`、返红包 → `giftRecordId`、
       同组两条 → `paymentGroupId`（按 gid 且排除自身）
-- [ ] 4.3 整行 `clickable`、触控区 ≥40dp，点击换 `row` 不新开路由，
+- [x] 4.3 整行 `clickable`、触控区 ≥40dp，点击换 `row` 不新开路由，
       系统返回回当前详情页
-- [ ] 4.4 与既有「退款记录」「中奖返款」「合成三段」并列独立，
+- [x] 4.4 与既有「退款记录」「中奖返款」「合成三段」并列独立，
       MUST NOT 混进三种既有 Summary
-- [ ] 4.5 纯只读：不改统计 / 余额 / 任何写路径
+- [x] 4.5 纯只读：不改统计 / 余额 / 任何写路径
 
 ## 5. 关于页第 6 条案例
 
-- [ ] 5.1 `AppFacts.CASE_STUDIES` 5 → 6，标题「储值卡返红包怎么记」，
+- [x] 5.1 `AppFacts.CASE_STUDIES` 5 → 6，标题「储值卡返红包怎么记」，
       8 行转义 `\n`、每行 ≤28 字、数字 1000/200/20/820/1020
-- [ ] 5.2 `AppFactsTest` 案例数 `assertEquals(5 → 6)` + 短行断言
-- [ ] 5.3 `check_about_and_launcher.py` 案例锚点清单追加关键句；
+- [x] 5.2 `AppFactsTest` 案例数 `assertEquals(5 → 6)` + 短行断言
+- [x] 5.3 `check_about_and_launcher.py` 案例锚点清单追加关键句；
       `check_wallet_offset.py` 案例数断言 5→6
-- [ ] 5.4 跑 `check_kotlin_strings.py`；关于页四块结构 / 整行可点 /
+- [x] 5.4 跑 `check_kotlin_strings.py`；关于页四块结构 / 整行可点 /
       `bodyLarge` / `AppFacts.resolve()` 零改动
 
 ## 6. 静态契约整体翻转
 
-- [ ] 6.1 新增 `scripts/check_gift_rebate.py`，挂 `build.yml` 与 `release.yml`
-- [ ] 6.2 正面锁：新列全链路 / `recordGiftRebate` 登记 `WRITE_METHODS` /
+- [x] 6.1 新增 `scripts/check_gift_rebate.py`，挂 `build.yml` 与 `release.yml`
+- [x] 6.2 正面锁：新列全链路 / `recordGiftRebate` 登记 `WRITE_METHODS` /
       `costCents` 恒 null / `version = 16` / 入口名 / 四类反查 /
       案例第 6 条 / 纯 JVM 单测
-- [ ] 6.3 反面拦：生成 SETTLEMENT / 写 `costCents` / 复用三类既有关联列 /
+- [x] 6.3 反面拦：生成 SETTLEMENT / 写 `costCents` / 复用三类既有关联列 /
       `DropdownMenu` / 改 `SettlementNet` `CostNet` 6 条 SQL /
       案例回 `MECHANISMS` / 残留 `version = 15`
-- [ ] 6.4 按 `design.md §8` 逐个翻转 12 个脚本的 DB version 白名单与
+- [x] 6.4 按 `design.md §8` 逐个翻转 12 个脚本的 DB version 白名单与
       两个「未登记升到 16」反面断言
-- [ ] 6.5 `check_archive_state.py` 白名单登记本 change（四件套轮已完成）
-- [ ] 6.6 全量 `scripts/check_*.py` 零失败
+- [x] 6.5 `check_archive_state.py` 白名单登记本 change（四件套轮已完成）
+- [x] 6.6 全量 `scripts/check_*.py` 零失败
 
 ## 7. 主 spec（归档轮，实施轮不动）
 
@@ -87,7 +87,7 @@
 
 ## 8. 发版
 
-- [ ] 8.1 `defaultVersionName` / `version_contract.py` → `0.2.139`
+- [x] 8.1 `defaultVersionName` / `version_contract.py` → `0.2.139`
 - [ ] 8.2 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
 - [ ] 8.3 release 出 `v0.2.139` tag + 坚果云上传（step 未跳过）
 - [ ] 8.4 Release body 写明「改表 DB 15→16，装前导出加密备份、
@@ -116,3 +116,25 @@
 - 收入侧「收款方 / 账户」排行切换 → 第 161 批已登记遗留，不借本批回潮
 - 3 个活跃 change（`stats-period-picker` / `refund-settlement-detail` /
   `unify-settlement-net-display`）→ 本批不动
+
+## 11. 实施期核查修正（2026-12-07）
+
+- [x] 11.1 **§4.4 核查不实**：`design.md §8` 只列了 12 个 DB version 白名单脚本，
+      实施后全量检查又挂了 8 个（`check_account_detail_ia.py` /
+      `check_billing_cutoff.py` / `check_billing_cycle.py` /
+      `check_billing_timeline.py` / `check_filter_chips.py` /
+      `check_record_layout.py` / `check_record_tags.py` / `check_virtual_books.py`），
+      实际共 **20 个**脚本已逐个放行 16；教训登记进 `design.md §11`
+- [x] 11.2 `BackupRecord.toEntity()` 与 `exportSnapshot` 手写 trash DTO
+      都漏了第 158 批的 `paymentGroupId`（加密备份恢复后同组两条会散开），
+      本批顺带补齐，不与 `giftRecordId` 混为一谈
+- [x] 11.3 全量 CSV 列名定为 `giftRowKey`，与 `costRowKey` 同构走 rowKey
+      重映射（本列是 Long 外键，不是 UUID 原样透传）；`design.md §3`
+      与 `backup-restore` delta 的「原样保留」措辞按此澄清
+- [x] 11.4 `recordGiftRebate` 签名统一为与 `recordPrizeReturn` 同构
+      （`giftCents` / `incomeCategoryId`），校验抽到纯 JVM `GiftRebateRules`，
+      6 条分支有 `GiftRebateRulesTest` 覆盖
+- [x] 11.5 详情页 BackHandler 改为 lambda + `relatedStack` 压栈弹回，
+      `check_settlement_time.py` 的两处契约（三个摘要 / 旧 BackHandler 字面量）
+      随边界翻转成「四个摘要 + 关联栈」，不是悄悄绕过
+- [x] 11.6 本地全量 `scripts/check_*.py` 零失败；编译与单测以 push CI 为准

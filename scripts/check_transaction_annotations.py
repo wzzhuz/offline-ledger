@@ -48,7 +48,9 @@ WRITE_METHODS = [
     # 第 150 批：中奖返款由详情页发起，单事务只新增一条 INCOME
     'recordPrizeReturn',
     # 第 158 批：权益钱包优先抵扣，单事务 1 或 2 条 EXPENSE
-    'recordWalletOffset'
+    'recordWalletOffset',
+    # 第 163 批：返红包由支出详情页发起，单事务只新增一条 INCOME
+    'recordGiftRebate'
 ]
 
 TEMPLATE_SQL_COLS = [

@@ -34,7 +34,7 @@ fun RecordEntity.toTrash(deletedAt: Long, tagNames: String = ""): TrashEntryEnti
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
-    paymentGroupId = paymentGroupId,
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId,
     tagNames = tagNames, deletedAt = deletedAt
 )
 
@@ -50,7 +50,7 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
-    paymentGroupId = paymentGroupId
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
 )
 
 fun AccountEntity.toDto(): BackupAccount = BackupAccount(
@@ -117,7 +117,7 @@ fun RecordEntity.toDto(): BackupRecord = BackupRecord(
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
-    paymentGroupId = paymentGroupId
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
 )
 
 fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
@@ -131,7 +131,10 @@ fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
-    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId
+    costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
+    // 第 163 批实施期核查修正：第 158 批漏了 toEntity 的 paymentGroupId，
+    // 加密备份恢复后同组两条会散成互不相识的流水；此处一并补齐。
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
 )
 
 fun BalanceAdjustmentEntity.toDto(): BackupAdjustment = BackupAdjustment(

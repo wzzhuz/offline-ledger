@@ -72,7 +72,7 @@ object FullCsvCodec {
             "excludeFromStats", "linkedRowKey", "discountCents", "feeCents",
             "currencyCode", "tagKeys",
             "costCents", "costRowKey", "costCategoryKey", "costRootKey",
-            "paymentGroupId"
+            "paymentGroupId", "giftRowKey"
         ),
         BUDGETS to listOf(
             "key", "name", "scope", "categoryKey", "limitCents",

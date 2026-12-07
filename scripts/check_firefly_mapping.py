@@ -85,8 +85,8 @@ def main():
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
     # 第 132 批修订：锚点快照改表 → version 12→13。
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13, 14, 15):
-        errors.append("AppDatabase.version 应为 7~15（第158批权益钱包改表为 15）")
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
+        errors.append("AppDatabase.version 应为 7~16（第163批返红包改表为 16）")
     picker = (SRC / "ui/components/CategorySelectSheet.kt").read_text()
     if "columns = 4" not in picker or "allowAll" not in picker:
         errors.append("CategorySelectDialog 被改动（本批 MUST 零改动复用）")

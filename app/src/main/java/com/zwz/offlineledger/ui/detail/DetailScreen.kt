@@ -4,6 +4,7 @@ import com.zwz.offlineledger.data.display.CategoryDisplay
 import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.ui.components.RecordRowCard
 import com.zwz.offlineledger.ui.record.PrizeReturnScreen
+import com.zwz.offlineledger.ui.record.GiftRebateScreen
 import com.zwz.offlineledger.ui.components.AccountSelectDialog
 import com.zwz.offlineledger.data.paging.DetailGranularity
 import com.zwz.offlineledger.data.paging.DetailTimeMode
@@ -129,6 +130,10 @@ fun DetailScreen(
     val context = LocalContext.current
     /** 第 150 批：中奖返款独立全屏页，命中时整页让位（early return）。 */
     var prizeReturnRow by remember { mutableStateOf<RecordRow?>(null) }
+    /** 第 163 批：返红包 / 赠送独立全屏页，与中奖返款并列第三个入口。 */
+    var giftRebateRow by remember { mutableStateOf<RecordRow?>(null) }
+    /** 第 163 批：关联记录整行点击的返回栈，系统返回先回上一个详情页。 */
+    var relatedStack by remember { mutableStateOf(listOf<RecordRow>()) }
     /** 第 159 批：退款 / 返款保存后让详情页三个摘要重新查一次。 */
     var detailRevision by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -137,6 +142,8 @@ fun DetailScreen(
     // 没有内部 BackHandler 时系统手势返回会直接收掉 Activity 退出 App。
     // 放在 early return 之前注册，返回只关这一层，回到下面的详情页。
     BackHandler(enabled = prizeReturnRow != null) { prizeReturnRow = null }
+    // 第 163 批：返红包页同样要消费系统返回，MUST NOT 退出 App。
+    BackHandler(enabled = giftRebateRow != null) { giftRebateRow = null }
 
     val prizeTarget = prizeReturnRow
     if (prizeTarget != null) {
@@ -144,6 +151,15 @@ fun DetailScreen(
             original = prizeTarget,
             onBack = { prizeReturnRow = null },
             onSaved = { prizeReturnRow = null; detailRevision++; vm.bumpRevision() }
+        )
+        return
+    }
+    val giftTarget = giftRebateRow
+    if (giftTarget != null) {
+        GiftRebateScreen(
+            original = giftTarget,
+            onBack = { giftRebateRow = null },
+            onSaved = { giftRebateRow = null; detailRevision++; vm.bumpRevision() }
         )
         return
     }
@@ -304,9 +320,24 @@ fun DetailScreen(
         ) {
             value = if (canSettle) vm.walletOffsetSummary(target.id) else null
         }
+        // 第 163 批：四类关联统一反向展示；纯只读，与三种既有摘要并列独立。
+        val relatedRecord by produceState<RelatedRecordSummary?>(
+            null, target.id, refreshTick, detailRevision
+        ) {
+            value = vm.relatedRecordSummary(target.id)
+        }
         // 只消费事件，不接管返回动画、不拦 predictive back 预览；
         // 编辑表单是外部 Dialog，其自身 onDismiss 处理未保存改动，无需在此重复拦截。
-        BackHandler(enabled = true, onBack = closeDetail)
+        // 第 163 批：点「关联记录」跳到另一条流水后，系统返回 MUST 先回
+        // 上一个详情页，MUST NOT 直接退回明细列表页。
+        BackHandler(enabled = true) {
+            if (relatedStack.isNotEmpty()) {
+                actionRow = relatedStack.last()
+                relatedStack = relatedStack.dropLast(1)
+            } else {
+                closeDetail()
+            }
+        }
         RecordDetailPage(
             row = target,
             onClose = closeDetail,
@@ -315,6 +346,23 @@ fun DetailScreen(
             settlementSummary = settlementSummary,
             prizeReturn = prizeReturnSummary,
             walletOffset = walletOffsetSummary,
+            relatedRecords = relatedRecord,
+            onGiftRebate = if (canSettle) {
+                {
+                    // 第 159 批口径：保留 actionRow，全屏页盖在详情页之上。
+                    giftRebateRow = target
+                }
+            } else null,
+            onOpenRelated = { relatedId ->
+                scope.launch {
+                    val current = actionRow
+                    val next = vm.rowById(relatedId)
+                    if (current != null && next != null) {
+                        relatedStack = relatedStack + current
+                        actionRow = next
+                    }
+                }
+            },
             onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
                 {
                     // 第 159 批：保留 actionRow，详情页留在底层；

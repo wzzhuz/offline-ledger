@@ -75,8 +75,9 @@ def main():
     ]:
         if key not in text:
             e.append(name + " 缺 paymentGroupId 链路锚点")
-    if "version = 15," not in db:
-        e.append("AppDatabase.version MUST 为 15（第 158 批改表）")
+    # 第 163 批：返红包改表 15→16，本断言随白名单整体翻转。
+    if "version = 16," not in db:
+        e.append("AppDatabase.version MUST 为 16（第 163 批返红包改表）")
     if "val ALL: Array<Migration> = emptyArray()" not in mig:
         e.append("Migrations.ALL MUST 保持空数组（稳定版前既定口径）")
 
@@ -121,8 +122,9 @@ def main():
     for k in ["立减金怎么记", "统计车险开销 4000", "余额逐笔自动减"]:
         if k not in facts:
             e.append("AppFacts 缺立减金案例锚点：" + k)
-    if "assertEquals(5, AppFacts.CASE_STUDIES.size)" not in test:
-        e.append("AppFactsTest 案例数 MUST 为 5")
+    # 第 163 批：关于页新增第 6 条案例（储值卡返红包），断言同步 5→6。
+    if "assertEquals(6, AppFacts.CASE_STUDIES.size)" not in test:
+        e.append("AppFactsTest 案例数 MUST 为 6")
     if "walletOffsetCaseIsShortAndConcrete" not in test:
         e.append("AppFactsTest 缺立减金案例断言")
     if "paymentGroupId" not in spec or "按原价计支出" not in spec_text(

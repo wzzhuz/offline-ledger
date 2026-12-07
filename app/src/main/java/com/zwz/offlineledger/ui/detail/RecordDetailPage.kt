@@ -1,5 +1,6 @@
 package com.zwz.offlineledger.ui.detail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +59,13 @@ fun RecordDetailPage(
     /** 第 150 批：与「报销 / 退款」并列的独立入口。 */
     onPrizeReturn: (() -> Unit)? = null,
     /** 第 158 批：同笔支付组合成；null = 普通单条流水。 */
-    walletOffset: WalletOffsetSummary? = null
+    walletOffset: WalletOffsetSummary? = null,
+    /** 第 163 批：四类关联统一反向展示；null = 无关联。 */
+    relatedRecords: RelatedRecordSummary? = null,
+    /** 第 163 批：与「报销 / 退款」「中奖返款」并列的第三个入口。 */
+    onGiftRebate: (() -> Unit)? = null,
+    /** 第 163 批：关联记录整行点击，由 DetailScreen 压栈换 actionRow。 */
+    onOpenRelated: ((Long) -> Unit)? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -212,9 +220,40 @@ fun RecordDetailPage(
                         }
                     )
                 }
+                // 第 163 批：四类关联统一「关联记录」只读区块。
+                // 整行可点、触控区 >=40dp，MUST NOT 混进三种既有 Summary。
+                val related = relatedRecords
+                if (related != null && related.rows.isNotEmpty() && onOpenRelated != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("关联记录", style = MaterialTheme.typography.titleSmall)
+                    related.rows.forEach { r ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 40.dp)
+                                .clickable { onOpenRelated.invoke(r.recordId) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(r.label, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    RecordTimeText.detail(r.timestamp, false) + " · " + r.accountLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            }
+                            Text(
+                                Cents(r.amountCents).toYuanString() + " 元",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
-                // 第 150 批：两个入口并列，各自独立文案，MUST NOT 合并成同一个选择器。
-                if (onSettle != null || onPrizeReturn != null) {
+                // 第 150 / 163 批：三个入口并列，各自独立文案，
+                // MUST NOT 合并成同一个选择器。
+                if (onSettle != null || onPrizeReturn != null || onGiftRebate != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -230,6 +269,12 @@ fun RecordDetailPage(
                                 onClick = { onPrizeReturn.invoke() },
                                 modifier = Modifier.weight(1f)
                             ) { Text("中奖返款") }
+                        }
+                        if (onGiftRebate != null) {
+                            TextButton(
+                                onClick = { onGiftRebate.invoke() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("返红包 / 赠送") }
                         }
                     }
                 }

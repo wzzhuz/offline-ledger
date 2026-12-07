@@ -30,8 +30,8 @@ def main():
         if '"' + k + '"' not in ent: e.append("AccountEntity 缺列 " + k)
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许两者。
     # 第 132 批修订：锚点快照改表 → version 12→13；允许三者。
-    if not any(("version = %d," % v) in db for v in (11, 12, 13, 14, 15)):
-        e.append("Room version MUST 为 11 / 12 / 13 / 14 / 15 / 15")
+    if not any(("version = %d," % v) in db for v in (11, 12, 13, 14, 15, 16)):
+        e.append("Room version MUST 为 11 / 12 / 13 / 14 / 15 / 16")
     if "Migrations.ALL" in db and "emptyArray()" in read(MAIN + "data/local/Migrations.kt"):
         pass  # 测试期卸载重装，ALL 仍空是预期
     # 第 134 批：备份格式 CURRENT 12→13（零改表）。

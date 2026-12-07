@@ -540,6 +540,8 @@ class LedgerRepository @Inject constructor(
                 costCents = it.costCents, costRecordId = it.costRecordId,
                 costCategoryId = it.costCategoryId,
                 costRootCategoryId = it.costRootCategoryId,
+                paymentGroupId = it.paymentGroupId,
+                giftRecordId = it.giftRecordId,
                 deletedAt = it.deletedAt
             )
         },
@@ -1201,6 +1203,64 @@ class LedgerRepository @Inject constructor(
     }
 
     /**
+     * 第 163 批：返红包 / 赠送 —— 由支出详情页发起，**只新增一条** INCOME。
+     *
+     * 储值卡返红包是商家额外送的购买力（净资产 +20），不是「这笔消费少花了」。
+     * 与 recordSettlement（SETTLEMENT 冲减支出）和 recordPrizeReturn
+     * （带 costCents 快照、同笔只允许一条）语义都不同：
+     * 本方法 MUST NOT 生成 SETTLEMENT、MUST NOT 写 costCents 四列、
+     * MUST NOT 改动原支出、MUST NOT 设「累计 ≤ 原金额」上界。
+     *
+     * 只写独立关联列 giftRecordId（返红包 INCOME → 原成本支出），
+     * costCents 恒 null 使 costTotalsForCurrency 的 IS NOT NULL 过滤自动跳过，
+     * 因此原支出金额一分不减，统计支出 = 原价之和。
+     * 单事务内插恰好一条流水，末尾重算余额；任一校验失败整体回滚。
+     */
+    suspend fun recordGiftRebate(
+        originalId: Long,
+        giftCents: Long,
+        toAccountId: Long,
+        atEpochMilli: Long,
+        incomeCategoryId: Long?,
+        counterparty: String,
+        description: String,
+        note: String,
+        tagNames: List<String>
+    ): Long? = db.withTransaction {
+        if (giftCents <= 0L) return@withTransaction null
+        val original = recordDao.byId(originalId) ?: return@withTransaction null
+        val account = accountDao.byId(toAccountId) ?: return@withTransaction null
+        // 第 163 批：校验收敛到纯 JVM 护栏，方便单测覆盖全部分支。
+        val invalid = com.zwz.offlineledger.engine.GiftRebateRules.validate(
+            giftCents = giftCents,
+            originalType = original.type.name,
+            originalCurrencyCode = original.currencyCode,
+            targetCurrencyCode = account.currencyCode,
+            targetArchived = account.isArchived
+        )
+        if (invalid != null) return@withTransaction null
+        val ld = LedgerClock.fromEpochMilli(atEpochMilli)
+        val entity = RecordEntity(
+            type = RecordType.INCOME,
+            amountCents = giftCents,
+            categoryId = incomeCategoryId,
+            toAccountId = toAccountId,
+            timestamp = atEpochMilli,
+            localDate = ld.localDate,
+            yearMonth = ld.yearMonth,
+            note = note,
+            counterparty = counterparty,
+            description = description,
+            currencyCode = original.currencyCode,
+            giftRecordId = originalId
+        )
+        val id = recordDao.insert(withResolvedRoot(entity))
+        bindTags(id, tagNames)
+        rebuildAllBalancesInternal()
+        id
+    }
+
+    /**
      * 第 158 批：权益钱包优先抵扣 —— 由记一笔「用立减金抵扣」入口发起。
      *
      * 权益账户（PREPAID）是我们的钱换了个口袋：优先 100% 抵扣，
@@ -1817,7 +1877,8 @@ class LedgerRepository @Inject constructor(
                 "costRowKey" to (r.costRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
                 "costCategoryKey" to categoryKey(r.costCategoryId),
                 "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId),
-                "paymentGroupId" to s(r.paymentGroupId)
+                "paymentGroupId" to s(r.paymentGroupId),
+                "giftRowKey" to (r.giftRecordId?.toString()?.takeIf { it in recordKeys } ?: "")
             )
         }
         val budgetRows = budgets.map { x ->

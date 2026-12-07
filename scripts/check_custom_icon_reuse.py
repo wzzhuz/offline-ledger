@@ -89,8 +89,8 @@ def main():
         if "icon_library" in p.read_text(encoding="utf-8"):
             e.append("MUST NOT 新增 icon_library 表：" + p.name)
     db = read(MAIN + "data/local/AppDatabase.kt")
-    if "version = 14" not in db and "version = 15" not in db:
-        e.append("DB version MUST 为 14 或 15（第 158 批权益钱包改表后兼容）")
+    if "version = 14" not in db and "version = 15" not in db and "version = 16" not in db:
+        e.append("DB version MUST 为 14 / 15 / 16（第 163 批返红包改表后兼容）")
     if '"image/png", "image/jpeg", "image/webp"' not in assets:
         e.append("第 152 批三格式选择器 MUST 零改动")
     if "copy(Bitmap.Config.ARGB_8888, true)" not in custom:

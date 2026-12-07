@@ -25,7 +25,7 @@ class AppFactsTest {
         val m = AppFacts.MECHANISMS.first { it.first == "分类生效顺序" }
         assertTrue(m.second.startsWith(AppFacts.CATEGORY_PRIORITY))
         assertEquals(11, AppFacts.MECHANISMS.size)
-        assertEquals(5, AppFacts.CASE_STUDIES.size)
+        assertEquals(6, AppFacts.CASE_STUDIES.size)
         assertEquals(6, AppFacts.FAQS.size)
         assertTrue(AppFacts.MECHANISMS.none { it.first == "中奖返款怎么记" })
         assertTrue(AppFacts.MECHANISMS.none { it.first == "余额调整怎么用" })
@@ -78,7 +78,8 @@ class AppFactsTest {
         assertEquals(
             listOf(
                 "中奖返款怎么记", "报销 / 退款怎么记",
-                "刷卡金返还怎么记", "立减金怎么记", "余额调整怎么用"
+                "刷卡金返还怎么记", "立减金怎么记",
+                "储值卡返红包怎么记", "余额调整怎么用"
             ),
             titles
         )
@@ -126,6 +127,20 @@ class AppFactsTest {
         }
         assertShortLines(m.second, 6..9)
         assertFalse(m.second.contains("paymentGroupId"))
+    }
+
+    /** 第 163 批：储值卡返红包案例 MUST 具体、短行、与 UI 逐词对齐。 */
+    @Test
+    fun giftRebateCaseIsShortAndConcrete() {
+        val m = AppFacts.CASE_STUDIES.first { it.first == "储值卡返红包怎么记" }
+        for (k in listOf("储值卡充 1000", "加油花 200", "返 20 红包", "可用 820",
+                         "详情页", "返红包 / 赠送", "到账", "时间",
+                         "统计支出 1020", "收入 20", "结余 −1000")) {
+            assertTrue("红包案例缺 " + k, m.second.contains(k))
+        }
+        assertShortLines(m.second, 6..9)
+        assertFalse(m.second.contains("giftRecordId"))
+        assertFalse(m.second.contains("costCents"))
     }
 
     private fun assertShortLines(body: String, range: IntRange) {

@@ -206,3 +206,55 @@ MUST NOT 沿用「可直接覆盖安装」。
 - **同组两条的反向展示**：`paymentGroupId` 是 UUID 字符串非外键 id，
   反查按 `WHERE paymentGroupId = :gid AND id != :self`，
   MUST NOT 套 `RecordDao.byId`
+
+
+## 11. 实施期核查修正（2026-12-07，与上文冲突时以本节为准）
+
+**11.1 §4.4 核查不实：DB version 白名单实际是 20 个脚本，不是 12 个。**
+`§8` 表按 `grep "version = 15"` 的列式结果只列了 12 个，但全量检查又挂了
+8 个用 `("version = %d," % v) in db for v in (...)` 元组写法的脚本：
+`check_account_detail_ia.py` / `check_billing_cutoff.py` /
+`check_billing_cycle.py` / `check_billing_timeline.py` /
+`check_filter_chips.py` / `check_record_layout.py` /
+`check_record_tags.py` / `check_virtual_books.py`。
+20 个已逐个放行 `16`；`check_billing_timeline.py` 的 `CURRENT`（备份格式）
+允许范围保持 11~15，本批不改备份信封版本，MUST NOT 混淆两者。
+
+**11.2 全量 CSV 列名定为 `giftRowKey`。**
+`giftRecordId` 是 `Long` 外键（不是 UUID 字符串），必须与 `linkedRowKey` /
+`costRowKey` 同构走 `rowIds[...]` 重映射：导出写原支出 rowKey，
+导入按 rowKey 换回新分配的 id。`§3` 的「原样透传」和 `backup-restore`
+delta 里「MUST NOT 被 rowKey 重映射误改」的语义是
+**关联关系正确保留**，不是字面量 id 不变。静态契约锁
+`"giftRowKey"` 与 `rowIds[r["giftRowKey"]]`。
+
+**11.3 顺带修掉第 158 批的两处静默丢关联。**
+`BackupRecord.toEntity()` 末尾漏了 `paymentGroupId = paymentGroupId`；
+`exportSnapshot` 手写 trash `BackupRecord(...)` 同样漏了。
+加密备份导出→恢复后同组两条会散成互不相识的流水。
+本批在两处一并补 `paymentGroupId` 与新列 `giftRecordId`，
+不改信封结构与 CSV 格式语义。
+
+**11.4 写方法签名收敛。**
+实现统一为与 `recordPrizeReturn` 同构的
+`recordGiftRebate(originalId, giftCents, toAccountId, atEpochMilli,
+incomeCategoryId, counterparty, description, note, tagNames)`；
+`§4` 草拟的 `amountCents` / `categoryId` / `rootCategoryId` 不采用
+（`rootCategoryId` 由 `withResolvedRoot` 解析）。校验收敛到纯 JVM
+`engine/GiftRebateRules.validate(...)`，6 条分支 + 恒等式由
+`GiftRebateRulesTest` 覆盖；Repository 只调用护栏、不再内联判断。
+
+**11.5 详情页返回栈契约翻转。**
+`DetailScreen` 的 `BackHandler(enabled = true, onBack = closeDetail)`
+改成 lambda 形式并引入 `relatedStack`：点关联记录时压栈换 `actionRow`，
+系统返回先弹回上一个详情页，栈空才 `closeDetail()`。
+`check_settlement_time.py` 原锁「恰好 3 个 produceState 挂 detailRevision」
+与旧 BackHandler 字面量，本批翻转为「4 个 produceState +
+`BackHandler(enabled = true)` + `relatedStack`」。
+第 159 批「手势返回不退出 App」的有效性不受影响。
+
+**11.6 关联记录点击路径。**
+新增 `RecordDao.recordRowById(id)`，列与 `pagedFiltered` 主列表 SQL
+逐项同构（含 `tagNames` 子查询），MUST NOT 手工拼装 `RecordRow`
+导致账户名 / 分类名丢失。点击由 `DetailViewModel.rowById` 取回后换
+`actionRow` + 压 `relatedStack`，不新开 NavHost 路由。

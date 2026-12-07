@@ -76,7 +76,9 @@ data class BackupRecord(
     /** 第 134 批 P0：回收站原删除时间；v12 及更早备份缺键按「恢复时刻」兼容。 */
     val deletedAt: Long? = null,
     /** 第 158 批：同笔支付组；旧备份缺键按 null（普通单条流水）兼容。 */
-    val paymentGroupId: String? = null
+    val paymentGroupId: String? = null,
+    /** 第 163 批：返红包关联原支出；旧 15 列备份缺键按 null 兼容。 */
+    val giftRecordId: Long? = null
 )
 
 /** 第 75 批：标签定义随加密备份往返。 */

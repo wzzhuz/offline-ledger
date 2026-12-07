@@ -91,6 +91,22 @@ data class WalletOffsetSummary(
     val actualCents: Long = 0L
 )
 
+/**
+ * 第 163 批：统一「关联记录」只读行。
+ * 四类派生流水（SETTLEMENT / 中奖返款 / 返红包 / 同组两条）共用一套，
+ * 纯数据类，MUST NOT 混进 SettlementSummary / PrizeReturnSummary /
+ * WalletOffsetSummary，也不参与任何金额运算。
+ */
+data class RelatedLinkRow(
+    val recordId: Long,
+    val label: String,
+    val amountCents: Long,
+    val timestamp: Long,
+    val accountLabel: String
+)
+
+data class RelatedRecordSummary(val rows: List<RelatedLinkRow> = emptyList())
+
 /** 筛选面板的取值，与 Room 查询参数一一对应。 */
 data class FilterValues(
     val fromDate: Int? = null,
@@ -458,6 +474,59 @@ class DetailViewModel(
             actualCents = actual.amountCents
         )
     }
+
+    /**
+     * 第 163 批：四类关联的反向展示单一出口（纯只读）。
+     *
+     * - SETTLEMENT → linkedRecordId → 被冲减的原支出
+     * - 中奖返款 INCOME → costRecordId → 成本支出
+     * - 返红包 INCOME → giftRecordId → 产生红包的原支出
+     * - 同组两条 → paymentGroupId（UUID，按 gid 且排除自身）
+     * - 原支出侧正向：按 giftRecordId 列出全部「返红包记录」（可多条）
+     *
+     * MUST NOT 套中奖返款的 LIMIT 1，MUST NOT 用 byId 查 paymentGroupId。
+     */
+    suspend fun relatedRecordSummary(id: Long): RelatedRecordSummary? {
+        val entity = recordDao.byId(id) ?: return null
+        val rows = mutableListOf<RelatedLinkRow>()
+
+        suspend fun link(targetId: Long, label: String) {
+            val t = recordDao.byId(targetId) ?: return
+            val accId = t.toAccountId ?: t.fromAccountId
+            val acc = accId?.let { accountDao.byId(it) }
+            val accName = acc?.let {
+                it.name + (it.cardLast4?.takeIf { x -> x.isNotBlank() }?.let { x -> "($x)" } ?: "")
+            } ?: "—"
+            rows += RelatedLinkRow(
+                recordId = t.id,
+                label = label,
+                amountCents = t.amountCents,
+                timestamp = t.timestamp,
+                accountLabel = accName
+            )
+        }
+
+        when (entity.type) {
+            RecordType.SETTLEMENT -> entity.linkedRecordId?.let { link(it, "被冲减的原支出") }
+            RecordType.INCOME -> {
+                entity.costRecordId?.let { link(it, "中奖返款的成本支出") }
+                entity.giftRecordId?.let { link(it, "产生红包的原支出") }
+            }
+            else -> Unit
+        }
+        entity.paymentGroupId?.let { gid ->
+            recordDao.recordsByPaymentGroup(gid)
+                .filter { it.id != id }
+                .forEach { link(it.id, "同组流水") }
+        }
+        if (entity.type == RecordType.EXPENSE) {
+            recordDao.giftRebateLinksFor(id).forEach { link(it.id, "返红包") }
+        }
+        return if (rows.isEmpty()) null else RelatedRecordSummary(rows)
+    }
+
+    /** 第 163 批：关联记录整行点击时按 id 取回完整明细行，供换 actionRow。 */
+    suspend fun rowById(id: Long): RecordRow? = recordDao.recordRowById(id)
 
     /**
      * 返回是否真的写入；超额、原记录非法或到账账户跨币种时 Repository 返回 null。

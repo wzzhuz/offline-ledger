@@ -92,6 +92,7 @@ jobs:
           python3 scripts/check_settlement_time.py
           python3 scripts/check_wallet_offset.py
           python3 scripts/check_share_dimension.py
+        python3 scripts/check_gift_rebate.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

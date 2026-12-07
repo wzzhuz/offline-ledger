@@ -547,6 +547,47 @@ interface RecordDao {
     @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'SETTLEMENT' AND r.linkedRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
     suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
 
+    /**
+     * 第 163 批：原支出详情页「返红包记录」逐笔。
+     * 同一原支出 SHALL 允许多条返红包（MUST NOT 套中奖返款的 LIMIT 1），
+     * 按到账时间倒序；复用 SettlementLinkRow 只读结构，不新开金额口径。
+     */
+    @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'INCOME' AND r.giftRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
+    suspend fun giftRebateLinksFor(originalId: Long): List<SettlementLinkRow>
+
+    /**
+     * 第 163 批：统一「关联记录」整行点击时按 id 取回完整明细行。
+     * 列与 pagedFiltered 主列表 SQL 逐项同构（含 tagNames 子查询），
+     * MUST NOT 手工拼装 RecordRow 导致账户名 / 分类名丢失。
+     */
+    @Query(
+        """
+        SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
+               r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
+               r.timestamp AS timestamp, r.localDate AS localDate,
+               r.yearMonth AS yearMonth, r.note AS note,
+               r.excludeFromStats AS excludeFromStats,
+               COALESCE(r.counterparty, '') AS counterparty,
+               COALESCE(r.importSource, '') AS importSource,
+               COALESCE(r.sourceId, '') AS sourceId,
+               COALESCE(r.description, '') AS description,
+               r.discountCents AS discountCents, r.feeCents AS feeCents,
+               COALESCE((SELECT GROUP_CONCAT(t.name, ',') FROM record_tags rt
+                          JOIN tags t ON t.id = rt.tagId
+                         WHERE rt.recordId = r.id), '') AS tagNames,
+               c.name AS categoryName, c.colorHex AS categoryColorHex,
+               fa.name AS fromAccountName, ta.name AS toAccountName,
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+          FROM records r
+          LEFT JOIN categories c ON r.categoryId = c.id
+          LEFT JOIN accounts fa ON r.fromAccountId = fa.id
+          LEFT JOIN accounts ta ON r.toAccountId = ta.id
+         WHERE r.id = :id
+        """
+    )
+    suspend fun recordRowById(id: Long): RecordRow?
+
     // ---------------------------------------------------------------
     // 第 148 批：展示层按【退款发生期】冲减支出用的只读聚合。
     // 三条都是新增查询，既有 6 条收支聚合 SQL 与 3+3 条 SETTLEMENT

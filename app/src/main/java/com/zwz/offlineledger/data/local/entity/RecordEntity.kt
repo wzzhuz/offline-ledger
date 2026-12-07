@@ -94,5 +94,10 @@ data class RecordEntity(
      * UUID 字符串、不是外键 id；100% 权益抵扣只一条时为 null。
      * MUST NOT 复用 linkedRecordId（SETTLEMENT）/ costRecordId（返款 INCOME）。
      */
-    @ColumnInfo(name = "paymentGroupId") val paymentGroupId: String? = null
+    @ColumnInfo(name = "paymentGroupId") val paymentGroupId: String? = null,
+    /** 第 163 批：返红包 INCOME → 产生红包的原成本支出。
+     *  MUST NOT 复用 linkedRecordId（SETTLEMENT）/ costRecordId（中奖返款）/
+     *  paymentGroupId（同组两条），四类关联方向不同，一字段两义会让
+     *  prizeReturnFor 把红包误判成中奖返款。 */
+    @ColumnInfo(name = "giftRecordId") val giftRecordId: Long? = null
 )

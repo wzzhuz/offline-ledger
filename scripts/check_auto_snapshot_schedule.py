@@ -73,7 +73,7 @@ def main():
         e.append('备份 CURRENT 13 MUST 不动（本批零改格式）')
     db = C('app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt')
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if not any(v in db for v in ['version = 13', 'version = 14', 'version = 15']):
+    if not any(v in db for v in ['version = 13', 'version = 14', 'version = 15', 'version = 16']):
         e.append('AppDatabase.version MUST 为 13 / 14 / 15（第 158 批权益钱包改表）')
 
     # ---- 文档留痕 ----
