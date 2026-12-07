@@ -4354,3 +4354,9 @@ release `47654847045` 全绿，产物 `v0.2.137` 3.61 MiB 已传坚果云。
 `check_stats_merge.py` 正反锚点整体翻转，新增 `check_share_dimension.py` 挂双 workflow。
 零改表（DB 15）同签名，`v0.2.137` 及之后可直接覆盖安装；
 从 `v0.2.134`（DB 14）跳装会开库失败，Release body MUST 写明。
+
+第 161 批发版（2026-12-07）：四件套 `26ed071`（push CI `47735382577`）、
+实现 `a9a17e6`（push CI `47741775317`）全绿，release `47750920616` success；
+产物 `offline-ledger-v0.2.138-release-a9a17e6b.apk` 3.63 MiB、
+SHA256 `ce520fa62283f24e0f568dddef13f070c3f39ab23c7c51a4ba0b925ceaa89db7`，
+tag `v0.2.138` 与坚果云上传均完成（step 未跳过）。真机 7 项仍留白。

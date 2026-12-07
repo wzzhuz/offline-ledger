@@ -53,10 +53,10 @@
 ## 6. 发版
 
 - [x] 6.1 `defaultVersionName` / `version_contract.py` → `0.2.138`
-- [ ] 6.2 push CI 静态检查 / 单测 / Debug / Release lintVital 全绿
-- [ ] 6.3 release 出 `v0.2.138` tag + 坚果云上传（step 未跳过）
-- [ ] 6.4 Release body 提醒「从 DB 14 的 `v0.2.134` 跳装会开库失败」
-- [ ] 6.5 按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+- [x] 6.2 push CI `47741775317` success（静态检查 / 单测 / Debug / Release lintVital 全绿）
+- [x] 6.3 release `47750920616` success，tag `v0.2.138` 已建、坚果云 step success（指标制品 `nsfalse`，未跳过）
+- [x] 6.4 Release body 已写「从 DB 14 的 `v0.2.134` 跳装会开库失败，需先装 `v0.2.135`+ 或卸载重装再导入」
+- [x] 6.5 按 `a9a17e6` 用 Trees API 逐文件比对 1004 个 blob 全一致；回填轮再按新 sha 复核
 
 ## 7. 真机验收（留白）
 
