@@ -121,3 +121,23 @@
       `design §10` 写根因与竞态分析
 - [x] 9.8 版本 `0.2.144`，零改表（DB 16）
 - [ ] 9.9 真机复验 2 项（见 `docs/真机验收待确认清单.md` 第 167 批回归节）
+
+
+## 10. `v0.2.144` 发版留痕（2026-12-07）
+
+- [x] 10.1 实现 [`f2049aa`](https://github.com/wzzhuz/offline-ledger/commit/f2049aa)，
+      11 个文件 / +320 行；本地全量 `scripts/check_*.py` **零失败**，
+      delta 格式自检 8 Requirement / 13 Scenario 零错误
+- [x] 10.2 push CI [`48016642834`](https://github.com/wzzhuz/offline-ledger/actions/runs/48016642834)
+      静态 / 单测 / **Debug APK** / **Release lintVital** 四步 success
+      —— Kotlin 真编译通过，`PullToRefreshBox` / `@OptIn` / `suspend` 重查无编译错误
+- [x] 10.3 release [`48017899035`](https://github.com/wzzhuz/offline-ledger/actions/runs/48017899035)
+      success：静态 / 单测 / R8 / 整理产物 / 签名核对 / 上传 Release APK /
+      建 tag `v0.2.144` / **上传到坚果云** 全 success
+- [x] 10.4 包 `offline-ledger-v0.2.144-release-f2049aae.apk`，**3,821,788 B**（3.7M），
+      SHA256 `3a47091eccf50994482b20a42944d1df492926bc362bd93296ff16191f20b688`；
+      坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- [x] 10.5 Release body 走 `release.yml` else 分支，自动带出
+      「零改表、可直接覆盖安装」+「DB 14 跳装提醒」，模板零改动
+- [x] 10.6 真机复验 2 项（§9.9 / 真机清单第 167 批回归节）仍留 `[ ]`；
+      第 167 批原 8 项、第 166 批另 8 项仍留白
