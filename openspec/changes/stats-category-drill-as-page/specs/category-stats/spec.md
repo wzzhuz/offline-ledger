@@ -74,6 +74,59 @@ MUST NOT 向 `DetailViewModel` 注入筛选状态，MUST NOT 加「去明细」�
 
 ---
 
+### Requirement: 无分类流水在分类占比与下钻中 MUST 以 nullable 贯通
+
+`RecordEntity.categoryId` / `rootCategoryId` SHALL 保持可空（无分类流水存 `NULL`），
+MUST NOT 为了消除歧义而把无分类流水硬塞进一个默认分类。
+`CategoryTotalRow.categoryId` 是非空 `Long` 投影，Room 对 `GROUP BY categoryId`
+的 `NULL` 组经 `Cursor.getLong()` 兜成 `0`；该 `0` SHALL 只在
+`core/CategoryRef.fromRowId()` 这**唯一边界归一化出口**被还原成 `null`，
+MUST NOT 在切片 / 抵扣表 / 下钻 / UI 任何一处再出现「未分类 = 0」常量或 `?: 0L`。
+
+DAO → ViewModel 边界 SHALL 通过 `toCategorySums()` / `toCategorySumMap()`
+把全部收支、退款、成本聚合行统一转成 `Long?` 键；
+`ChartSlice.id`、`ChartData.netSlices` 的 `settlements`、
+`ShareSlicePolicy.incomeDeductions` 返回值 SHALL 同为 `Long?` 键，
+无分类抵扣 MUST 按 `settlements[s.id]` 命中，MUST NOT 静默丢失导致合计漂移。
+
+下钻目标 SHALL 由 `ui/stats/DrillTarget` 显式三态表达：
+`None`（未打开）/ `Category(id)`（具体分类）/ `Uncategorized`（无分类）。
+`StatsUiState` MUST NOT 再用一个 `drillCategoryId: Long?` 同时兼任
+「未打开」与「未分类」（一字段两义）。下钻 SQL 参数 SHALL 为 `Long?`：
+`drillDownRowsForCurrency` / `drillDownRowsForRootCurrency` MUST 含
+`(:cid IS NULL AND r.categoryId IS NULL) OR r.categoryId = :cid` 分支
+（大类侧同理），MUST NOT 用 `= 0` 查真实 `NULL` 数据；
+`LIMIT :limit`、`excludeFromStats = 0`、`r.type = :typeFilter`、
+`currencyCode = :currencyCode` 全部 SHALL 保持零改动。
+
+点扇区 / 图例时 `StatsScreen.openAt()` SHALL 把 `sl.id == null` 当作合法的
+「未分类」目标传入 `vm.openSliceRows`，MUST NOT 用 `val id = sl.id ?: return` 吞掉。
+`reloadDrillRows()` SHALL 用穷尽 `when` 处理三态，`None` 直接返回、
+`Uncategorized` 传 `null`，MUST NOT 另起一套刷新机制。
+
+**理由**：使用者真机发现「未分类」扇区点进去是空列表，但库里确有一条无分类流水。
+根因是投影层把 `NULL` 隐式兜成 `0`，而下钻 SQL 写死 `= :categoryId` 查 `0`。
+把 `0` 升格成常量（哨兵方案）会让以后每个新消费方都得记得特判，
+正是第 128/164/165 批「同一概念多处漏改」的腐化路径。
+边界归一化 + 显式三态让编译器替我们找漏，且不碰 6 条收支聚合 SQL 敏感区。
+
+#### Scenario: 未分类扇区能点开并列出流水
+
+- **GIVEN** 当前币种当月有且仅有一条 `categoryId IS NULL` 的支出流水
+- **WHEN** 点分类占比卡的「未分类」扇区或图例行
+- **THEN** 进入独立流水页并列出该 1 条流水，MUST NOT 是空列表
+- **AND** `drillTarget == DrillTarget.Uncategorized`，
+      下钻 SQL 走 `IS NULL` 分支，MUST NOT 走 `= 0`
+
+#### Scenario: 写操作刷新后仍未分类数据
+
+- **GIVEN** 独立流水页正显示「未分类」的 1 条流水
+- **WHEN** 编辑该流水保存，或下拉刷新
+- **THEN** `reloadDrillRows()` 穷尽三态后仍传 `null`，流水仍在列表里
+- **AND** 有分类的下钻、两套合计校验、统计数字 MUST 逐项零回归
+
+---
+
 ## MODIFIED Requirements
 
 ### Requirement: 三级下钻路径

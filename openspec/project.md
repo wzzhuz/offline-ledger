@@ -4756,3 +4756,35 @@ SHA256 `b42b7456474269ff9c9bc86f52ebc2426b99cfbba7685f69a3443122e5e3286d`。
 `3a47091eccf50994482b20a42944d1df492926bc362bd93296ff16191f20b688`。
 零改表（DB 16），从 `v0.2.143` 可直接覆盖安装。
 真机复验 2 项留白，`stats-category-drill-as-page` 仍未归档。
+
+
+## 第 167 批真机回归修正 · `v0.2.145`（2026-12-07）：未分类扇区空列表
+
+使用者真机发现统计页「未分类」扇区点进去看不到流水，但库里确有一条
+`categoryId IS NULL` 的支出。根因是同一概念有四套表示：
+存储层 `Long? = null` → `CategoryTotalRow.categoryId: Long` 非空投影被 Room
+`Cursor.getLong()` 隐式兜成 `0` → `ChartSlice.id` 收到 `0L` →
+下钻 SQL 写死 `WHERE r.categoryId = :categoryId` 查 `= 0` 永远 0 行。
+`DonutChart` 的 `if (cid != null)` 分支因此从未被触发，
+`StatsViewModel` / `ShareSlicePolicy` 还各有一处主动写的 `?: 0L` 哨兵。
+
+使用者问「从架构和技术角度，为了避免架构腐化应该选哪种方案」，
+明确改选**边界归一化 + 显式三态**，否决「引入 `UncategorizedPolicy.ID = 0L`」
+的哨兵快速修 —— 后者等于把框架隐式行为升格成正式契约，
+以后每个新消费方都得记得特判 0，正是第 128/164/165 批同型复发路径。
+
+**落地**：`core/CategoryRef.fromRowId()` 作为唯一消解点（纯 JVM）；
+`StatsViewModel` 用 `toCategorySums()` / `toCategorySumMap()` 把全部聚合行
+在 DAO → VM 边界统一转成 `Long?` 键；`ChartData.netSlices` 与
+`ShareSlicePolicy.incomeDeductions` 改 `Map<Long?, Long>`；
+`ui/stats/DrillTarget` 密封三态 `None` / `Category(id)` / `Uncategorized`
+替换一字段两义的 `drillCategoryId: Long?`；两条下钻 SQL 加 `IS NULL` 分支；
+`openAt` 不再吞掉 null；明细行 `?: "转账"` → `?: "未分类"`。
+统计数字逐项不变（修前 0/0 能命中抵扣，修后 null/null 同样命中）。
+6 条收支聚合 SQL / `StatRules` / `SettlementNet` / `CostNet` /
+第 161 批收支维度 / 返回栈与刷新机制 / 表结构（DB 16）全部零改动。
+
+`v0.2.144` 的「验证了，有刷新，未发现问题」按**组级确认**回填（非逐条点验）。
+第 167 批（含 `v0.2.143` / `v0.2.144` / `v0.2.145`）**仍未归档**，
+验完说「可以归档」再合 3 份 delta 并移入归档目录，
+届时会同步处理第 165 批通用契约与 2i 断言的收窄。

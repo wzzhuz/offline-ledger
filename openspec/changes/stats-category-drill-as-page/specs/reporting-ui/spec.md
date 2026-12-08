@@ -116,6 +116,34 @@ MUST NOT 引入第三方下拉刷新库。
 
 ---
 
+### Requirement: 未分类图例与分类流水行 MUST 显式标注
+
+`DonutChart` 图例 SHALL 保留 `if (cid != null)` 的 nullable 分支：
+`cid == null` 时 MUST 走 `CategoryIcon(name = row.name, colorHex = null, size = 32)`，
+MUST NOT 拿 `0` 去查 `CategoryGlyph` 图标。
+`StatsDrillScreen.DrillRecordRow` 对 `r.categoryName == null` 的流水
+SHALL 显示「**未分类**」，MUST NOT 沿用 `?: "转账"` 把无分类支出混成转账。
+分类占比卡 SHALL 继续用 `nameOf(null) → "未分类"` 的显式回退，
+MUST NOT 依赖「查 0 查不到分类名」的巧合。
+
+**理由**：修下钻 SQL 后未分类流水能查出来，但若图例仍查 id=0 图标、
+明细行仍显示「转账」，使用者点进去会更困惑。三处展示语义 MUST 与
+`DrillTarget.Uncategorized` 一致。
+
+#### Scenario: 图例不查哨兵图标
+
+- **GIVEN** 分类占比卡含「未分类」扇区，`categoryIds` 对应项为 `null`
+- **WHEN** 渲染图例行
+- **THEN** 走 `CategoryIcon` 分支，MUST NOT 以 0 为 id 查 `CategoryGlyph`
+
+#### Scenario: 明细行显示未分类
+
+- **GIVEN** 独立流水页列出一条 `categoryName == null` 的支出
+- **WHEN** 渲染该行
+- **THEN** 主标题或副行出现「未分类」，MUST NOT 出现「转账」
+
+---
+
 ## MODIFIED Requirements
 
 ### Requirement: 全仓模态底部弹层 MUST 跳过半屏态

@@ -497,8 +497,8 @@ private fun CategoryShareCard(
     // 点扇区 / 图例都走独立页：按大类查 rootCategoryId、按小类查 categoryId。
     fun openAt(i: Int) {
         val sl = slices.getOrNull(i) ?: return
-        val id = sl.id ?: return
-        vm.openSliceRows(id, isRoot, sl.name)
+        // 第 167 批：sl.id == null 是合法的「未分类」目标，MUST NOT 被 return 掉。
+        vm.openSliceRows(sl.id, isRoot, sl.name)
         onOpenDrill()
     }
 

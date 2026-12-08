@@ -2,11 +2,13 @@ package com.zwz.offlineledger.ui.stats
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zwz.offlineledger.core.CategoryRef
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.BudgetDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
+import com.zwz.offlineledger.data.local.dao.CategoryTotalRow
 import com.zwz.offlineledger.data.local.dao.DrillRow
 import com.zwz.offlineledger.data.local.dao.RecordDao
 import com.zwz.offlineledger.data.model.BudgetScope
@@ -77,7 +79,8 @@ data class StatsUiState(
     val drillRootId: Long? = null,
     val drillRootName: String = "",
     val drillChildren: List<ChartSlice> = emptyList(),
-    val drillCategoryId: Long? = null,
+    /** 第 167 批：显式三态，MUST NOT 用 nullable id 同时表达「未打开」与「未分类」。 */
+    val drillTarget: DrillTarget = DrillTarget.None,
     val drillCategoryName: String = "",
     /** 第 167 批真机修复：当前下钻是大类还是小类，供 reload 后重查选哪条 SQL。 */
     val drillIsRoot: Boolean = false,
@@ -98,6 +101,17 @@ data class StatsUiState(
     val drillRange: StatsDrillRange
         get() = StatsDrillRange.of(mode, yearMonth, year, multiYearCount)
 }
+
+/**
+ * 第 167 批：DAO 聚合行 → 领域层的**唯一**边界归一化出口。
+ * `CategoryTotalRow.categoryId` 是非空 Long，Room 把 NULL 兜成 0；
+ * MUST 在这里一次性还原成 `null`，MUST NOT 让 0 流进切片 / 抵扣表 / 下钻。
+ */
+private fun List<CategoryTotalRow>.toCategorySums(): List<Pair<Long?, Long>> =
+    map { CategoryRef.fromRowId(it.categoryId) to it.totalCents }
+
+private fun List<CategoryTotalRow>.toCategorySumMap(): Map<Long?, Long> =
+    associate { CategoryRef.fromRowId(it.categoryId) to it.totalCents }
 
 /** 只读 ViewModel：6c-1 不新增任何写方法与事务，所有聚合只统计当前币种。 */
 class StatsViewModel(
@@ -170,7 +184,7 @@ class StatsViewModel(
         _state.value = _state.value.copy(
             shareDimension = dimension,
             drillRootId = null, drillChildren = emptyList(),
-            drillCategoryId = null, drillIsRoot = false, drillRows = emptyList()
+            drillTarget = DrillTarget.None, drillIsRoot = false, drillRows = emptyList()
         )
     }
 
@@ -199,21 +213,21 @@ class StatsViewModel(
         viewModelScope.launch {
             val name = categoryName(rootId)
             val gross = recordDao.subcategoryTotalsUnderRootForCurrency(from, to, rootId, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySums()
             val refund = recordDao.settlementByCategoryForCurrency(from, to, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val children = ChartData.netSlices(
                 gross.map { (id, cents) -> ChartSlice(id, categoryName(id), null, cents) },
                 refund
             )
             _state.value = _state.value.copy(
                 drillRootId = rootId, drillRootName = name, drillChildren = children,
-                drillCategoryId = null, drillRows = emptyList()
+                drillTarget = DrillTarget.None, drillRows = emptyList()
             )
         }
     }
 
-    fun openCategory(categoryId: Long) {
+    fun openCategory(categoryId: Long?) {
         val s = _state.value
         val (from, to) = range(s)
         viewModelScope.launch {
@@ -222,8 +236,9 @@ class StatsViewModel(
                 from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
             )
             _state.value = _state.value.copy(
-                drillCategoryId = categoryId, drillCategoryName = name,
-                drillIsRoot = false, drillRows = rows
+                drillTarget = if (categoryId == null) DrillTarget.Uncategorized
+                else DrillTarget.Category(categoryId),
+                drillCategoryName = name, drillIsRoot = false, drillRows = rows
             )
         }
     }
@@ -234,9 +249,12 @@ class StatsViewModel(
      * 两条 SQL 都带 LIMIT 100 与唯一口径，MUST NOT 跳明细 Tab、
      * MUST NOT 向 DetailViewModel 注入状态、MUST NOT 全量加载。
      */
-    fun openSliceRows(categoryId: Long, isRoot: Boolean, displayName: String) {
+    fun openSliceRows(categoryId: Long?, isRoot: Boolean, displayName: String) {
         val s = _state.value
         val (from, to) = range(s)
+        // 第 167 批：null 是「未分类」这一合法目标，MUST NOT 被当成「没点中」而 return。
+        val target: DrillTarget = if (categoryId == null) DrillTarget.Uncategorized
+        else DrillTarget.Category(categoryId)
         viewModelScope.launch {
             val rows = if (isRoot) {
                 recordDao.drillDownRowsForRootCurrency(
@@ -249,7 +267,7 @@ class StatsViewModel(
             }
             _state.value = _state.value.copy(
                 drillRootId = null, drillChildren = emptyList(),
-                drillCategoryId = categoryId, drillCategoryName = displayName,
+                drillTarget = target, drillCategoryName = displayName,
                 drillIsRoot = isRoot, drillRows = rows
             )
         }
@@ -257,13 +275,13 @@ class StatsViewModel(
 
     fun backToChildren() {
         _state.value = _state.value.copy(
-            drillCategoryId = null, drillIsRoot = false, drillRows = emptyList()
+            drillTarget = DrillTarget.None, drillIsRoot = false, drillRows = emptyList()
         )
     }
 
     fun closeDrill() {
         _state.value = _state.value.copy(
-            drillRootId = null, drillCategoryId = null, drillIsRoot = false,
+            drillRootId = null, drillTarget = DrillTarget.None, drillIsRoot = false,
             drillChildren = emptyList(), drillRows = emptyList()
         )
     }
@@ -282,59 +300,64 @@ class StatsViewModel(
             val (from, to) = range(s)
 
             val categories = categoryDao.all().associateBy { it.id }
-            val nameOf: (Long) -> String = { id -> categories[id]?.name ?: "未分类" }
-            val colorOf: (Long) -> String? = { id -> categories[id]?.colorHex }
+            // 第 167 批：null 显式表示「未分类」，不再靠「查 0 查不到」的巧合。
+            val nameOf: (Long?) -> String = { id ->
+                id?.let { categories[it]?.name } ?: "未分类"
+            }
+            val colorOf: (Long?) -> String? = { id ->
+                id?.let { categories[it]?.colorHex }
+            }
             // 第 29 批：二级切片显示名 MUST 带父级，否则不同一级下的同名
             // 「其他」在图例 / 下钻 chip 里完全无法分辨。统一走 CategoryDisplay，
             // 与筛选面板、明细 chip 同一出口，MUST NOT 各自拼 " / "。
-            val nameOfChild: (Long) -> String = { id ->
-                val c = categories[id]
+            val nameOfChild: (Long?) -> String = { id ->
+                val c = id?.let { categories[it] }
                 val parentName = c?.parentId?.let { pid -> categories[pid]?.name }
                 CategoryDisplay.resolve(parentName, c?.name ?: "未分类")
             }
 
             val totalExpense: Long
             val totalIncome: Long
-            val rootRows: List<Pair<Long, Long>>
-            val childRows: List<Pair<Long, Long>>
+            val rootRows: List<Pair<Long?, Long>>
+            val childRows: List<Pair<Long?, Long>>
             val yearTrend: List<com.zwz.offlineledger.data.local.dao.MonthTotalRow>
             if (s.mode == StatsMode.MONTH) {
                 totalExpense = recordDao.totalExpenseForCurrency(s.yearMonth, cc)
                 totalIncome = recordDao.totalIncomeForCurrency(s.yearMonth, cc)
                 rootRows = recordDao.expenseByRootForCurrency(s.yearMonth, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
                 childRows = recordDao.expenseByCategoryForCurrency(s.yearMonth, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
                 yearTrend = emptyList()
             } else {
                 yearTrend = recordDao.monthlyTrendForCurrency(from, to, cc)
                 totalExpense = yearTrend.filter { it.type == "EXPENSE" }.sumOf { it.totalCents }
                 totalIncome = yearTrend.filter { it.type == "INCOME" }.sumOf { it.totalCents }
                 rootRows = recordDao.rootTotalsForCurrency(from, to, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
                 childRows = recordDao.categoryTotalsForCurrency(from, to, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
             }
 
             // ───── 第 161 批：收入侧分类切片（与支出侧同构，但分类来自 INCOME 自身）─────
-            val incomeRootRows: List<Pair<Long, Long>>
-            val incomeChildRows: List<Pair<Long, Long>>
+            val incomeRootRows: List<Pair<Long?, Long>>
+            val incomeChildRows: List<Pair<Long?, Long>>
             if (s.mode == StatsMode.MONTH) {
                 incomeRootRows = recordDao.incomeByRootForCurrency(s.yearMonth, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
                 incomeChildRows = recordDao.incomeByCategoryForCurrency(s.yearMonth, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
             } else {
                 incomeRootRows = recordDao.incomeRootTotalsForCurrency(from, to, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
                 incomeChildRows = recordDao.incomeCategoryTotalsForCurrency(from, to, cc)
-                    .map { r -> r.categoryId to r.totalCents }
+                    .toCategorySums()
             }
 
             val settleRoot = recordDao.settlementByRootForCurrency(from, to, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val settleChild = recordDao.settlementByCategoryForCurrency(from, to, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val settleTotal = recordDao.settlementTotalForCurrency(from, to, cc)
             // 第 150 批：成本支出是普通支出，已在 totalExpense 与分类聚合里。
             // deduction = min(到账毛额, 成本) 是「中奖款冲抵掉的本金」，
@@ -342,13 +365,13 @@ class StatsViewModel(
             // MUST NOT 把成本再算一遍（第 149 批 design 的 + netExpense 是笔误）。
             val costTotals = recordDao.costTotalsForCurrency(from, to, cc)
             val costRows = recordDao.costByCategoryForCurrency(from, to, cc)
-            fun merge(a: Map<Long, Long>, b: Map<Long, Long>): Map<Long, Long> =
+            fun merge(a: Map<Long?, Long>, b: Map<Long?, Long>): Map<Long?, Long> =
                 (a.toList() + b.toList()).groupBy { it.first }
                     .mapValues { (_, v) -> v.sumOf { it.second } }
             fun deductions(rows: List<com.zwz.offlineledger.data.local.dao.CostCategoryRow>,
-                           key: (com.zwz.offlineledger.data.local.dao.CostCategoryRow) -> Long?): Map<Long, Long> =
+                           key: (com.zwz.offlineledger.data.local.dao.CostCategoryRow) -> Long?): Map<Long?, Long> =
                 rows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
-                    .groupBy { key(it) ?: 0L }
+                    .groupBy { key(it) }
                     .mapValues { (_, v) -> v.sumOf { CostNet.deduction(it.grossCents, it.costCents) } }
             val costRoot = deductions(costRows) { it.rootCategoryId ?: it.categoryId }
             val costChild = deductions(costRows) { it.categoryId }
@@ -415,13 +438,13 @@ class StatsViewModel(
             // 预算消耗固定按「当前选中月 + 当前币种」单月聚合，不跨月、不跨币种累加。
             val ym = s.yearMonth
             val mSettleRoot = recordDao.settlementByRootForCurrency(ym, ym, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val mSettleChild = recordDao.settlementByCategoryForCurrency(ym, ym, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val mGrossRoot = recordDao.expenseByRootForCurrency(ym, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val mGrossChild = recordDao.expenseByCategoryForCurrency(ym, cc)
-                .associate { it.categoryId to it.totalCents }
+                .toCategorySumMap()
             val mCostTotals = recordDao.costTotalsForCurrency(ym, ym, cc)
             val mCostRows = recordDao.costByCategoryForCurrency(ym, ym, cc)
             val mCostRoot = mCostRows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
@@ -614,7 +637,14 @@ class StatsViewModel(
      */
     private suspend fun reloadDrillRows() {
         val s = _state.value
-        val cid = s.drillCategoryId ?: return
+        val target = s.drillTarget
+        // 第 167 批：when 穷尽三态，None 直接返回，Uncategorized 传 null 给 SQL。
+        // 编译器替我们找漏，MUST NOT 用「nullable id」偷偷兼任「未打开」。
+        val cid: Long? = when (target) {
+            is DrillTarget.Category -> target.id
+            DrillTarget.Uncategorized -> null
+            DrillTarget.None -> return
+        }
         val (from, to) = range(s)
         val rows = if (s.drillIsRoot) {
             recordDao.drillDownRowsForRootCurrency(
@@ -625,7 +655,7 @@ class StatsViewModel(
                 from, to, cid, 100, s.currencyCode, s.shareDimension.type
             )
         }
-        if (_state.value.drillCategoryId != cid) return
+        if (_state.value.drillTarget != target) return
         _state.value = _state.value.copy(drillRows = rows)
     }
 
@@ -635,13 +665,13 @@ class StatsViewModel(
         return (r.fromDate / 100) to (r.toDate / 100)
     }
 
-    private suspend fun categoryName(id: Long): String =
-        categoryDao.byId(id)?.name ?: "未分类"
+    private suspend fun categoryName(id: Long?): String =
+        id?.let { categoryDao.byId(it)?.name } ?: "未分类"
 
     private fun toSlices(
-        rows: List<Pair<Long, Long>>,
-        nameOf: (Long) -> String = { "分类 $it" },
-        colorOf: (Long) -> String? = { null }
+        rows: List<Pair<Long?, Long>>,
+        nameOf: (Long?) -> String = { "分类 $it" },
+        colorOf: (Long?) -> String? = { null }
     ): List<ChartSlice> = rows.map { (id, cents) ->
         ChartSlice(id, nameOf(id), colorOf(id), cents)
     }

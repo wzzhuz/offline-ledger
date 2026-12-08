@@ -170,7 +170,8 @@ private fun DrillRecordRow(r: DrillRow, onClick: (Long) -> Unit) {
     }
     val account = accountLabel(r.fromAccountName, r.fromAccountLast4)
         ?: accountLabel(r.toAccountName, r.toAccountLast4) ?: "-"
-    val category = r.categoryName ?: "转账"
+    // 第 167 批：无分类流水 MUST 显示「未分类」，MUST NOT 混成「转账」。
+    val category = r.categoryName ?: "未分类"
     val party = r.counterparty.takeIf { it.isNotBlank() }
     val desc = r.description.takeIf { it.isNotBlank() }
     // 第 43 批契约：描述有值用描述做主标题，空着回退交易对方 / 分类。

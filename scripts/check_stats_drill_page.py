@@ -72,7 +72,7 @@ def main():
     for k in ["val drillIsRoot: Boolean = false", "drillIsRoot = isRoot",
               "private suspend fun reloadDrillRows()",
               "drillDownRowsForRootCurrency(", "drillDownRowsForCurrency(",
-              "if (_state.value.drillCategoryId != cid) return"]:
+              "if (_state.value.drillTarget != target) return"]:
         if k not in vm:
             e.append("StatsViewModel 缺 drillRows 重查锚点：" + k[:46])
     # 单一真相：MUST NOT 另写一套本地 isRefreshing state

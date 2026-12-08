@@ -320,3 +320,70 @@ MUST NOT 加无障碍刷新按钮」口径，零新增依赖。
 编辑把某条流水改成**不属于当前分类 / 周期 / 币种**后，重查会让该行
 从列表消失。这是 SQL 唯一口径的正确结果，不做「保留旧行」的兜底 ——
 否则列表会与统计卡片口径分裂。
+
+
+## 11. 真机回归修正：未分类扇区点开是空列表（v0.2.145）
+
+### 11.1 根因：同一个「未分类」有四套表示
+
+使用者真机（`v0.2.144`）发现统计页「未分类」扇区点进去看不到流水，
+但库里确有一条 `categoryId IS NULL` 的支出。链路：
+
+1. `RecordEntity.categoryId: Long? = null`（存储真相）
+2. `CategoryTotalRow.categoryId: Long` 非空投影 → Room `Cursor.getLong()`
+   把 `GROUP BY categoryId` 的 NULL 组隐式兜成 **0**
+3. `ChartSlice.id: Long?` 实际收到 `0L`；`nameOf(0)` 查不到分类才回退「未分类」；
+   `DonutChart` 的 `if (cid != null)` 因此**从来没被触发过**
+4. `StatsScreen.openAt()` 的 `val id = sl.id ?: return` 不拦 0，
+   但下钻 SQL 写死 `WHERE r.categoryId = :categoryId` → 查 `= 0` → 0 行
+
+`StatsViewModel:351` 还有一处**主动写的** `groupBy { key(it) ?: 0L }`，
+`ShareSlicePolicy.incomeDeductions` 也有 `key ?: 0L`。
+即 0 不是孤例，而是一类正在扩散的哨兵写法。
+
+### 11.2 为什么否决「引入 UncategorizedPolicy.ID = 0L」快速修
+
+把框架隐式行为升格成正式常量，等于**把技术债写进契约**：
+以后任何新写的按 `categoryId` 查的 SQL、任何新消费 `CategoryTotalRow` 的地方
+都得记得特判 0；静态脚本能锁住已知的 2 条，锁不住未来的消费方。
+这正是第 128/164 批「漏列」、第 165 批「A 处修了 B 处漏了」的复发路径。
+按「避免架构腐化」口径，改为**边界归一化 + 显式三态**。
+
+### 11.3 落地
+
+- `core/CategoryRef.kt`（纯 JVM）：`fromRowId(0) = null`，
+  是该隐式行为的**唯一消解点**，方向是消除哨兵、不是固化哨兵
+- `StatsViewModel` 两个扩展 `toCategorySums()` / `toCategorySumMap()`
+  把全部收支 / 退款 / 成本聚合行在 DAO → VM 边界统一转成 `Long?` 键；
+  8 处 `.map { r -> r.categoryId to ... }` 与 2 处 `.associate { ... }` 全部改走它们
+- `ChartSlice.id` 真正变成 `null`；`ChartData.netSlices` 的
+  `settlements` 改 `Map<Long?, Long>`，`settlements[s.id]` 直接按 null 键查；
+  `ShareSlicePolicy.incomeDeductions` 同样返回 `Map<Long?, Long>`，
+  去掉 `key ?: 0L`。**统计数字逐项不变**：修前 0/0 也能命中抵扣，
+  修后 null/null 同样命中，不存在合计漂移
+- `ui/stats/DrillTarget.kt`：密封三态 `None` / `Category(id)` / `Uncategorized`。
+  `StatsUiState` 删掉 `drillCategoryId: Long?`，杜绝一字段两义
+- `openSliceRows(categoryId: Long?)` 接受 null；`reloadDrillRows()`
+  用穷尽 `when` 把 `Uncategorized` 映射为 SQL 参数 `null`
+- 两条下钻 SQL 加 `(:cid IS NULL AND r.categoryId IS NULL) OR r.categoryId = :cid`
+  （大类侧同理），`LIMIT 100` / `typeFilter` / `excludeFromStats = 0` / 币种全保留
+- `StatsScreen.openAt()` 删掉 `val id = sl.id ?: return`；
+  `StatsDrillScreen` 的 `?: "转账"` → `?: "未分类"`；
+  `DonutChart` 的 null 分支自然被接通，无需改动
+- **不改**：6 条收支聚合 SQL、`StatRules`、`SettlementNet`、`CostNet`、
+  `check_stat_rules.py` 的 marker 清单、第 161 批收支维度、
+  第 167 批返回栈与刷新机制、表结构（DB 16）、备份 / CSV
+
+### 11.4 一个刻意保留的边界
+
+`CategoryTotalRow.categoryId` 仍是 `Long`，0 仍来自 Room 隐式兜底。
+本批没有把它改成 `Long?`（十几个 DAO 方法共用，代价过大），
+而是用「唯一归一化函数 + 静态契约禁止哨兵扩散 + 单测」把它钉在边界内。
+**不假装它是显式 SQL 契约**。若要彻底贯通，留作后续独立批次。
+
+### 11.5 单测
+
+`CategoryRefTest`（0 → null、真实 id 透传）、`DrillTargetTest`（三态互斥与 isOpen）、
+`UncategorizedSliceTest`（null id 切片命中 null 键抵扣、无抵扣保毛额、null 键保留）；
+`ShareSlicePolicyTest` 的「null category keys」用例由 `mapOf(0L to ...)` 翻成
+`mapOf<Long?, Long>(null to ...)`。

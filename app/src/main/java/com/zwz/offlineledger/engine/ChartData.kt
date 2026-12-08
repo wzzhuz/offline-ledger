@@ -86,9 +86,11 @@ object ChartData {
      * 纯展示层减法 —— 既有 6 条聚合 SQL 与 StatRules 常量一行不动。
      * 净额 <= 0 的分类不绘制扇区（报销多于支出时双保险钳制）。
      */
-    fun netSlices(expense: List<ChartSlice>, settlements: Map<Long, Long>): List<ChartSlice> =
+    fun netSlices(expense: List<ChartSlice>, settlements: Map<Long?, Long>): List<ChartSlice> =
         expense.map { s ->
-            val refund = s.id?.let { settlements[it] } ?: 0L
+            // 第 167 批：slice.id == null 表示「未分类」，抵扣表同用 null 键。
+            // MUST NOT 把 null 折成 0L 哨兵，否则未分类抵扣会静默丢失。
+            val refund = settlements[s.id] ?: 0L
             s.copy(cents = (s.cents - refund).coerceAtLeast(0L))
         }.filter { it.cents > 0L }
 

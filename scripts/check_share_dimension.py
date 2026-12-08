@@ -63,7 +63,7 @@ def main():
             e.append("StatsViewModel 缺第 161 批要素: " + k)
     # 切换维度 MUST NOT 重置其它查看态（只 copy 维度 + 关下钻）。
     seg = vm.split("fun setShareDimension(", 1)[-1].split("fun ", 1)[0]
-    for k in ["shareDimension = dimension", "drillCategoryId = null"]:
+    for k in ["shareDimension = dimension", "drillTarget = DrillTarget.None"]:
         if k not in seg:
             e.append("setShareDimension 缺: " + k)
     for k in ["sliceLevel =", "currencyCode =", "yearMonth =", "mode =", "trendMetric ="]:

@@ -97,6 +97,7 @@ jobs:
           python3 scripts/check_modal_sheet_dismiss.py
           python3 scripts/check_record_detail_entry.py
           python3 scripts/check_stats_drill_page.py
+          python3 scripts/check_uncategorized_drill.py
       - name: 校验固定签名密钥存在
         run: |
           test -f app/debug.keystore || (echo "缺少 app/debug.keystore" && exit 1)

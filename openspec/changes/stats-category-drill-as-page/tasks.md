@@ -141,3 +141,35 @@
       「零改表、可直接覆盖安装」+「DB 14 跳装提醒」，模板零改动
 - [x] 10.6 真机复验 2 项（§9.9 / 真机清单第 167 批回归节）仍留 `[ ]`；
       第 167 批原 8 项、第 166 批另 8 项仍留白
+
+
+## 11. `v0.2.145` 真机回归修正 · 未分类扇区空列表（架构优先口径）
+
+> 使用者问「从架构和技术角度避免腐化应该选哪种」，改选
+> **边界归一化 + 显式三态**，否决上一轮推荐的「0 哨兵常量」快速修。
+> 沿用「写完直接继续、不停门禁」，本批连续执行到出包与回填。
+> 仍登记为第 167 批真机回归修正，不新建 change。
+
+- [ ] 11.1 `core/CategoryRef.kt` 唯一边界归一化出口
+- [ ] 11.2 `ui/stats/DrillTarget.kt` 显式三态，`StatsUiState` 删一字段两义
+- [ ] 11.3 `StatsViewModel` 8 处 `.map` / 2 处 `.associate` 改走两个归一化扩展，
+      `nameOf` / `colorOf` / `toSlices` / `merge` / `deductions` 全按 `Long?` 贯通
+- [ ] 11.4 `ChartData.netSlices` 与 `ShareSlicePolicy.incomeDeductions`
+      改 `Map<Long?, Long>`，去掉两处 `?: 0L`
+- [ ] 11.5 `RecordDao` 两条下钻 SQL 参数可空 + `IS NULL` 分支
+- [ ] 11.6 `StatsScreen.openAt` 不再吞 null；`StatsDrillScreen` 显示「未分类」
+- [ ] 11.7 新增 3 个纯 JVM 单测，更新 `ShareSlicePolicyTest` 旧用例
+- [ ] 11.8 翻 `check_share_dimension.py` / `check_stats_drill_page.py` 旧锚点；
+      新增 `check_uncategorized_drill.py` 挂双 workflow
+- [ ] 11.9 3 份 delta 追加 ADDED（3 Requirement / 6 Scenario）、`design §11`
+- [ ] 11.10 版本 `0.2.145`，零改表（DB 16）
+- [ ] 11.11 本地全量 `scripts/check_*.py` 零失败
+- [ ] 11.12 push CI 静态 / 单测 / Debug / lintVital 四步全绿（Kotlin 真编译）
+- [ ] 11.13 release 出 `v0.2.145` tag 且坚果云上传 success
+- [ ] 11.14 回填包体 / SHA256 / run id / 坚果云路径，逐文件 blob 比对一致
+
+### 真机（留白，3 项）
+
+- [ ] 11.15 点「未分类」扇区/图例能看到那 1 条流水，分类显示「未分类」
+- [ ] 11.16 编辑该流水后返回列表仍在（自动刷新 + 下拉刷新都验）
+- [ ] 11.17 有分类的下钻、两套合计、统计数字逐项零回归

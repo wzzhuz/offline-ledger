@@ -24,13 +24,14 @@ object ShareSlicePolicy {
     /**
      * 按大类（byRoot=true，key = rootCategoryId ?: categoryId）或小类
      * （byRoot=false，key = categoryId）分组的抵扣额。
-     * 每行先算 `min(到账毛额, 成本)`，再按 key 求和；空 key 归到 0L「未分类」。
+     * 每行先算 `min(到账毛额, 成本)`，再按 key 求和；空 key 保持 `null`「未分类」。
+     * 第 167 批：MUST NOT 把 null 折成 0L 哨兵，抵扣表键与 `ChartSlice.id`
+     * 同为 `Long?`，由 `ChartData.netSlices` 直接按 `settlements[s.id]` 查。
      */
-    fun incomeDeductions(rows: List<IncomeCostRow>, byRoot: Boolean): Map<Long, Long> =
+    fun incomeDeductions(rows: List<IncomeCostRow>, byRoot: Boolean): Map<Long?, Long> =
         rows.filter { CostNet.deduction(it.grossCents, it.costCents) > 0L }
             .groupBy { row ->
-                val key = if (byRoot) row.rootCategoryId ?: row.categoryId else row.categoryId
-                key ?: 0L
+                if (byRoot) row.rootCategoryId ?: row.categoryId else row.categoryId
             }
             .mapValues { (_, v) -> v.sumOf { CostNet.deduction(it.grossCents, it.costCents) } }
 

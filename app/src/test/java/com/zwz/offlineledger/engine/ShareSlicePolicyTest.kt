@@ -102,9 +102,10 @@ class ShareSlicePolicyTest {
     @Test
     fun `null category keys fall into the unclassified bucket`() {
         val rows = listOf(row(null, null, 3000L, 1000L))
-        assertEquals(mapOf(0L to 1000L),
+        // 第 167 批：空 key 保持 null「未分类」，MUST NOT 折成 0L 哨兵。
+        assertEquals(mapOf<Long?, Long>(null to 1000L),
             ShareSlicePolicy.incomeDeductions(rows, byRoot = true))
-        assertEquals(mapOf(0L to 1000L),
+        assertEquals(mapOf<Long?, Long>(null to 1000L),
             ShareSlicePolicy.incomeDeductions(rows, byRoot = false))
     }
 }
