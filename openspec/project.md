@@ -4613,3 +4613,40 @@ SHA256 `37328d810a9bbfd6252e979209fa5eff676a7f401ed9951e8f8e8dd60b10e19b`。
 所以本批是**既有口径整体翻转**，按使用者拍板走
 「顶层 `RecordDetailHost` 复用、不切 Tab、三处一起收口」，
 计划 `v0.2.142`，零改表（DB 16）。
+
+
+## 第 166 批（2026-12-07，v0.2.142）：跨入口先查看再编辑
+
+使用者真机发现统计页下钻点流水直接打开编辑器，看不到第 163 批四类关联、
+也没有「报销 / 退款」等动作入口。核查发现账户详情页 / 虚拟账本页同样跳过详情页，
+只有明细 Tab 是「列表 → 交易详情 → 锁图标进编辑」。第 69/125 批主 spec 与
+`check_stats_merge.py` 正面锁死 `onEditRecord = { rid -> openEditor(rid) }`，
+本批为**既有口径整体翻转**。
+
+**按使用者 5 项拍板**：① 顶层 `RecordDetailHost`（不切 Tab、不新增 NavHost 路由、
+不注入 `DetailViewModel` 筛选状态，与 `if (showEditor)` 同级）；
+② 明细 Tab / 统计页 / 账户详情页 / 虚拟账本页四处统一 `onOpenRecord`；
+③ 保留右上角 `Icons.Filled.Lock`；④ 详情关闭回原页；
+⑤ 第 165 批先归档 + 出 `v0.2.142`。
+
+**实现**：新建 `ui/detail/RecordDetailHost.kt`（423 行，搬入 4 份摘要 / 三个动作弹窗 /
+`relatedStack` / `detailRevision` / 退款 picker 互斥壳 / 删除确认框），
+`DetailScreen.kt` 992 → 642 行只留列表，`RecordDetailPage.kt` **零改动**。
+`vm.rowById(recordId)` 作唯一取数出口，MUST NOT 逐行查库。
+
+**实施期勘误（`design.md §9`）**：四件套只按「参数改名」推演影响面，
+漏了 4 个按文件读结构锚点的历史脚本，只改其 `screen` 路径到
+`RecordDetailHost.kt`、断言一字不动；关联跳转改为换 `currentId` 由
+`produceState` 统一重查；删除确认框层级与 `RecordDetailPage.kt:67` 过时 KDoc
+均登记为已知变化，未擅自改动已验证 UI。
+
+**校验**：归档 + 四件套 `4c936dd`（CI 47986812883 全绿、1033 blob 一致）；
+实现 `2eca94a`（push CI 47991690059 静态 / 单测 / Debug / lintVital 四步全绿，
+**Kotlin 真编译通过**）；release 47992649898 全绿、坚果云上传 success。
+包 `offline-ledger-v0.2.142-release-2eca94a4.apk`，3,821,792 B，
+SHA256 `de4a1d327ec996a5c834e8e05d2f26734266900472a24a4a502b0b6a731d0317`。
+**零改表（DB 16），从 `v0.2.141` 可直接覆盖安装**；从 `v0.2.134`（DB 14）
+跳装仍会开库失败。包仍 debug 密钥签名，勿对外分发。
+
+真机 9 项仍留 `[ ]`；`open-record-detail-from-stats` 尚未归档，
+验完说「可以归档」再把 3 份 delta 合入主 spec 并移入归档目录。
