@@ -245,3 +245,78 @@ CI 全绿不替代真机返回栈与手势观感。
 **教训**：给顶层 Screen 加回调时 MUST 全仓扫「谁真正调用了它」，
 尤其是拆出去的 private composable；静态契约只能锁字面量，
 真编译这一步不可省。
+
+
+## 10. 真机回归修正：`drillRows` 快照不刷新（v0.2.144）
+
+使用者装 `v0.2.143` 后反馈：从统计页分类进独立流水页 → 点某条进交易详情 →
+编辑后返回，列表**还是旧信息**；要退回统计卡片重新点扇区才更新；
+独立页也没有下拉刷新能力。
+
+### 10.1 根因
+
+`drillRows` 是 `openSliceRows()` 里 `recordDao.drillDownRows*()` 一次性查出后
+写进 `StatsUiState` 的**快照**。`RecordEditorDialog.onSaved` 与
+`RecordDetailHost.onChanged` 都会 `refreshTick += 1`，但
+`StatsScreen` 的 `LaunchedEffect(refreshTick) { vm.reload() }` 只重算
+6 条聚合 SQL / 两套切片 / 洞察卡，**完全不碰 `drillRows`**。
+且 Navigation Compose 切到 `stats-category-drill` 时会 dispose
+`stats` destination 的 composition，那个 `LaunchedEffect` 在独立页期间
+根本不存活。于是编辑后列表永远停在旧快照；退回统计卡片再点扇区才会
+重新 `openSliceRows` 查一次 —— 与真机观察完全一致。
+
+### 10.2 为什么把重查并进 `reload()` 而不是另起方法并发调
+
+`reload()` 第 276 行 `val s = _state.value.copy(...)` 捕获旧 state，
+第 566 行 `_state.value = s.copy(...)` 写回（`s` 里带着**旧 `drillRows`**）。
+若 `reloadDrillRows()` 另起 `viewModelScope.launch`，两者并发时
+`reload()` 的写回会把刚查到的新 `drillRows` 覆盖回旧值 —— 真竞态，
+而且偶发，最难查。
+
+**修法**：`reloadDrillRows()` 声明为 `private suspend fun`，
+在 566 行 `s.copy(...)` **之后、同一个 `viewModelScope.launch` 内**串行调用，
+写回用 `_state.value.copy(drillRows = rows)` 读最新值。
+写回前再校验 `_state.value.drillCategoryId == cid`：
+查询期间若用户已返回统计页并 `closeDrill()`，MUST NOT 把列表复活。
+
+### 10.3 `drillIsRoot` 是必须新增的一列状态
+
+`openSliceRows(categoryId, isRoot, displayName)` 里 `isRoot` 决定走
+按大类 / 按小类哪条 SQL，但原 `StatsUiState` 只存了 `drillCategoryId`，
+没存 `isRoot`。重查时若一律走小类 SQL，大类下钻会查错数据。
+故新增 `drillIsRoot: Boolean = false`，`openSliceRows` 写入 `isRoot`，
+`openCategory` / `closeDrill` / `backToChildren` / `setShareDimension`
+复位。**零改表**：这是内存 `StateFlow` 字段，不进 Room / 备份 DTO / CSV。
+
+### 10.4 独立页两条刷新路径共用 `vm.reload()`
+
+- `refreshTick: Int` 参数 + `LaunchedEffect(refreshTick) { if (refreshTick > 0) vm.reload() }`
+  —— 覆盖编辑、退款、中奖返款、返红包、删除、导入恢复（都 bump refreshTick）
+- 官方 `PullToRefreshBox` 下拉手势，`onRefresh = { vm.reload() }`
+
+`isRefreshing` **直接绑 `state.loading`**（`reload()` 起止各写一次），
+不另起 `mutableStateOf`：编辑后自动刷新也会显示指示器，
+用户能看见「正在更新」，且全仓只有一份刷新状态真相。
+沿用明细页第 41 批「官方 PullToRefreshBox、手势只在列表到顶接管、
+MUST NOT 加无障碍刷新按钮」口径，零新增依赖。
+
+### 10.5 契约落点
+
+**扩展既有 `check_stats_drill_page.py`**，不新建脚本、不动双 workflow：
+第 167 批这个脚本已经覆盖「独立页 / VM 提升 / 点行不清列表」，
+刷新属于同一功能的真机回归，再建一个脚本会把同一真相拆到两处。
+新增正面：`refreshTick: Int = 0` / `LaunchedEffect(refreshTick)` /
+`PullToRefreshBox(` / `isRefreshing = state.loading` /
+`onRefresh = { vm.reload() }` / `refreshTick = refreshTick` /
+`reloadDrillRows()` 在 `s.copy(` 之后 / `drillIsRoot` 四处写入；
+反面：独立页 MUST NOT 另写本地 `isRefreshing` 可变状态。
+
+版本 `0.2.144`，零改表（DB 16），从 `v0.2.143` 可直接覆盖安装。
+`RecordDetailHost` / `RecordDetailPage.kt` / `RecordEditorDialog` /
+两条 `LIMIT 100` SQL / `DrillRow` 投影 / 6 条聚合 SQL 全部零改动。
+
+### 10.6 已知边界（如实登记）
+
+编辑把某条流水改成**不属于当前分类 / 周期 / 币种**后，重查会让该行
+从列表消失。这是 SQL 唯一口径的正确结果，不做「保留旧行」的兜底 ——
+否则列表会与统计卡片口径分裂。

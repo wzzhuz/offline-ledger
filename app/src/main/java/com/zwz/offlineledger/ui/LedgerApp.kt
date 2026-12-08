@@ -293,6 +293,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             composable("stats-category-drill") {
                 StatsDrillScreen(
                     vm = statsVm,
+                    refreshTick = refreshTick,
                     onBack = { statsVm.closeDrill(); goBack() },
                     onOpenRecord = { rid -> openRecordDetail(rid) }
                 )

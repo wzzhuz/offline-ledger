@@ -20,12 +20,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -54,15 +57,31 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  * `RecordDetailHost`（第 166 批，注册更晚、LIFO 优先）→ 本页
  * `BackHandler` → NavHost popBackStack 三层承担。
  * MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态。
+ *
+ * **第 167 批真机修复**：`drillRows` 原是 `openSliceRows` 时的一次性快照，
+ * 编辑某条流水后返回本页仍是旧值；`reload()` 只算聚合不查列表。
+ * 本页 MUST 接 `refreshTick`（任何写操作都会 bump）并 `vm.reload()`，
+ * 由 `StatsViewModel.reload()` 内部串行重算聚合 + 重查列表；
+ * 同时提供官方 `PullToRefreshBox` 手势刷新，指示器直接绑 `state.loading`
+ * 单一真相，MUST NOT 另写一套 `isRefreshing` 本地状态。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsDrillScreen(
     vm: StatsViewModel,
+    refreshTick: Int = 0,
     onBack: () -> Unit,
     onOpenRecord: (Long) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     val listState = rememberLazyListState()
+
+    // 第 167 批：编辑 / 报销退款 / 返红包 / 删除 / 导入恢复都会 bump
+    // refreshTick；独立页 MUST 跟着重查，否则返回列表还是旧快照。
+    // 与 StatsScreen 同款写法，MUST NOT 另起一套刷新机制。
+    LaunchedEffect(refreshTick) {
+        if (refreshTick > 0) vm.reload()
+    }
 
     // 独立页返回：清掉下钻状态并回统计页。详情页的 BackHandler 注册更晚，
     // 会先消费一次返回关掉自己，本 Handler 才接管，故「先回列表、再回统计」。
@@ -95,34 +114,44 @@ fun StatsDrillScreen(
             }
         }
     ) { pad ->
-        Column(
+        // 第 167 批：官方下拉刷新，手势只在列表到顶时接管。
+        // isRefreshing 直接读 state.loading（reload() 起止各写一次），
+        // 编辑后自动刷新也会显示指示器，用户能看见「正在更新」。
+        PullToRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = { vm.reload() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(pad)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = "最多显示 100 条，按日期倒序",
-                style = MaterialTheme.typography.bodySmall,
-                color = LedgerColors.Neutral
-            )
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.padding(top = 8.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                items(state.drillRows, key = { it.id }) { r ->
-                    // 第 167 批：MUST NOT 在这里清空下钻状态或关闭页面，
-                    // 列表状态由 Activity 作用域 VM 原样保留。
-                    DrillRecordRow(r) { id -> onOpenRecord(id) }
-                }
-            }
-            if (state.drillRows.isEmpty()) {
                 Text(
-                    text = "该范围内没有符合条件的流水",
+                    text = "最多显示 100 条，按日期倒序",
                     style = MaterialTheme.typography.bodySmall,
-                    color = LedgerColors.Neutral,
-                    modifier = Modifier.padding(vertical = 16.dp)
+                    color = LedgerColors.Neutral
                 )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    items(state.drillRows, key = { it.id }) { r ->
+                        // 第 167 批：MUST NOT 在这里清空下钻状态或关闭页面，
+                        // 列表状态由 Activity 作用域 VM 原样保留。
+                        DrillRecordRow(r) { id -> onOpenRecord(id) }
+                    }
+                }
+                if (state.drillRows.isEmpty()) {
+                    Text(
+                        text = "该范围内没有符合条件的流水",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                }
             }
         }
     }

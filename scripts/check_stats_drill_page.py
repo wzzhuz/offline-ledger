@@ -56,6 +56,29 @@ def main():
         if k not in drill:
             e.append("StatsDrillScreen 缺独立页锚点：" + k)
 
+    # ---- 正面：第 167 批真机修复：写操作后自动刷新 + 下拉刷新 ----
+    for k in ["refreshTick: Int = 0", "LaunchedEffect(refreshTick)",
+              "if (refreshTick > 0) vm.reload()", "PullToRefreshBox(",
+              "isRefreshing = state.loading", "onRefresh = { vm.reload() }"]:
+        if k not in drill:
+            e.append("独立页缺刷新锚点：" + k)
+    if "refreshTick = refreshTick" not in app:
+        e.append("LedgerApp 未把 refreshTick 传给分类流水独立页")
+    # drillRows MUST 在 reload() 同一个 launch 内串行重查：
+    # reload() 用 s.copy(...) 写回，另起 viewModelScope 会被旧 drillRows 覆盖。
+    i = vm.find("_state.value = s.copy(")
+    if i < 0 or "reloadDrillRows()" not in vm[i:]:
+        e.append("StatsViewModel.reload() MUST 在聚合写回后串行重查 drillRows（防竞态覆盖）")
+    for k in ["val drillIsRoot: Boolean = false", "drillIsRoot = isRoot",
+              "private suspend fun reloadDrillRows()",
+              "drillDownRowsForRootCurrency(", "drillDownRowsForCurrency(",
+              "if (_state.value.drillCategoryId != cid) return"]:
+        if k not in vm:
+            e.append("StatsViewModel 缺 drillRows 重查锚点：" + k[:46])
+    # 单一真相：MUST NOT 另写一套本地 isRefreshing state
+    if "mutableStateOf(false)" in code_only(drill) and "isRefreshing by remember" in drill:
+        e.append("独立页 MUST NOT 另写本地 isRefreshing，直接绑 state.loading")
+
     # ---- 正面：StatsScreen 薄壳 ----
     for k in ["vm: StatsViewModel", "onOpenDrill", "vm.openSliceRows"]:
         if k not in stats:
@@ -106,7 +129,7 @@ def main():
             print("  - " + x)
         return 1
     print("check_stats_drill_page: PASS（Activity 作用域 statsVm / 独立路由 / "
-          "点行不清列表 / 弹层口径进反面 / 零改表）")
+          "点行不清列表 / 写操作后自动刷新 + 下拉刷新 / 弹层口径进反面 / 零改表）")
     return 0
 
 

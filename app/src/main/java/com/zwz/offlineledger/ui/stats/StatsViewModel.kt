@@ -79,6 +79,8 @@ data class StatsUiState(
     val drillChildren: List<ChartSlice> = emptyList(),
     val drillCategoryId: Long? = null,
     val drillCategoryName: String = "",
+    /** 第 167 批真机修复：当前下钻是大类还是小类，供 reload 后重查选哪条 SQL。 */
+    val drillIsRoot: Boolean = false,
     val drillRows: List<DrillRow> = emptyList(),
     /** 第 13 批：洞察总结卡与 Top5 排行。 */
     val recordCount: Int = 0,
@@ -168,7 +170,7 @@ class StatsViewModel(
         _state.value = _state.value.copy(
             shareDimension = dimension,
             drillRootId = null, drillChildren = emptyList(),
-            drillCategoryId = null, drillRows = emptyList()
+            drillCategoryId = null, drillIsRoot = false, drillRows = emptyList()
         )
     }
 
@@ -220,7 +222,8 @@ class StatsViewModel(
                 from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
             )
             _state.value = _state.value.copy(
-                drillCategoryId = categoryId, drillCategoryName = name, drillRows = rows
+                drillCategoryId = categoryId, drillCategoryName = name,
+                drillIsRoot = false, drillRows = rows
             )
         }
     }
@@ -247,18 +250,20 @@ class StatsViewModel(
             _state.value = _state.value.copy(
                 drillRootId = null, drillChildren = emptyList(),
                 drillCategoryId = categoryId, drillCategoryName = displayName,
-                drillRows = rows
+                drillIsRoot = isRoot, drillRows = rows
             )
         }
     }
 
     fun backToChildren() {
-        _state.value = _state.value.copy(drillCategoryId = null, drillRows = emptyList())
+        _state.value = _state.value.copy(
+            drillCategoryId = null, drillIsRoot = false, drillRows = emptyList()
+        )
     }
 
     fun closeDrill() {
         _state.value = _state.value.copy(
-            drillRootId = null, drillCategoryId = null,
+            drillRootId = null, drillCategoryId = null, drillIsRoot = false,
             drillChildren = emptyList(), drillRows = emptyList()
         )
     }
@@ -593,7 +598,35 @@ class StatsViewModel(
                 assetTrend = assetTrend,
                 loading = false
             )
+            // 第 167 批真机修复：drillRows 原是 openSliceRows 的一次性快照，
+            // 编辑 / 退款 / 返红包 / 删除后 refreshTick 变化，reload() 只算聚合，
+            // 独立页还是旧列表，必须退回统计卡片重新点扇区才更新。
+            // MUST 在本 launch 内串行调用：reload() 用 s.copy(...) 写回，
+            // 若另起 viewModelScope，新 drillRows 会被 s 里的旧值覆盖（竞态）。
+            reloadDrillRows()
         }
+    }
+
+    /**
+     * 第 167 批：重查当前分类流水。MUST 与 reload() 同一 coroutine 串行，
+     * MUST NOT 改两条 LIMIT 100 SQL / DrillRow 投影 / 第 161 批收支维度。
+     * 查询期间若已 closeDrill()，MUST NOT 把已关闭的列表复活。
+     */
+    private suspend fun reloadDrillRows() {
+        val s = _state.value
+        val cid = s.drillCategoryId ?: return
+        val (from, to) = range(s)
+        val rows = if (s.drillIsRoot) {
+            recordDao.drillDownRowsForRootCurrency(
+                from, to, cid, 100, s.currencyCode, s.shareDimension.type
+            )
+        } else {
+            recordDao.drillDownRowsForCurrency(
+                from, to, cid, 100, s.currencyCode, s.shareDimension.type
+            )
+        }
+        if (_state.value.drillCategoryId != cid) return
+        _state.value = _state.value.copy(drillRows = rows)
     }
 
     /** 第 44 批：复用 StatsDrillRange 的单一出口，换算回 YYYYMM 区间。 */

@@ -4720,3 +4720,30 @@ SHA256 `b42b7456474269ff9c9bc86f52ebc2426b99cfbba7685f69a3443122e5e3286d`。
 第 166 批归档时**未做组级确认**（只确认「分类流水 → 交易详情」通路成立），
 真机 8 项 + 第 166 批另 8 项全部留白。`stats-category-drill-as-page`
 尚未归档，验完说「可以归档」再合 3 份 delta 并移入归档目录。
+
+
+## 第 167 批真机回归修正（2026-12-07，v0.2.144）
+
+使用者装 `v0.2.143` 后发现：统计分类独立流水页 → 交易详情 → 编辑 → 返回，
+列表**仍是旧信息**，要退回统计卡片重新点扇区才更新；独立页也没有下拉刷新。
+
+根因：`drillRows` 是 `openSliceRows()` 的一次性快照，`refreshTick` 变化只让
+`StatsScreen` 的 `LaunchedEffect` 调 `reload()` 重算聚合，不查列表；
+且切到独立页时 `stats` destination 的 composition 被 dispose，
+那个 `LaunchedEffect` 在独立页期间并不存活。
+
+修法（`design §10`）：`StatsUiState` 增 `drillIsRoot`；
+`reload()` 在 `s.copy(...)` 之后**同一 coroutine 串行**调
+`private suspend fun reloadDrillRows()`（另起 `viewModelScope` 会被旧
+`drillRows` 竞态覆盖），按大类/小类选原两条 `LIMIT 100` SQL，
+写回前校验 `drillCategoryId` 防列表复活。
+独立页接 `refreshTick` + `LaunchedEffect` 自动刷新，
+并加官方 `PullToRefreshBox` 下拉手势，`isRefreshing` 直接绑
+`state.loading` 单一真相。`check_stats_drill_page.py` 扩展正反锚点，
+不新建脚本、不动双 workflow。版本 `0.2.144`，零改表（DB 16），
+从 `v0.2.143` 可直接覆盖安装。
+
+`RecordDetailHost` / `RecordDetailPage.kt` / `RecordEditorDialog` /
+两条下钻 SQL / `DrillRow` 投影 / 6 条聚合 SQL 全部零改动。
+已知边界：编辑后某行不再属于当前分类/周期/币种时会从列表消失，
+这是 SQL 唯一口径的正确结果，不做「保留旧行」兜底。

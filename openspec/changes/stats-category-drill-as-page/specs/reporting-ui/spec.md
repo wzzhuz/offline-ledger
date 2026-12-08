@@ -50,6 +50,72 @@ MUST NOT 引入实验性 `TopAppBar` 或新增组件依赖。
 
 ---
 
+### Requirement: 分类流水独立页随写操作刷新且支持下拉刷新
+
+分类流水独立页 SHALL 接收 `refreshTick: Int` 并挂
+`LaunchedEffect(refreshTick) { if (refreshTick > 0) vm.reload() }`。
+任何写操作（编辑 / 报销退款 / 中奖返款 / 返红包 / 删除 / 导入恢复）
+SHALL 通过 `LedgerApp` 的 `refreshTick += 1` 触发该刷新，
+独立页 MUST NOT 停留在 `openSliceRows` 时的一次性 `drillRows` 快照。
+
+`StatsViewModel.reload()` SHALL 在 `s.copy(...)` 聚合写回之后，
+**同一个 `viewModelScope.launch` 内串行**调用
+`private suspend fun reloadDrillRows()`，按 `drillCategoryId` 与
+`drillIsRoot` 选择 `drillDownRowsForRootCurrency` /
+`drillDownRowsForCurrency` 重查当前分类流水。
+`StatsUiState` SHALL 增 `drillIsRoot: Boolean = false`，
+`openSliceRows(categoryId, isRoot, displayName)` SHALL 写入 `isRoot`，
+`openCategory` / `closeDrill` / `backToChildren` / `setShareDimension`
+SHALL 复位为 `false`。
+`reloadDrillRows()` 写回前 SHALL 校验
+`_state.value.drillCategoryId == cid`，查询期间若已 `closeDrill()`
+MUST NOT 把已关闭的列表复活。
+MUST NOT 为 drillRows 另起 `viewModelScope` —— `reload()` 用
+`s.copy(...)` 写回，异步并发会让旧 `drillRows` 覆盖新值（竞态）。
+MUST NOT 改两条 `LIMIT 100` SQL、`DrillRow` 投影、
+第 161 批「按维度只查对应 `type`」口径、6 条收支聚合 SQL。
+
+独立页 SHALL 使用官方
+`androidx.compose.material3.pulltorefresh.PullToRefreshBox` 提供下拉刷新，
+手势只在 `LazyColumn` 到顶时接管（与明细页第 41 批同款），
+`isRefreshing` SHALL 直接绑定 `state.loading` 单一真相，
+`onRefresh` SHALL 调 `vm.reload()`。
+MUST NOT 另写一套本地 `isRefreshing` 可变状态、
+MUST NOT 加「刷新」业务按钮（第 41 批口径）、
+MUST NOT 引入第三方下拉刷新库。
+编辑后自动刷新 SHALL 同样显示指示器，让用户看见「正在更新」。
+
+若编辑把某条流水改成不属于当前分类 / 当前周期 / 当前币种，
+重查后该行消失 SHALL 是正确结果，MUST NOT 为「保留旧行」而绕过 SQL 口径。
+
+**理由**：真机发现从独立页进交易详情、编辑后返回，列表仍是旧信息，
+必须退回统计卡片重新点扇区（`openSliceRows` 重查）才更新；
+独立页也没有下拉刷新能力。根因是 `drillRows` 是快照、而 `reload()`
+只算聚合不查列表。把重查并入 `reload()` 同一 coroutine，
+既让 `refreshTick` 与下拉手势共用一条路径，又避开 `s.copy` 的竞态覆盖。
+
+#### Scenario: 编辑后返回列表即时刷新
+
+- **GIVEN** 统计页点「餐饮」进独立流水页，点某行进交易详情，
+      点锁图标编辑金额 / 分类 / 时间并保存
+- **WHEN** 返回分类流水独立页
+- **THEN** `refreshTick` 变化触发 `vm.reload()`，
+      聚合与 `drillRows` 一起重算，列表显示编辑后的新值，
+      刷新期间显示官方指示器
+- **AND** 统计卡片的周期 / 币种 / 收支维度 / 大类小类状态不变，
+      MUST NOT 退回统计页重新进入，MUST NOT 停在旧快照
+
+#### Scenario: 下拉刷新且行样式零回归
+
+- **GIVEN** 独立流水页已打开
+- **WHEN** 在列表顶部下拉
+- **THEN** 官方 `PullToRefreshBox` 指示器出现，`vm.reload()` 重查列表，
+      松手后数据更新，无新增业务按钮、无第三方依赖
+- **AND** `DrillRecordRow` 行样式、100 条上限、
+      收入维度只列 `INCOME` 全部零回归
+
+---
+
 ## MODIFIED Requirements
 
 ### Requirement: 全仓模态底部弹层 MUST 跳过半屏态

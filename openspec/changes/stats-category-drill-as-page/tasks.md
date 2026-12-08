@@ -95,3 +95,29 @@
       第 165 批契约收窄但主 spec 归档轮才改、双 VM 真编译确认、
       `CategoryShareCard` 漏传参数
 - [x] 8.8 真机 8 项（含第 166 批未组级确认的另 8 项）仍留 `[ ]`
+
+
+## 9. 真机回归修正（`v0.2.144`，2026-12-07）
+
+> 使用者装 `v0.2.143` 后反馈：独立流水页进详情 → 编辑 → 返回，
+> 列表仍是旧信息；须退回统计卡片重新进入才更新；
+> 独立页也没有下拉刷新能力。
+> 按上一轮「写完四件套之后直接继续后续任务，不用停下来」的连续执行偏好，
+> 本轮**不另停在门禁**，直接修到出包；属第 167 批真机回归修正，
+> 不新建 change，修订写进本批 delta / design / tasks
+> （沿用第 159 批 v0.2.136、第 164 批 v0.2.140 口径）。
+
+- [x] 9.1 `StatsUiState` 增 `drillIsRoot: Boolean = false`；
+      `openSliceRows` 写入 `isRoot`，其余四个入口复位
+- [x] 9.2 `StatsViewModel.reload()` 在 `s.copy(...)` 之后、
+      同一 `viewModelScope.launch` 内串行调 `reloadDrillRows()`
+      （防异步并发被旧 `drillRows` 覆盖）；写回前校验 `drillCategoryId`
+- [x] 9.3 独立页接 `refreshTick` + `LaunchedEffect(refreshTick) { vm.reload() }`
+- [x] 9.4 独立页加官方 `PullToRefreshBox`，
+      `isRefreshing` 直接绑 `state.loading`、`onRefresh = { vm.reload() }`
+- [x] 9.5 `LedgerApp` 传 `refreshTick = refreshTick`
+- [x] 9.6 扩展 `check_stats_drill_page.py` 正反锚点（不新建脚本、不动 workflow）
+- [x] 9.7 `reporting-ui` delta 追加 1 条 ADDED Requirement + 2 Scenario，
+      `design §10` 写根因与竞态分析
+- [x] 9.8 版本 `0.2.144`，零改表（DB 16）
+- [ ] 9.9 真机复验 2 项（见 `docs/真机验收待确认清单.md` 第 167 批回归节）
