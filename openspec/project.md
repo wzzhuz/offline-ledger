@@ -4494,3 +4494,37 @@ SHA256 `4ad6ad389052c2fab7387c2e4928eb3b9b11ef0a6bbd4ae1d6d95257a0fd547f`。
 
 真机 8 项仍留 `[ ]`（`docs/真机验收待确认清单.md` 第 164 批）；
 `add-gift-rebate-from-detail` 尚未归档，另 3 个活跃 change 未动。
+
+
+## 第 165 批前置：第 163 / 164 批归档（2026-12-07）
+
+`add-gift-rebate-from-detail` 移入
+`openspec/changes/archive/2026-12-07-add-gift-rebate-from-detail/`。
+**15 条 Requirement / 34 个 Scenario** 逐条合入 6 个主 spec
+（`ledger-transactions` 4 / `money-precision` 2 / `category-stats` 1 /
+`reporting-ui` 3 / `backup-restore` 2 / `build-and-ci` 3），
+章节 `## 第 163/164 批归档合并`；无 REMOVED 标题。
+首版 `v0.2.139`（改表 15→16）与修正版 `v0.2.140`（零改表）两条版本
+Requirement 按批次留痕，现行版本以 `scripts/version_contract.py` 单一真相为准；
+第 164 批 smart cast 勘误（design §12.8）、CSV 外键重映射、
+第 158 批 `paymentGroupId` 漏带补齐均随归档目录保留。
+
+`check_archive_state.py`：活跃白名单移除 `add-gift-rebate-from-detail`、
+新增第 165 批当期；ARCHIVED_20261207 增至 4 个；新增 2h 断言
+「主 spec MUST 已合入第 163/164 批契约」；**顺带修了第 4 节的缩进缺陷**
+——原先 2026-12-07 归档项的「脚本残留活跃路径」循环误置于
+`for p in scripts` 之外，用的是遗留的最后一个 `s`，导致逐脚本扫描形同虚设，
+现移进循环体真正生效。
+
+真机 16 项按使用者「可以归档」做**组级确认**回填（非逐条点验），
+回填在 `docs/真机验收待确认清单.md`。归档后活跃 change 3 个
+（`stats-period-picker` / `refund-settlement-detail` /
+`unify-settlement-net-display`）+ 第 165 批新建 1 个。
+
+同步开启第 165 批：统计页分类下钻 `StatsDrillSheet` 的
+`ModalBottomSheet` 未传 `skipPartiallyExpanded`，系统返回手势先回半屏、
+要两次才关 —— 与第 85 批账户选择器是**同一组件同一 bug**，
+当时只把契约写在「账户选择器」Requirement 与
+`check_record_layout.py`（只读 `AccountSelectSheet.kt`），统计页漏网。
+本批按使用者拍板抽成「全仓所有模态 `ModalBottomSheet` MUST 跳过半屏态」
+通用契约 + 脚本遍历断言，零新增依赖（material3 已在用）、零改表（DB 16）。

@@ -16,7 +16,8 @@ ARCHIVED_20261205 = ["add-net-income-with-cost", "add-prize-return-from-detail",
 ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs",
                      "add-screenshot-ocr-draft"]
 ARCHIVED_20261207 = ["allow-settlement-time-pick", "add-wallet-priority-offset",
-                     "add-share-income-expense-switch"]
+                     "add-share-income-expense-switch",
+                     "add-gift-rebate-from-detail"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -42,12 +43,14 @@ def main():
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
-    # 第 163 批为当期新建：储值卡返红包 + 四类关联反向展示。
+    # 第 163/164 批 add-gift-rebate-from-detail 已于 2026-12-07 归档，白名单移除；
+    # 第 165 批 align-drill-sheet-skip-partially-expanded 为当期新建。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "add-gift-rebate-from-detail": "第 163 批当期（储值卡返红包 + 关联反向展示）",
+        "align-drill-sheet-skip-partially-expanded":
+            "第 165 批当期（全仓 ModalBottomSheet 跳过半屏态）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -192,6 +195,30 @@ def main():
     if "MUST NOT 新增右上「支出 ⇌」类按钮" in cs:
         e.append("category-stats 主 spec 仍残留第 70 批否决口径")
 
+    # ---- 2h. 第 163/164 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    HDR163 = "## 第 163/164 批归档合并"
+    for mod, key in [
+        ("ledger-transactions", "返红包由支出详情页发起并只新增一条 INCOME"),
+        ("ledger-transactions", "编辑派生流水 MUST 原样保留全部关联列"),
+        ("ledger-transactions", "派生流水 MUST 展示关联的原支出"),
+        ("money-precision", "返红包作为新增购买力计入收入且支出侧不冲减"),
+        ("money-precision", "返红包 INCOME 的 costCents MUST 恒为 null"),
+        ("category-stats", "返红包场景统计支出等于原价之和且结余与净资产自洽"),
+        ("reporting-ui", "支出详情页并列第三入口且表单复用现成组件"),
+        ("reporting-ui", "四类关联记录整行可点跳原流水"),
+        ("reporting-ui", "关于页案例新增「储值卡返红包怎么记」"),
+        ("backup-restore", "giftRecordId 随全链路备份往返且改表 15→16"),
+        ("backup-restore", "加密备份与全量 CSV 的四类关联字段完整性"),
+        ("build-and-ci", "返红包静态契约与 DB 白名单整体翻转"),
+        ("build-and-ci", "编辑保留关联的静态契约"),
+    ]:
+        t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if HDR163 not in t or key not in t:
+            e.append("主 spec 未合入第 163/164 批契约：" + mod + " / " + key[:18])
+    arch163 = CH / "archive" / "2026-12-07-add-gift-rebate-from-detail"
+    if not (arch163 / "design.md").is_file() or "12.8 实施期勘误" not in (arch163 / "design.md").read_text(encoding="utf-8"):
+        e.append("第 164 批 smart cast 勘误未随归档目录保留")
+
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
     for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
@@ -224,13 +251,15 @@ def main():
                 if bad + q in s:
                     e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
 
-    for n in ARCHIVED_20261207:
-        bad = "openspec/changes/" + n
-        if bad in s and "openspec/changes/archive/2026-12-07-" + n not in s:
-            e.append("%s 残留活跃路径 %s" % (p.name, bad))
-        for q in ['"', "'"]:
-            if bad + q in s:
-                e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
+        # 第 165 批：本循环原误置于 for p 之外（用遗留的最后一个 s 漏检），
+        # 移进循环体，让 2026-12-07 四个归档项真正逐脚本扫描。
+        for n in ARCHIVED_20261207:
+            bad = "openspec/changes/" + n
+            if bad in s and "openspec/changes/archive/2026-12-07-" + n not in s:
+                e.append("%s 残留活跃路径 %s" % (p.name, bad))
+            for q in ['"', "'"]:
+                if bad + q in s:
+                    e.append("%s 残留活跃路径（无尾斜杠）%s" % (p.name, bad + q))
 
     # ---- 5. 关键契约在主 spec ----
     cs = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
@@ -247,8 +276,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 3 个 / 归档 17+3+3+3 / "
-          "第150/151/152/153/154-156/157-158-161批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+4 / "
+          "第150/151/152/153/154-156/157-158-161/163-164批已合入主 spec / "
           "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / "
           "C 5.4 契约在 / 双 workflow）")
     return 0
