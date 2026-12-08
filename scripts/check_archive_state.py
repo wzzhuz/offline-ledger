@@ -19,7 +19,8 @@ ARCHIVED_20261207 = ["allow-settlement-time-pick", "add-wallet-priority-offset",
                      "add-share-income-expense-switch",
                      "add-gift-rebate-from-detail",
                      "align-drill-sheet-skip-partially-expanded",
-                     "open-record-detail-from-stats"]
+                     "open-record-detail-from-stats",
+                     "stats-category-drill-as-page"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -46,13 +47,11 @@ def main():
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
     # 第 163/164 / 165 / 166 批均已于 2026-12-07 归档，白名单移除；
-    # 第 167 批 stats-category-drill-as-page 为当期新建。
+    # 第 167 批 stats-category-drill-as-page 亦已归档，白名单移除。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "stats-category-drill-as-page":
-            "第 167 批当期（分类流水改独立页，修返回栈）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -103,7 +102,7 @@ def main():
         if not (d / "specs").is_dir():
             e.append("归档目录缺 specs/：" + d.name)
 
-    # ---- 2b''. 2026-12-07 归档三个 change 四件套齐 ----
+    # ---- 2b''. 2026-12-07 归档七个 change 四件套齐 ----
     for n in ARCHIVED_20261207:
         d = CH / "archive" / ("2026-12-07-" + n)
         if not d.is_dir():
@@ -232,11 +231,15 @@ def main():
         t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
         if HDR165 not in t or key not in t:
             e.append("主 spec 未合入第 165 批契约：" + mod + " / " + key[:20])
+    # 第 167 批：统计页 sheet 改独立页，第 165 批那条 MODIFIED 已整体 REMOVED。
+    # 原「该 ModalBottomSheet SHALL 传」锚点随之成为历史，不再作为现行断言；
+    # 改为锁「REMOVED 标题不残留」+「第 165 批章节收窄附注仍在」。
     cs165 = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
-    if "该 `ModalBottomSheet` SHALL 传" not in cs165 or "第 165 批补充" not in cs165:
-        e.append("category-stats MODIFIED 未整块替换（缺第 165 批补充）")
-    if cs165.count("### Requirement: 分类流水页内底部 sheet 按明细行渲染") != 1:
-        e.append("category-stats 同名 Requirement 重复或缺失")
+    if cs165.count("### Requirement: 分类流水页内底部 sheet 按明细行渲染") != 0:
+        e.append("category-stats 仍残留第 167 批 REMOVED 的页内 sheet Requirement")
+    ru165 = (BASE / "openspec/specs/reporting-ui/spec.md").read_text(encoding="utf-8")
+    if "## 第 165 批归档合并" not in ru165 or "第 167 批收窄附注" not in ru165:
+        e.append("reporting-ui 第 165 批章节未登记收窄附注（两 Scenario 历史留痕）")
     arch165 = CH / "archive" / "2026-12-07-align-drill-sheet-skip-partially-expanded"
     if not (arch165 / "design.md").is_file() or "## 9. 实施期勘误" not in (arch165 / "design.md").read_text(encoding="utf-8"):
         e.append("第 165 批实施期勘误未随归档目录保留")
@@ -260,12 +263,34 @@ def main():
        "## 9. 实施期勘误" not in (arch166 / "design.md").read_text(encoding="utf-8"):
         e.append("第 166 批实施期勘误未随归档目录保留")
 
-    # ---- 2k. 第 167 批四件套存在（活跃当期或已归档，两者任一） ----
-    d167 = [CH / "stats-category-drill-as-page" / "specs" / "category-stats" / "spec.md"] + \
-           list(CH.glob("archive/*stats-category-drill-as-page/specs/category-stats/spec.md"))
-    if not any(q.is_file() and "分类流水独立页按明细行渲染" in q.read_text(encoding="utf-8")
-               for q in d167):
-        e.append("第 167 批 category-stats delta 缺失或未落盘")
+    # ---- 2k. 第 167 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    HDR167 = "## 第 167 批归档合并"
+    for mod, key in [
+        ("category-stats", "分类流水独立页按明细行渲染"),
+        ("category-stats", "无分类流水在分类占比与下钻中 MUST 以 nullable 贯通"),
+        ("category-stats", "第 167 批修订"),
+        ("category-stats", "边界归一化"),
+        ("reporting-ui", "统计分类流水为独立导航页且返回栈完整"),
+        ("reporting-ui", "分类流水独立页随写操作刷新且支持下拉刷新"),
+        ("reporting-ui", "未分类图例与分类流水行 MUST 显式标注"),
+        ("reporting-ui", "第 167 批收窄适用范围"),
+        ("build-and-ci", "check_uncategorized_drill.py"),
+        ("build-and-ci", "未分类下钻的静态契约 MUST 锁「无哨兵」"),
+    ]:
+        t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if HDR167 not in t or key not in t:
+            e.append("主 spec 未合入第 167 批契约：" + mod + " / " + key[:22])
+    cs167 = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
+    if "### Requirement: 三级下钻路径" not in cs167 or \
+       "### Requirement: 下钻明细复用组合筛选且不全量加载" not in cs167:
+        e.append("category-stats 两条 MODIFIED 整块替换丢失")
+    if cs167.count("### Requirement: 分类流水页内底部 sheet 按明细行渲染") != 0:
+        e.append("category-stats REMOVED 标题仍残留")
+    arch167 = CH / "archive" / "2026-12-07-stats-category-drill-as-page"
+    if not (arch167 / "design.md").is_file() or \
+       "## 11. 真机回归修正" not in (arch167 / "design.md").read_text(encoding="utf-8") or \
+       "### 11.6 一轮通过" not in (arch167 / "design.md").read_text(encoding="utf-8"):
+        e.append("第 167 批边界归一化 / 类型链整翻勘误未随归档目录保留")
 
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
@@ -324,8 +349,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+6 / "
-          "第150/151/152/153/154-156/157-158-161/163-164/165/166批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 3 个 / 归档 17+3+3+7 / "
+          "第150/151/152/153/154-156/157-158-161/163-164/165/166/167批已合入主 spec / "
           "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / "
           "C 5.4 契约在 / 双 workflow）")
     return 0

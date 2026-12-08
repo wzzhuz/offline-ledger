@@ -4798,3 +4798,37 @@ SHA256 `478f51db150c6bcfe28f36fee6a51e35fe37610b2a1f57830e5772ffab4d4546`。
 零改表（DB 16），从 `v0.2.144` 可直接覆盖安装；
 从 `v0.2.134`（DB 14）跳装仍会开库失败。包仍 debug 密钥签名，勿对外分发。
 真机 3 项（未分类可见 / 编辑后仍在 / 有分类下钻零回归）留白。
+
+
+## 第 167 批归档（2026-12-08）：分类流水独立页 + 刷新 + 未分类可点开
+
+使用者 `v0.2.145` 真机「验证了，没发现问题」+「可以归档」后，
+`stats-category-drill-as-page` 移入
+`openspec/changes/archive/2026-12-07-stats-category-drill-as-page/`，
+成为 2026-12-07 第 7 个归档 change。
+
+**合并口径**（7 ADDED / 3 MODIFIED / 1 REMOVED → 3 个主 spec）：
+`category-stats` 2 ADDED + 2 MODIFIED + 1 REMOVED（页内 sheet 那条整块删除）、
+`reporting-ui` 3 ADDED + 1 MODIFIED（模态弹层契约收窄）、
+`build-and-ci` 2 ADDED。两条「三级下钻路径」「下钻明细复用组合筛选且不全量加载」
+是连续第二次 MODIFIED，按「先归档第 166 批再写第 167 批」顺序落地，
+未叠加未合并 delta。
+
+**第 165 批通用契约同步收窄**：统计页分类下钻已改独立导航页，
+不再属于「全仓模态 `ModalBottomSheet` MUST 跳过半屏态」适用范围；
+`reporting-ui` 第 165 批章节两个 Scenario 改列为历史留痕，
+当前唯一模态调用点为 `AccountSelectSheet.kt`，
+`check_modal_sheet_dismiss.py` 数量断言 `>= 1` 但遍历式逐个断言结构保留。
+这是刚归档就收窄口径，按实际行为登记，不包装成「顺带优化」。
+
+**`v0.2.145` 架构口径修正随归档保留**：使用者问「从架构和技术角度避免腐化
+应该选哪种」，明确改选「边界归一化 + 显式三态」，否决把 Room 隐式兜底的 `0`
+升格成 `UncategorizedPolicy.ID` 常量。设计 §11 根因分析、
+§11.6「类型变更要整条链一起翻」勘误、3 个纯 JVM 单测、
+`check_uncategorized_drill.py` 反面拦 0 哨兵，全部随归档目录保留。
+
+真机按**组级确认**回填（非逐条点验）；第 166 批另 8 项、第 167 批原 8 项仍留白。
+归档后活跃 change 仅 3 个，12-07 归档目录 7 个。
+`check_archive_state.py` 白名单移除、新增 2k「主 spec MUST 已合入第 167 批」10 条锚点、
+2i 由「页内 sheet 补充」翻成「REMOVED 不残留 + 收窄附注」。
+本轮不出包、不升版本，坚果云最新仍是 `v0.2.145`。

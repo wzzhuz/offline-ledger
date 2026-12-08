@@ -91,57 +91,46 @@
 
 系统 SHALL 支持「分类占比卡 → 该分类流水」的连续路径，
 MUST NOT 让使用者看完图还得重新去翻账。
-**第 69 批改法**：下钻落点 SHALL 为**统计页内底部 sheet**
-（按明细页行样式渲染），「按大类」口径走 `rootCategoryId` 查该大类全部流水、
+「按大类」口径走 `rootCategoryId` 查该大类全部流水、
 「按小类」口径走 `categoryId` 查该分类流水；
 「要看小类」SHALL 通过左上角「按大类 ⇄ / 按小类 ⇄」标签切换，
 MUST NOT 用一级行「⌄」内联展开二级构成。
 明细 SHALL 走带 `LIMIT :limit` 与 `excludeFromStats = 0` 唯一口径的参数化 SQL，
 MUST NOT 全量加载、MUST NOT 新建第二套分页列表。
-系统 MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态、
-MUST NOT 在 sheet 内提供「去明细」按钮。
+系统 MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态。
 
-**第 125 批原口径**（历史留痕）：下钻 sheet 内每一行 SHALL 可点击，
-点击 SHALL 关闭 sheet 并调用 `openEditor(recordId)` 打开既有记录编辑器。
-**第 166 批修订**：该句整体作废。下钻 sheet 内每一行 SHALL 仍可点击，
-点击 SHALL 先关闭 sheet，再调用 `onOpenRecord(recordId)` 打开
-**只读「交易详情」页**（顶层 `RecordDetailHost`，与明细 Tab 同一份实现），
-使使用者先看到全部字段、四类关联记录与「报销 / 退款」等动作入口；
-编辑 SHALL 降级为详情页右上角锁图标的显式动作，MUST NOT 直接打开编辑器。
-MUST NOT 切 Tab、MUST NOT 改 `DetailViewModel` 筛选状态、
-MUST NOT 新增任何按钮、MUST NOT 出现 `Text("明细")`
-或「查看该大类全部流水 ›」跨 Tab 出口；
-详情关闭 SHALL 回统计页，MUST NOT 落到明细 Tab。
+**第 69 批原口径**（历史留痕）：下钻落点 SHALL 为**统计页内底部 sheet**。
+**第 125 批原口径**（历史留痕）：点击行 SHALL 关闭 sheet 并调用
+`openEditor(recordId)`。
+**第 166 批修订**：点击行进只读「交易详情」，编辑降级为锁图标显式动作。
+**第 167 批修订**：以上三条关于「页内 sheet / 关 sheet / 直接编辑」的表述
+整体作废。下钻落点 SHALL 为 NavHost 路由 `stats-category-drill` 的独立页，
+点扇区 / 图例 SHALL `vm.openSliceRows(...)` 后 `navigate` 到该路由；
+点行 SHALL 直接 `onOpenRecord(recordId)` 打开顶层 `RecordDetailHost`，
+MUST NOT `closeDrill()`、MUST NOT 关闭列表、MUST NOT 直接打开编辑器。
 `DrillRow.id` SHALL 直接作为 recordId 传入，MUST NOT 新增查询、
 MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库。
 
-**理由**：第 125 批把「不禁止打开单条记录」理解成「打开编辑器」，
-导致统计页看不到第 163 批四类关联、也没有退款等动作入口。
-第 166 批把「查看」与「编辑」拆成两步，且不翻第 69 批
-「MUST NOT 切 Tab / 注入 VM」——用顶层宿主而非跨 Tab 跳转实现。
+**理由**：第 69 批「不跳明细 Tab」针对的是跨 Tab 跳转与注入筛选状态，
+不是禁止统计子路由；第 167 批新增的是统计内部导航页，三条禁令依然成立。
+连续两次 MODIFIED 按「先归档第 166 批再写第 167 批」顺序落地，
+避免同两条 Requirement 叠加未合并的 delta。
 
-#### Scenario: 下钻点行先出详情而非表单
+#### Scenario: 点扇区进独立页
 
-- **GIVEN** 月报中「餐饮」为最大支出扇区，点扇区打开下钻 sheet
-- **WHEN** 点其中一行
-- **THEN** sheet 关闭，显示标题「交易详情」的只读页，
-      MUST NOT 出现「金额（元）」输入框等编辑表单
-- **AND** 右上角保留锁图标「解锁进入编辑」，点它才打开
+- **GIVEN** 月报中「餐饮」为最大支出扇区
+- **WHEN** 点扇区或图例
+- **THEN** `openSliceRows` 后 `navigate("stats-category-drill")`，
+      显示独立页，MUST NOT 弹出底部 sheet，MUST NOT 切到明细 Tab
 
-#### Scenario: 详情里能看关联与发起退款
+#### Scenario: 点行不清列表
 
-- **GIVEN** 该行是一笔有报销 / 退款关联的支出
-- **WHEN** 在详情页查看
-- **THEN** 四类关联记录整行可见可点，三份摘要与三个动作入口与明细页逐字同款
-- **WHEN** 点「报销 / 退款」并选日期与时刻
-- **THEN** 走既有写路径，MUST NOT 新开第二套写方法
+- **GIVEN** 独立页展示 100 条内若干行
+- **WHEN** 点其中一行进交易详情再返回
+- **THEN** 列表仍在、行数与滚动位置不变，
+      MUST NOT 出现「返回只剩统计页」
 
-#### Scenario: 关闭回统计页
-
-- **GIVEN** 从统计页打开的详情页
-- **WHEN** 点关闭或系统返回
-- **THEN** 回到统计页且筛选 / 收支维度 / 周期 / 币种状态不变，
-      MUST NOT 落到明细 Tab
+---
 
 ### Requirement: 多级分类不得增加记账摩擦
 
@@ -378,30 +367,36 @@ MUST NOT 改动。
 新增字段 MUST NOT 改写统计口径或 `SUM(amountCents)` 结果。
 `DetailViewModel` 的三个 `filterBy*` 方法 SHALL 保留不删，
 但统计侧 MUST NOT 再触发它们。
-分类占比卡的扇区与**图例** SHALL 都能触发同一份页内下钻。
+分类占比卡的扇区与**图例** SHALL 都能触发同一份下钻。
 
 **第 125 批原口径**（历史留痕）：行点击 SHALL 只走
 `openEditor(recordId)`，复用明细页、账户详情页、虚拟账本页共用的
 同一条编辑路径。
-**第 166 批修订**：行点击 SHALL 只走 `onOpenRecord(recordId)`，
-复用**四处入口共用的同一个顶层 `RecordDetailHost`**（明细 Tab /
-统计页 / 账户详情页 / 虚拟账本页）。编辑仍由详情页锁图标触发，
-四处 MUST NOT 各自再留一套详情页或直接打开编辑器。
-`DrillRow.id` SHALL 直接作为 recordId 传入，MUST NOT 新增查询、
-MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库；
-点击后 sheet SHALL 先 `closeDrill()` 再开详情页，避免返回时残留。
+**第 166 批修订**：行点击 SHALL 走 `onOpenRecord(recordId)`，
+复用四处入口共用的同一个顶层 `RecordDetailHost`。
+**第 167 批修订**：以上「共用编辑器 / 共用详情页」表述继续有效，
+但**取数宿主**由 `StatsScreen` 内部 `viewModel()` 提升为
+`LedgerApp` 的 Activity 作用域 `statsVm`，统计页与独立页共享同一实例；
+MUST NOT 在两个路由各建一个 `StatsViewModel`、MUST NOT 把状态塞进路由参数、
+MUST NOT 在新页重跑 `openSliceRows` / 两条 `LIMIT 100` SQL。
+`StatsScreen` SHALL 通过参数接收 `vm: StatsViewModel` 与
+`onOpenDrill: () -> Unit`，MUST NOT 再内部创建 VM、
+MUST NOT 再以 `state.drillCategoryId != null` 挂载任何页内 sheet。
+编辑仍由详情页锁图标触发，四处 MUST NOT 各自再留一套详情页或直接打开编辑器。
 
-**理由**：与「三级下钻路径」同批翻转。第 125 批所谓「共用同一条路径」
-实际上是四处共用同一个**编辑器**；第 166 批改成共用同一个**详情页宿主**，
-编辑降级为其内部动作，行为才与明细 Tab 一致。
+**理由**：VM 提升是「列表状态在返回后仍在」的唯一干净实现；
+若路由带全参数、新页自建 VM，7 个状态会分裂成两份真相源，
+与项目「单一真相」口径冲突。两条 SQL 与投影零改动，统计结果不受影响。
 
-#### Scenario: 四处入口行为一致
+#### Scenario: 两个路由共享同一 VM
 
-- **GIVEN** 同一条流水分别从明细 Tab、统计页下钻、账户详情页、
-      虚拟账本页点开
-- **WHEN** 比较四次的落点
-- **THEN** 四次都是同一份「交易详情」只读页，
-      关联 / 摘要 / 三个动作入口逐字同款，MUST NOT 有任一入口直接进表单
+- **GIVEN** `composable("stats")` 与 `composable("stats-category-drill")`
+- **WHEN** 检查两处调用
+- **THEN** 都接收同一个 `statsVm`，独立页 SHALL NOT 再调 `viewModel(`
+- **AND** `drillDownRowsForCurrency` / `drillDownRowsForRootCurrency`
+      两条 SQL 与 `LIMIT 100` 口径零改动
+
+---
 
 ### Requirement: 分类管理复用预留字段且禁止物理删除
 
@@ -1211,49 +1206,6 @@ x 沿环外缘弧分布，MUST NOT 把折点 x 固定在同一竖线；
 - **THEN** 中心「净收入 ¥Y」、图例金额为绿色、百分比之和为 100%
 - **AND** 指示线标签颜色与各自扇区一致，分母为 Y 而非支出合计
 
-### Requirement: 分类流水页内底部 sheet 按明细行渲染
-
-统计页 SHALL 提供 `StatsDrillSheet`（`ModalBottomSheet`，
-`@OptIn(ExperimentalMaterial3Api::class)`）作为分类下钻的**唯一**落点，
-MUST NOT 使用居中 `AlertDialog` / `Dialog`、MUST NOT 跳明细 Tab。
-**第 165 批补充**：该 `ModalBottomSheet` SHALL 传
-`sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)`，
-遵守 `reporting-ui`「全仓模态底部弹层 MUST 跳过半屏态」通用契约；
-打开 SHALL 直接全展开，系统返回 / 下滑 / 点遮罩 SHALL 各自一次关闭，
-MUST NOT 出现「上划展开后返回先退回半屏、要两次操作」。
-MUST NOT 为此自造 `BackHandler` 或 `NestedScrollConnection`。
-
-sheet 标题 SHALL 为「{分类名} · 流水」，副标题 SHALL 写「最多 100 条，按日期倒序」。
-`LazyColumn` 每行 SHALL 逐项对齐明细页 `RecordRowCard`：
-30dp 方向箭头圆（← / → / ⇄ / ↩）、
-描述 → 收款方 → 分类的主标题回退链、
-「分类 · 收款方 · 备注」副行、
-经 `accountLabel` 组合的带卡号账户名、
-红 / 绿金额与 `signedAmount`、划线原价与蓝 / 灰「优惠 / 手续费」标签、
-`MonthRange.dateLabel` 日期；
-行高 SHALL ≥60dp，MUST NOT 用卡片堆叠与阴影。
-数据 SHALL 来自扩展后的 `DrillRow` 投影（一次 LEFT JOIN categories + accounts），
-`StatsViewModel.openSliceRows(categoryId, isRoot, displayName)` SHALL
-按口径选 `drillDownRowsForCurrency` / `drillDownRowsForRootCurrency`，
-两者 SHALL 带 `LIMIT 100` 与 `excludeFromStats = 0` 唯一口径。
-`drillCategoryId != null` SHALL 为 sheet 唯一显示条件；
-每行 SHALL 可点 → 关 sheet → `openEditor(recordId)`（第 125 批），
-第 161 批「按维度只查对应 `type`」SHALL 保持不变。
-
-**理由**：第 69 批只要求「用 `ModalBottomSheet` 作唯一落点」，
-没约束 `sheetState`；第 85 批已证明默认三态会让系统返回先回半屏，
-但那条 Requirement 作用域是账户选择器，统计页漏网。
-本条 MODIFIED 只补一句遵守通用契约，不改标题、不删任何既有行，
-避免同义 Requirement 分散两处。
-
-#### Scenario: 下钻弹层一次返回即关
-
-- **GIVEN** 从分类占比卡扇区下钻，弹层已打开且内容可滚动
-- **WHEN** 用系统返回手势
-- **THEN** 弹层一次关闭，`drillCategoryId` 复位，
-      MUST NOT 先退回半屏
-- **AND** 第 161 批收支维度、大类 / 小类下钻、点行编辑全部零回归
-
 ## 第 90 批：预制分类清单 v3
 
 ### Requirement: 清单 v3 收口「居住 / 日常 / 购物」边界
@@ -1864,3 +1816,135 @@ MUST NOT 用 M3 `FilterChip`（与左上角「大类 / 小类」口径标签的�
 - **WHEN** 查看 11 月与 12 月月报
 - **THEN** 支出按 11 月、收入按 12 月各自 `localDate` 归集
 - **AND** 累计口径仍为支出 1020 / 收入 20 / 结余 −1000
+
+## 第 167 批归档合并
+
+> 归档日期 2026-12-07。第 167 批（`v0.2.143` 分类流水独立页 / `v0.2.144`
+> 写操作后刷新 / `v0.2.145` 未分类扇区可点开，三次均零改表 DB 16）
+> 的 ADDED / MODIFIED / REMOVED delta 已合入本节，主 spec 自此描述当前行为。
+> 完整提案 / 设计 / 任务 / 类型链整翻勘误见
+> `openspec/changes/archive/2026-12-07-stats-category-drill-as-page/`。
+> 真机清单按使用者「验证了，没发现问题」做**组级确认**回填
+> （同第 140/150/151/157-158-161/163-164/165/166 批口径，非逐条点验）；
+> 第 166 批另 8 项、第 167 批原 8 项留白，未包装成逐条点验。
+> 第 165 批「全仓模态弹层跳过半屏」通用契约在本批**收窄适用范围**：
+> 统计页分类下钻已改独立导航页，当前唯一模态调用点为账户选择器；
+> `check_modal_sheet_dismiss.py` 数量断言由 `>= 2` 放宽为 `>= 1`，
+> 遍历式逐个断言结构保留。
+> 本批含 `v0.2.145` 架构口径修正：未分类 MUST 走
+> 「边界归一化 + 显式三态」，MUST NOT 把 Room 隐式兜底的 0 升格成常量。
+
+### Requirement: 分类流水独立页按明细行渲染
+
+统计页分类占比卡点扇区 / 图例 SHALL 通过
+`navController.navigate("stats-category-drill")` 打开**独立全屏页**
+`ui/stats/StatsDrillScreen.kt`，MUST NOT 再用 `ModalBottomSheet` /
+`AlertDialog` / `Dialog` 承载分类流水，MUST NOT 跳明细 Tab。
+`stats-category-drill` SHALL NOT 出现在 `MAIN_ROUTES` 中，
+因此底部 4 Tab 与中央记账按钮 SHALL 自动隐藏（沿用第 4 批二级页口径）。
+
+`StatsViewModel` SHALL 提升到 `LedgerApp` 的 Activity 作用域，
+`composable("stats")` 与 `composable("stats-category-drill")` SHALL 共享
+**同一实例**；MUST NOT 把周期 / 币种 / 收支维度 / 大类小类 7 个状态塞进路由串，
+MUST NOT 在新页自建 `StatsViewModel` 重查一次。
+`drillRows` SHALL 原样保留，`openSliceRows(categoryId, isRoot, displayName)`
+与两条 `LIMIT 100` SQL、`DrillRow` 投影、第 161 批「按维度只查对应 `type`」
+全部零改动。
+
+独立页 SHALL 有返回箭头与 `{分类名} · 流水` 标题、
+「最多显示 100 条，按日期倒序」副标题、`rememberLazyListState()`、
+空态「该范围内没有符合条件的流水」。
+每行 `DrillRecordRow` SHALL 逐项零改动沿用：
+30dp 方向箭头圆（← / → / ⇄ / ↩）、描述 → 收款方 → 分类的主标题回退链、
+「分类 · 收款方 · 备注」副行、经 `accountLabel` 组合的带卡号账户名、
+红 / 绿金额与 `signedAmount`、划线原价与蓝 / 灰「优惠 / 手续费」标签、
+`MonthRange.dateLabel` 日期、行高 ≥60dp，MUST NOT 用卡片堆叠与阴影。
+
+**点行 SHALL 直接 `onOpenRecord(id)`，MUST NOT 调 `onDismiss()` /
+`closeDrill()`**（翻转第 125 / 166 批口径）；
+`closeDrill()` SHALL 只在独立页返回 / 切周期时调用。
+独立页 SHALL 挂 `BackHandler { vm.closeDrill(); onBack() }` 消费一次系统返回；
+第 166 批 `RecordDetailHost` 的 `BackHandler` 因注册更晚 SHALL 优先消费，
+于是返回栈为 `统计 → 分类流水 → 交易详情`：
+从详情返回 SHALL 回分类流水列表且行数 / 滚动位置 / 数据仍在，
+再返回 SHALL 回统计页且周期 / 币种 / 收支维度 / 大类小类不变。
+MUST NOT 向 `DetailViewModel` 注入筛选状态，MUST NOT 加「去明细」按钮。
+
+**理由**：`ModalBottomSheet` 不是 NavHost destination，天然没有「返回回列表」
+这一层；只记住状态、关详情后重开是假独立页，半屏与遮罩问题还在。
+把列表提升为路由页后，第 166 批顶层详情页的返回栈自然补上中间一层，
+且不需要改详情页任何代码。行样式整块搬移而非重写，避免统计口径与视觉回归。
+
+#### Scenario: 三级返回栈
+
+- **GIVEN** 统计页点「餐饮」扇区进入独立流水页，点其中一行进交易详情
+- **WHEN** 按一次系统返回
+- **THEN** 回到「餐饮 · 流水」独立页，`drillRows` 仍在、`LazyColumn` 滚动位置保留
+- **WHEN** 再按一次系统返回
+- **THEN** 回到统计页，周期 / 币种 / 收支维度 / 大类小类状态不变，
+      MUST NOT 出现「直接回统计页」或落到明细 Tab
+
+#### Scenario: 独立页形态与行样式
+
+- **GIVEN** 独立流水页打开
+- **WHEN** 查看壳与行
+- **THEN** 无 `ModalBottomSheet`、无遮罩、无底部 4 Tab 与中央记账按钮；
+      标题「{分类名} · 流水」，每行仍是原 `DrillRecordRow` 全部要素
+- **AND** 收入维度下钻只列 `INCOME`，第 161 批口径零回归
+
+---
+
+---
+
+### Requirement: 无分类流水在分类占比与下钻中 MUST 以 nullable 贯通
+
+`RecordEntity.categoryId` / `rootCategoryId` SHALL 保持可空（无分类流水存 `NULL`），
+MUST NOT 为了消除歧义而把无分类流水硬塞进一个默认分类。
+`CategoryTotalRow.categoryId` 是非空 `Long` 投影，Room 对 `GROUP BY categoryId`
+的 `NULL` 组经 `Cursor.getLong()` 兜成 `0`；该 `0` SHALL 只在
+`core/CategoryRef.fromRowId()` 这**唯一边界归一化出口**被还原成 `null`，
+MUST NOT 在切片 / 抵扣表 / 下钻 / UI 任何一处再出现「未分类 = 0」常量或 `?: 0L`。
+
+DAO → ViewModel 边界 SHALL 通过 `toCategorySums()` / `toCategorySumMap()`
+把全部收支、退款、成本聚合行统一转成 `Long?` 键；
+`ChartSlice.id`、`ChartData.netSlices` 的 `settlements`、
+`ShareSlicePolicy.incomeDeductions` 返回值 SHALL 同为 `Long?` 键，
+无分类抵扣 MUST 按 `settlements[s.id]` 命中，MUST NOT 静默丢失导致合计漂移。
+
+下钻目标 SHALL 由 `ui/stats/DrillTarget` 显式三态表达：
+`None`（未打开）/ `Category(id)`（具体分类）/ `Uncategorized`（无分类）。
+`StatsUiState` MUST NOT 再用一个 `drillCategoryId: Long?` 同时兼任
+「未打开」与「未分类」（一字段两义）。下钻 SQL 参数 SHALL 为 `Long?`：
+`drillDownRowsForCurrency` / `drillDownRowsForRootCurrency` MUST 含
+`(:cid IS NULL AND r.categoryId IS NULL) OR r.categoryId = :cid` 分支
+（大类侧同理），MUST NOT 用 `= 0` 查真实 `NULL` 数据；
+`LIMIT :limit`、`excludeFromStats = 0`、`r.type = :typeFilter`、
+`currencyCode = :currencyCode` 全部 SHALL 保持零改动。
+
+点扇区 / 图例时 `StatsScreen.openAt()` SHALL 把 `sl.id == null` 当作合法的
+「未分类」目标传入 `vm.openSliceRows`，MUST NOT 用 `val id = sl.id ?: return` 吞掉。
+`reloadDrillRows()` SHALL 用穷尽 `when` 处理三态，`None` 直接返回、
+`Uncategorized` 传 `null`，MUST NOT 另起一套刷新机制。
+
+**理由**：使用者真机发现「未分类」扇区点进去是空列表，但库里确有一条无分类流水。
+根因是投影层把 `NULL` 隐式兜成 `0`，而下钻 SQL 写死 `= :categoryId` 查 `0`。
+把 `0` 升格成常量（哨兵方案）会让以后每个新消费方都得记得特判，
+正是第 128/164/165 批「同一概念多处漏改」的腐化路径。
+边界归一化 + 显式三态让编译器替我们找漏，且不碰 6 条收支聚合 SQL 敏感区。
+
+#### Scenario: 未分类扇区能点开并列出流水
+
+- **GIVEN** 当前币种当月有且仅有一条 `categoryId IS NULL` 的支出流水
+- **WHEN** 点分类占比卡的「未分类」扇区或图例行
+- **THEN** 进入独立流水页并列出该 1 条流水，MUST NOT 是空列表
+- **AND** `drillTarget == DrillTarget.Uncategorized`，
+      下钻 SQL 走 `IS NULL` 分支，MUST NOT 走 `= 0`
+
+#### Scenario: 写操作刷新后仍未分类数据
+
+- **GIVEN** 独立流水页正显示「未分类」的 1 条流水
+- **WHEN** 编辑该流水保存，或下拉刷新
+- **THEN** `reloadDrillRows()` 穷尽三态后仍传 `null`，流水仍在列表里
+- **AND** 有分类的下钻、两套合计校验、统计数字 MUST 逐项零回归
+
+---

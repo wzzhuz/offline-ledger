@@ -99,3 +99,32 @@ NavHost 路由页，关详情后 NavHost 仍停在列表页，返回栈天然变
   沙盒验不了，必须装到手机看
 - 从 `v0.2.134`（DB 14）跳装 `v0.2.143` 仍会开库失败，
   Release body 沿用既有提醒；本批零改表（DB 16）
+
+---
+
+## 归档合并（2026-12-08）
+
+> 使用者 `v0.2.145` 真机「验证了，没发现问题」+「可以归档」后执行。
+> 本目录自 `openspec/changes/stats-category-drill-as-page/` 移入，
+> 成为 2026-12-07 第 **7** 个归档 change；`v0.2.143` / `v0.2.144` / `v0.2.145`
+> 三次发版留痕、边界归一化与类型链整翻勘误（design §11 / §11.6）全部保留。
+
+- **7 条 ADDED** 合入 `category-stats`(2) / `reporting-ui`(3) / `build-and-ci`(2)
+  的 `## 第 167 批归档合并` 新章节
+- **3 条 MODIFIED 原位整块替换**：`category-stats`「三级下钻路径」
+  「下钻明细复用组合筛选且不全量加载」、`reporting-ui`
+  「全仓模态底部弹层 MUST 跳过半屏态」（第 167 批收窄适用范围）
+- **1 条 REMOVED 不进主 spec**：`category-stats`
+  「分类流水页内底部 sheet 按明细行渲染」整块删除
+- **第 165 批契约收窄**：`reporting-ui` 第 165 批章节追加收窄附注，
+  两个描述 `v0.2.141` 当时行为的 Scenario 列为历史留痕；
+  `check_modal_sheet_dismiss.py` 的 `>= 2` 已在 `v0.2.143` 放宽为 `>= 1`，
+  遍历式断言结构保留，当前唯一模态调用点为 `AccountSelectSheet.kt`
+- `check_archive_state.py`：白名单移除本 change、`ARCHIVED_20261207` 增至 7 项、
+  2i 断言由「页内 sheet 补充锚点」翻成「REMOVED 标题不残留 + 收窄附注」、
+  2k 由「四件套存在」翻成「主 spec MUST 已合入第 167 批」10 条锚点
+- 真机清单按**组级确认**回填（同 140/150/151/157-158-161/163-164/165/166 批口径，
+  非逐条点验）；第 166 批另 8 项、第 167 批原 8 项仍留白，未包装成逐条点验
+- 归档后活跃 change 仅 3 个：`stats-period-picker` / `refund-settlement-detail` /
+  `unify-settlement-net-display`
+- 本轮**不出包、不升版本、不改业务代码**，坚果云最新仍是 `v0.2.145`
