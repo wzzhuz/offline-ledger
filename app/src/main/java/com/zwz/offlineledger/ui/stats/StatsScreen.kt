@@ -92,7 +92,7 @@ private enum class OtherDim { COUNTERPARTY, ACCOUNT }
 @Composable
 fun StatsScreen(
     refreshTick: Int = 0,
-    onEditRecord: (Long) -> Unit = {}
+    onOpenRecord: (Long) -> Unit = {}
 ) {
     // 第 69 批 Q6A：三个跨 Tab 回调全部删除，统计页不再向明细 VM 注入状态。
     val context = LocalContext.current
@@ -317,7 +317,7 @@ fun StatsScreen(
 
     // 第 69 批：唯一落点是页内底部 sheet，不跳 Tab。
     if (state.drillCategoryId != null) {
-        StatsDrillSheet(state = state, vm = vm, onEditRecord = onEditRecord)
+        StatsDrillSheet(state = state, vm = vm, onOpenRecord = onOpenRecord)
     }
 
 

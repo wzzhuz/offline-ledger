@@ -270,17 +270,25 @@ def main():
                 '"每日收支趋势"', '"近 5 年收支趋势"'):
         if key in stats:
             errors.append("第 125 批已删的冗余文案回归: " + key)
-    if "clickable { onClick(r.id) }" not in sheet or "onEditRecord" not in sheet:
+    if "clickable { onClick(r.id) }" not in sheet or "onOpenRecord" not in sheet:
         errors.append("下钻 sheet 未接行点击回调")
-    if "onEditRecord = { rid -> openEditor(rid) }" not in ledger:
-        errors.append("LedgerApp 未把下钻行接到 openEditor")
+    if "onOpenRecord = { rid -> openRecordDetail(rid) }" not in ledger:
+        errors.append("LedgerApp 未把下钻行接到顶层详情页宿主")
+    # 第 166 批反面：统计页 MUST NOT 再直接打开编辑器。
+    if "onEditRecord = { rid -> openEditor(rid) }" in ledger or \
+       "onEditRecord" in sheet:
+        errors.append("第 166 批口径回归：统计页仍直接打开编辑器")
     for key in ("统计页落地月年切换与三种图表", "统计页提供币种切换且不跨币种聚合",
                 "洞察总结卡给出可解释的均值与笔数", "统计图表可辨与趋势粒度"):
         if "第 125 批修订" not in _req_body(BASE, key):
             errors.append("reporting-ui 主 spec 缺第 125 批修订: " + key)
+    # 第 166 批：两条 Requirement 由 MODIFIED 整块替换，归档后正文含
+    # 「第 125 批原口径（历史留痕）」与「第 166 批修订」；实现轮主 spec 仍是
+    # 第 125 批原文。两个字样任一即可，避免归档轮脚本假红。
     for key in ("三级下钻路径", "下钻明细复用组合筛选且不全量加载"):
-        if "第 125 批" not in _req_body(BASE, key):
-            errors.append("category-stats 主 spec 缺第 125 批澄清: " + key)
+        body = _req_body(BASE, key)
+        if "第 125 批" not in body and "第 166 批" not in body:
+            errors.append("category-stats 主 spec 缺第 125/166 批澄清: " + key)
 
     # 9c. 第 126 批：4 枚 chip 并入标题行（新要素 MUST 在 / 旧第二行 MUST NOT 回归）
     for key in ("iconOnly: Boolean = false", "iconOnly = true",

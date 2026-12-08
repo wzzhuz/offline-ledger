@@ -50,6 +50,7 @@ import com.zwz.offlineledger.ui.budget.BudgetManagerScreen
 import com.zwz.offlineledger.ui.detail.DetailScreen
 import com.zwz.offlineledger.ui.detail.DetailFilterLauncher
 import com.zwz.offlineledger.ui.detail.DetailViewModel
+import com.zwz.offlineledger.ui.detail.RecordDetailHost
 import com.zwz.offlineledger.ui.record.RecordEditorDialog
 import com.zwz.offlineledger.ui.settings.BackupSettingsScreen
 import com.zwz.offlineledger.ui.settings.CategoryManagerScreen
@@ -108,6 +109,8 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
     var editorRecordId by remember { mutableStateOf<Long?>(null) }
     var editorPreset by remember { mutableStateOf<VirtualEditorPreset?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
+    /** 第 166 批：顶层「交易详情」宿主，与 showEditor 同级，四处入口共用。 */
+    var detailRecordId by remember { mutableStateOf<Long?>(null) }
 
     // 第 5 批：ViewModel 与滚动状态提升到 Activity 作用域。
     // 切到资产页核对再回来时，筛选条件与列表位置都保留，不用重设、不用重滚。
@@ -143,6 +146,11 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
         editorRecordId = recordId
         editorPreset = preset
         showEditor = true
+    }
+
+    /** 第 166 批：点流水先进只读「交易详情」，编辑由详情页锁图标触发。 */
+    fun openRecordDetail(id: Long) {
+        detailRecordId = id
     }
 
     fun goBack() {
@@ -208,7 +216,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                     refreshTick = refreshTick,
                     vm = detailVm,
                     listState = detailListState,
-                    onEdit = { id -> openEditor(id) },
+                    onOpenRecord = { id -> openRecordDetail(id) },
                     virtualBookEntry = {
                         VirtualBookSwitcherMenuItems(
                             onOpen = { book -> navController.navigate("virtual-book/${book.id}") },
@@ -230,7 +238,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 AccountDetailScreen(
                     accountId = id,
                     onBack = { goBack() },
-                    onEditRecord = { rid -> openEditor(rid) },
+                    onOpenRecord = { rid -> openRecordDetail(rid) },
                     onViewAllRecords = { aid, name, currency ->
                         // 4A：走唯一筛选出口，MUST NOT 把跨 Tab 注入散回 LedgerApp。
                         DetailFilterLauncher.forAccount(detailVm, aid, name, currency)
@@ -268,7 +276,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 // DetailViewModel 的 filterBy* 方法保留，供明细侧两个进行中 change 使用。
                 StatsScreen(
                     refreshTick = refreshTick,
-                    onEditRecord = { rid -> openEditor(rid) }
+                    onOpenRecord = { rid -> openRecordDetail(rid) }
                 )
             }
             composable("settings") {
@@ -393,7 +401,7 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                         }
                     },
                     // 第 93 批：台账流水复用全屏记一笔编辑态，不带任何预填。
-                    onEditRecord = { recordId -> openEditor(recordId) }
+                    onOpenRecord = { recordId -> openRecordDetail(recordId) }
                 )
             }
             composable("virtual-book-settings") {
@@ -411,6 +419,22 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 )
             }
         }
+    }
+
+    // 第 166 批：四处入口共用的只读详情页。不切 Tab、不新增 NavHost 路由，
+    // 盖在 NavHost 之上；关闭回原页。打开编辑器前 MUST 先清 detailRecordId。
+    if (detailRecordId != null) {
+        RecordDetailHost(
+            recordId = detailRecordId!!,
+            vm = detailVm,
+            refreshTick = refreshTick,
+            onClose = { detailRecordId = null },
+            onEdit = { id ->
+                detailRecordId = null
+                openEditor(id)
+            },
+            onChanged = { refreshTick += 1 }
+        )
     }
 
     if (showEditor) {

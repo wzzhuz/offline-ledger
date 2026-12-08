@@ -22,7 +22,7 @@ def main():
     repo = src("data/repository/LedgerRepository.kt")
     dao = src("data/local/dao/RecordDao.kt")
     vm = src("ui/detail/DetailViewModel.kt")
-    screen = src("ui/detail/DetailScreen.kt")
+    screen = src("ui/detail/RecordDetailHost.kt")
     page = src("ui/detail/RecordDetailPage.kt")
     spec = (BASE / "openspec/specs/ledger-transactions/spec.md").read_text(
         encoding="utf-8"

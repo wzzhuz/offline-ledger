@@ -73,7 +73,7 @@ def main():
 
     # 第 93 批 2A：台账页总览 / 分段 / 编辑 / 删除 / 固定录入区
     screen = read("app/src/main/java/com/zwz/offlineledger/ui/virtual/VirtualBookScreen.kt")
-    for k in ["onEditRecord", "enum class BookSegment", "本台账总览",
+    for k in ["onOpenRecord", "enum class BookSegment", "本台账总览",
               "往来汇总", "流水", "repository.deleteRecord(id)",
               "lifecycleScope.launch", "pendingDelete", "底部固定录入区"]:
         if k not in screen:

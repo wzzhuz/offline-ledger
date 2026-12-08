@@ -95,7 +95,7 @@ fun DetailScreen(
     refreshTick: Int,
     vm: DetailViewModel,
     listState: LazyListState,
-    onEdit: (Long) -> Unit,
+    onOpenRecord: (Long) -> Unit,
     /**
      * 第 93 批引入；第 119 批改形态：不再是标题行独立图标按钮，
      * 而是平铺进右上角 ⋮ 菜单的一组菜单项（其他 Tab 仍不常驻）。
@@ -114,55 +114,7 @@ fun DetailScreen(
     /** 第 41 批：月份条点开 YearMonthPicker，一次点到任意年月。 */
     var showMonthPicker by remember { mutableStateOf(false) }
     val monthCounts by vm.monthCounts.collectAsState()
-    var actionRow by remember { mutableStateOf<RecordRow?>(null) }
-    var pendingDelete by remember { mutableStateOf<RecordRow?>(null) }
-    var settleRow by remember { mutableStateOf<RecordRow?>(null) }
-    var settleAmount by remember { mutableStateOf("") }
-    var settleError by remember { mutableStateOf<String?>(null) }
-    /** 第 147 批：退款到账账户（null = 原支出账户，原路退回）。 */
-    var settleToAccountId by remember { mutableStateOf<Long?>(null) }
-    /** 模态壳不嵌套模态壳：选账户 / 日期 / 时间时先收起 AlertDialog，选完再重开。 */
-    var showSettleAccountPicker by remember { mutableStateOf(false) }
-    /** 第 157 批：退款流水时间（默认当前时刻，可改成银行独立流水的日期时间）。 */
-    var settleTimestamp by remember { mutableStateOf(System.currentTimeMillis()) }
-    var showSettleDatePicker by remember { mutableStateOf(false) }
-    var showSettleTimePicker by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    /** 第 150 批：中奖返款独立全屏页，命中时整页让位（early return）。 */
-    var prizeReturnRow by remember { mutableStateOf<RecordRow?>(null) }
-    /** 第 163 批：返红包 / 赠送独立全屏页，与中奖返款并列第三个入口。 */
-    var giftRebateRow by remember { mutableStateOf<RecordRow?>(null) }
-    /** 第 163 批：关联记录整行点击的返回栈，系统返回先回上一个详情页。 */
-    var relatedStack by remember { mutableStateOf(listOf<RecordRow>()) }
-    /** 第 159 批：退款 / 返款保存后让详情页三个摘要重新查一次。 */
-    var detailRevision by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-
-    // 第 159 批真机修复：中奖返款全屏页既不是 NavHost 路由也不是 Dialog，
-    // 没有内部 BackHandler 时系统手势返回会直接收掉 Activity 退出 App。
-    // 放在 early return 之前注册，返回只关这一层，回到下面的详情页。
-    BackHandler(enabled = prizeReturnRow != null) { prizeReturnRow = null }
-    // 第 163 批：返红包页同样要消费系统返回，MUST NOT 退出 App。
-    BackHandler(enabled = giftRebateRow != null) { giftRebateRow = null }
-
-    val prizeTarget = prizeReturnRow
-    if (prizeTarget != null) {
-        PrizeReturnScreen(
-            original = prizeTarget,
-            onBack = { prizeReturnRow = null },
-            onSaved = { prizeReturnRow = null; detailRevision++; vm.bumpRevision() }
-        )
-        return
-    }
-    val giftTarget = giftRebateRow
-    if (giftTarget != null) {
-        GiftRebateScreen(
-            original = giftTarget,
-            onBack = { giftRebateRow = null },
-            onSaved = { giftRebateRow = null; detailRevision++; vm.bumpRevision() }
-        )
-        return
-    }
 
     /** 第 24 批：官方 PullToRefreshBox，手势只在列表已到顶部时接管；
      *  刻意不加 TopAppBar 无障碍刷新按钮（使用者明确要求不多出业务按钮）。
@@ -195,9 +147,6 @@ fun DetailScreen(
         }
     }
 
-    // 第 45 批：actionRow != null 时整页切到只读详情页，明细列表整体让位，
-    // 不新增 NavHost 路由、不动 4 Tab 骨架。
-    if (actionRow == null) {
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -277,7 +226,7 @@ fun DetailScreen(
                                 else null
                             )
                         }
-                        RecordRowCard(row = row, onClick = { actionRow = row })
+                        RecordRowCard(row = row, onClick = { onOpenRecord(row.id) })
                     }
                 }
             }
@@ -286,280 +235,6 @@ fun DetailScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
-    }
-    }
-
-    // 第 45 批：点击记录直接进详情页；删除 / 报销仍复用下方既有二次确认。
-    // 第 46 批：只读 / 编辑统一返回出口，并消费全面屏左滑返回，
-    // 否则内部二级页没挂 BackHandler，系统 back 会直接收掉 Activity 退出 App。
-    val closeDetail = { actionRow = null }
-    actionRow?.let { target ->
-        val canSettle = try {
-            RecordType.valueOf(target.type) == RecordType.EXPENSE
-        } catch (e: IllegalArgumentException) {
-            false
-        }
-        // 第 147 批：打开原支出详情时一次查回逐笔退款；refreshTick 变化时重查，
-        // 保证刚确认的退款立刻反映到「已退累计 / 剩余可报」。
-        val settlementSummary by produceState<SettlementSummary?>(
-            null, target.id, refreshTick, detailRevision
-        ) {
-            value = if (canSettle) vm.settlementSummary(target.id) else null
-        }
-        // 第 150 批：中奖返款摘要，与退款摘要并列但独立；refreshTick 变化即重查，
-        // 刚保存的返款会立刻把入口收起并显示摘要。
-        val prizeReturnSummary by produceState<PrizeReturnSummary?>(
-            null, target.id, refreshTick, detailRevision
-        ) {
-            value = if (canSettle) vm.prizeReturnSummary(target.id) else null
-        }
-        // 第 158 批：权益钱包拆出的两条在详情页合成「一笔消费」；
-        // 明细列表仍两条，MUST NOT 在列表里合并。
-        val walletOffsetSummary by produceState<WalletOffsetSummary?>(
-            null, target.id, refreshTick, detailRevision
-        ) {
-            value = if (canSettle) vm.walletOffsetSummary(target.id) else null
-        }
-        // 第 163 批：四类关联统一反向展示；纯只读，与三种既有摘要并列独立。
-        val relatedRecord by produceState<RelatedRecordSummary?>(
-            null, target.id, refreshTick, detailRevision
-        ) {
-            value = vm.relatedRecordSummary(target.id)
-        }
-        // 只消费事件，不接管返回动画、不拦 predictive back 预览；
-        // 编辑表单是外部 Dialog，其自身 onDismiss 处理未保存改动，无需在此重复拦截。
-        // 第 163 批：点「关联记录」跳到另一条流水后，系统返回 MUST 先回
-        // 上一个详情页，MUST NOT 直接退回明细列表页。
-        BackHandler(enabled = true) {
-            if (relatedStack.isNotEmpty()) {
-                actionRow = relatedStack.last()
-                relatedStack = relatedStack.dropLast(1)
-            } else {
-                closeDetail()
-            }
-        }
-        RecordDetailPage(
-            row = target,
-            onClose = closeDetail,
-            onEdit = { id -> actionRow = null; onEdit(id) },
-            onDelete = { actionRow = null; pendingDelete = target },
-            settlementSummary = settlementSummary,
-            prizeReturn = prizeReturnSummary,
-            walletOffset = walletOffsetSummary,
-            relatedRecords = relatedRecord,
-            onGiftRebate = if (canSettle) {
-                {
-                    // 第 159 批口径：保留 actionRow，全屏页盖在详情页之上。
-                    giftRebateRow = target
-                }
-            } else null,
-            onOpenRelated = { relatedId ->
-                scope.launch {
-                    val current = actionRow
-                    val next = vm.rowById(relatedId)
-                    if (current != null && next != null) {
-                        relatedStack = relatedStack + current
-                        actionRow = next
-                    }
-                }
-            },
-            onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
-                {
-                    // 第 159 批：保留 actionRow，详情页留在底层；
-                    // 置 null 会让详情页让位回列表页，同时丢掉详情页的 BackHandler。
-                    prizeReturnRow = target
-                }
-            } else null,
-            onSettle = if (canSettle) {
-                {
-                    // 第 159 批：保留 actionRow，退款弹窗盖在详情页之上，
-                    // MUST NOT 让详情页让位回列表页。
-                    scope.launch {
-                        settleAmount = Cents(vm.remainingSettlement(target.id)).toYuanString()
-                        settleError = null
-                        settleToAccountId = target.fromAccountId
-                        settleTimestamp = System.currentTimeMillis()
-                        showSettleAccountPicker = false
-                        showSettleDatePicker = false
-                        showSettleTimePicker = false
-                        settleRow = target
-                    }
-                }
-            } else null
-        )
-    }
-
-    val settleTarget = settleRow
-    /** 第 159 批：单一关闭出口（系统返回 / 取消 / 保存成功共用）。 */
-    val closeSettle = {
-        settleRow = null
-        settleToAccountId = null
-        settleError = null
-        showSettleAccountPicker = false
-        showSettleDatePicker = false
-        showSettleTimePicker = false
-    }
-    // 第 159 批真机修复：picker 展开时 AlertDialog 已收起，系统手势返回 MUST
-    // 由这一层消费（先关 picker，再关弹窗），MUST NOT 直接退出 App。
-    // 注册在 actionRow 的 BackHandler 之后，优先级更高。
-    BackHandler(enabled = settleTarget != null) {
-        when {
-            showSettleDatePicker -> showSettleDatePicker = false
-            showSettleTimePicker -> showSettleTimePicker = false
-            showSettleAccountPicker -> showSettleAccountPicker = false
-            else -> closeSettle()
-        }
-    }
-    // 第 147 批：到账账户可改、默认原路；第 157 批：日期 / 时间也可改。
-    // 模态壳不嵌套：任一 picker 展开时先收起 AlertDialog，选完（state 在顶层）再重开。
-    if (settleTarget != null && !showSettleAccountPicker &&
-        !showSettleDatePicker && !showSettleTimePicker
-    ) {
-        val settleAccount = accounts.firstOrNull { it.id == settleToAccountId }
-        val settleZoned = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
-        val settleLocalDate = LedgerClock.fromEpochMilli(settleTimestamp).localDate
-        val settleToday = LedgerClock.fromEpochMilli(System.currentTimeMillis()).localDate
-        val settleTimeLabel = "%02d:%02d".format(settleZoned.hour, settleZoned.minute)
-        AlertDialog(
-            onDismissRequest = { closeSettle() },
-            title = { Text("报销 / 退款") },
-            text = {
-                Column {
-                    Text(
-                        text = "原支出 " + formatCents(settleTarget.amountCents) +
-                            " 元；输入框已填剩余可报金额。",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = settleAmount,
-                        onValueChange = { settleAmount = it },
-                        label = { Text("金额（元）") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "到账账户：" +
-                                (settleAccount?.let { accountBaseLabel(it) } ?: "—"),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { showSettleAccountPicker = true }) {
-                            Text("更改")
-                        }
-                    }
-                    DateTimeRow(
-                        localDate = settleLocalDate,
-                        timeLabel = settleTimeLabel,
-                        isToday = settleLocalDate == settleToday,
-                        onPick = { showSettleDatePicker = true },
-                        onPickTime = { showSettleTimePicker = true },
-                        onToday = { settleTimestamp = System.currentTimeMillis() }
-                    )
-                    settleError?.let {
-                        Text(
-                            text = it,
-                            color = LedgerColors.ExpenseRed,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val cents = try {
-                        Cents.fromYuan(settleAmount).value
-                    } catch (e: IllegalArgumentException) {
-                        settleError = e.message ?: "金额格式非法"
-                        return@TextButton
-                    }
-                    if (cents <= 0L) {
-                        settleError = "金额必须大于 0"
-                        return@TextButton
-                    }
-                    scope.launch {
-                        val ok = vm.settle(
-                            settleTarget.id, cents, settleToAccountId, settleTimestamp
-                        )
-                        if (ok) {
-                            closeSettle()
-                            detailRevision++
-                        } else {
-                            settleError =
-                                "报销失败：累计已报可能超过原支出金额，或到账账户币种不一致"
-                        }
-                    }
-                }) { Text("确认") }
-            },
-            dismissButton = {
-                TextButton(onClick = { closeSettle() }) { Text("取消") }
-            }
-        )
-    }
-
-    if (settleTarget != null && showSettleAccountPicker) {
-        // SETTLEMENT 仍复制原支出币种（主 spec 646 条）：只列同币种、未归档账户；
-        // Repository 内再校验一次，防绕过 UI 直接传跨币种 id。
-        val originalCurrency = accounts
-            .firstOrNull { it.id == settleTarget.fromAccountId }?.currencyCode
-        val candidates = accounts.filter { a ->
-            !a.isArchived &&
-                (originalCurrency == null || a.currencyCode == originalCurrency)
-        }
-        AccountSelectDialog(
-            accounts = candidates,
-            selectedId = settleToAccountId,
-            allowNone = false,
-            title = "退款到账账户",
-            onSelect = { id ->
-                if (id != null) settleToAccountId = id
-                showSettleAccountPicker = false
-            },
-            onDismiss = { showSettleAccountPicker = false }
-        )
-    }
-
-    // 第 157 批：日期 / 时间换算与 PrizeReturnScreen 同构（LedgerClock.zoneId），
-    // MUST NOT 另写一套时区逻辑；选完 date 保留原时分，选完 time 保留原日期。
-    if (settleTarget != null && showSettleDatePicker) {
-        LedgerDatePicker(
-            timestamp = settleTimestamp,
-            onDismiss = { showSettleDatePicker = false },
-            onConfirm = { millis ->
-                val day = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                val z = Instant.ofEpochMilli(settleTimestamp).atZone(LedgerClock.zoneId)
-                settleTimestamp = day.atTime(z.hour, z.minute)
-                    .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
-                showSettleDatePicker = false
-            }
-        )
-    }
-    if (settleTarget != null && showSettleTimePicker) {
-        // 第 159 批真机修复：MUST NOT 在重组里立即把 showSettleTimePicker 置回
-        // false —— 那样 AlertDialog 会立刻重新出现，盖住同步 show 的平台
-        // TimePickerDialog，表现为「时间弹窗在下层、选不了」。
-        // 改为 LaunchedEffect 只 show 一次，dismiss（确认 / 取消 / 系统返回）
-        // 后才复位，此时 AlertDialog 才重新出现且金额与到账账户不丢。
-        val timeBase = settleTimestamp
-        LaunchedEffect(Unit) {
-            val z = Instant.ofEpochMilli(timeBase).atZone(LedgerClock.zoneId)
-            val dialog = android.app.TimePickerDialog(
-                context,
-                { _, hour, minute ->
-                    val day = Instant.ofEpochMilli(settleTimestamp)
-                        .atZone(LedgerClock.zoneId).toLocalDate()
-                    settleTimestamp = day.atTime(hour, minute)
-                        .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
-                },
-                z.hour, z.minute, true
-            )
-            dialog.setOnDismissListener { showSettleTimePicker = false }
-            dialog.show()
-        }
     }
 
     if (showFilter) {
@@ -583,31 +258,6 @@ fun DetailScreen(
             onConfirm = { vm.selectMonth(it); showMonthPicker = false },
             disableEmptyMonths = filter.granularity != DetailGranularity.YEAR,
             yearMode = filter.granularity == DetailGranularity.YEAR
-        )
-    }
-
-    pendingDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除这笔流水？") },
-            text = {
-                val label = target.categoryName ?: "转账"
-                Text(
-                    "分类：$label，金额 " + formatCents(target.amountCents) +
-                        " 元。删除后会移入回收站，可在设置页恢复，账户余额将同步回滚。"
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        vm.delete(target.id)
-                        pendingDelete = null
-                    }
-                }) { Text("删除", color = LedgerColors.ExpenseRed) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
-            }
         )
     }
 }

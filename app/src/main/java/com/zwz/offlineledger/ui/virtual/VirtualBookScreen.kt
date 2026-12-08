@@ -65,7 +65,7 @@ fun VirtualBookScreen(
     onBack: () -> Unit,
     /** 第 94 批：回传该笔应预填的分类 id，由模板决定，避免每笔手选分类。 */
     onRecord: (RecordType, Long?) -> Unit,
-    onEditRecord: (Long) -> Unit
+    onOpenRecord: (Long) -> Unit
 ) {
     val context = LocalContext.current
     val store = remember { VirtualBookStore(context) }
@@ -245,7 +245,7 @@ fun VirtualBookScreen(
                                     item {
                                         RecordLine(
                                             r = r,
-                                            onClick = { onEditRecord(r.recordId) },
+                                            onClick = { onOpenRecord(r.recordId) },
                                             onDelete = { pendingDelete = r }
                                         )
                                     }

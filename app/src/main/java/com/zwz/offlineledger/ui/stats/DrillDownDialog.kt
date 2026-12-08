@@ -48,7 +48,7 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  *
  * **第 125 批澄清**：第 69 批 Q6A 禁止的是「跳 Tab + 注入筛选状态」，
  * 不是「打开单条记录编辑器」。本批给每行加点击 → 关 sheet →
- * openEditor(recordId)，与明细页 / 账户页 / 虚拟账本页共用同一条编辑路径，
+ * onOpenRecord(recordId)，与明细页 / 账户页 / 虚拟账本页共用同一个详情页宿主，
  * 不切 Tab、不写 DetailViewModel、不加任何按钮。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,7 +56,7 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
 fun StatsDrillSheet(
     state: StatsUiState,
     vm: StatsViewModel,
-    onEditRecord: (Long) -> Unit = {},
+    onOpenRecord: (Long) -> Unit = {},
     onDismiss: () -> Unit = { vm.closeDrill() }
 ) {
     // 第 165 批：遵守「全仓模态底部弹层 MUST 跳过半屏态」通用契约。
@@ -87,7 +87,7 @@ fun StatsDrillSheet(
                 items(state.drillRows, key = { it.id }) { r ->
                     DrillRecordRow(r) { id ->
                         onDismiss()
-                        onEditRecord(id)
+                        onOpenRecord(id)
                     }
                 }
             }

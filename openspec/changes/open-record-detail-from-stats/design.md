@@ -164,3 +164,55 @@ host 叠两层；关闭编辑器后回原页（不是回详情页），与现状
 锁图标才进编辑、详情关闭回统计页、账户页 / 虚拟账本页一致、
 明细 Tab 零回归、关联跳转返回栈、覆盖安装冷启动。
 CI 全绿不替代真机返回栈与弹窗层级观感。
+
+
+## 9. 实施期勘误（2026-12-07）
+
+### 9.1 仍有 4 个脚本读 `DetailScreen.kt`，四件套 §5 漏列
+
+实现轮全仓扫描发现，除 §5 列出的 3 个入口锚点脚本外，还有 **4 个**历史守护脚本
+把退款 / 返款 / 时间组件的结构锚点**正面锁在 `DetailScreen.kt`** 上：
+
+| 脚本 | 锁的锚点 |
+|---|---|
+| `check_gift_rebate.py` | `GiftRebateScreen(` / `giftRebateRow` / `relatedStack` / `vm.relatedRecordSummary(` |
+| `check_prize_return.py` | `PrizeReturnScreen(` / `prizeReturnSummary` / `vm.prizeReturnSummary(` |
+| `check_refund_settlement.py` | 到账账户 state / `AccountSelectDialog(` / 摘要传参 / `vm.settle(` 多行精确缩进 |
+| `check_settlement_time.py` | 第 157 批时间 picker、第 159 批真机修复、四个摘要 `detailRevision`、返回栈 |
+
+代码搬到 `RecordDetailHost.kt` 后，这 4 个脚本若只读旧文件会立刻假红。
+**改法**：只把各自的 `screen = read(...DetailScreen.kt)` 改成指向
+`RecordDetailHost.kt`，断言内容一字不动 —— 契约的约束对象随实现移动，
+约束强度不降低。`check_refund_settlement.py` 那条**缩进敏感**的多行锚点
+`vm.settle(\n + 28 空格 + 参数 + \n + 24 空格 + )` 已逐字验证在新文件成立；
+`check_settlement_time.py` 的「四个摘要 count == 4」与时间 picker 反面切片
+也逐项验证通过。
+
+**教训**：四件套阶段只按「参数改名」推演影响面，漏了「按文件读结构锚点」这一维；
+以后凡搬动 UI 宿主，MUST 先全仓扫 `scripts/*.py` 里对该文件的所有 `read/src` 引用。
+
+### 9.2 关联跳转改为换 id，由 `produceState` 统一重查
+
+原 `DetailScreen` 的 `onOpenRelated` 是
+`scope.launch { val next = vm.rowById(relatedId); if (current != null && next != null) { 压栈; actionRow = next } }`。
+新宿主用 `currentId` 作唯一真相、`produceState(currentId, ...)` 统一取流水，
+所以关联跳转改为「压栈当前 `RecordRow` → `currentId = relatedId`」，
+返回时「弹栈 → `currentId = previous.id`」。
+好处是摘要永远查最新数据、无两层状态；**已知边界**：若关联 id 指向已彻底删除的
+流水（正常 FK 不会出现），`target` 会短暂为 null、详情页空白，
+但 `BackHandler(enabled = true)` 仍生效，一次返回即回到上一条。
+
+### 9.3 删除确认框层级变化
+
+原 `onDelete = { actionRow = null; pendingDelete = target }`：点删除图标**立即**
+让详情页让位回列表，确认框显示在列表上。
+新宿主的确认框**盖在详情页之上**，取消则留在详情；确认删除成功后
+`vm.delete` → `onChanged()` → `onClose()` 回原页。
+这是抽宿主后的自然结果，行为更连贯，登记为已知变化，真机第 6.8 项覆盖。
+
+### 9.4 `RecordDetailPage.kt` 仍零改动，但留痕注释过时
+
+`RecordDetailPage.kt:67` 的 KDoc 仍写「由 `DetailScreen` 压栈换 `actionRow`」。
+按本批契约「`RecordDetailPage.kt` 零改动」与 `check_record_detail_entry.py`
+正面锁死其结构锚点，本批**不改**这行注释；留待归档轮或后续批次一次性订正，
+MUST NOT 为了让注释好看而动已验证过的详情页 UI。

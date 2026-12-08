@@ -23,7 +23,7 @@ def strip_comments(text):
 def main():
     e = []
     page = src("ui/detail/RecordDetailPage.kt")
-    screen = src("ui/detail/DetailScreen.kt")
+    screen = src("ui/detail/RecordDetailHost.kt")
     form = src("ui/record/PrizeReturnScreen.kt")
     editor = src("ui/record/RecordEditorDialog.kt")
     app = src("ui/LedgerApp.kt")

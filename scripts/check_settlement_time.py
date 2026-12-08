@@ -44,7 +44,7 @@ def strip_comments(text):
 def main():
     e = []
     vm = C("app/src/main/java/com/zwz/offlineledger/ui/detail/DetailViewModel.kt")
-    screen = C("app/src/main/java/com/zwz/offlineledger/ui/detail/DetailScreen.kt")
+    screen = C("app/src/main/java/com/zwz/offlineledger/ui/detail/RecordDetailHost.kt")
     facts = C("app/src/main/java/com/zwz/offlineledger/core/AppFacts.kt")
     test = C("app/src/test/java/com/zwz/offlineledger/core/AppFactsTest.kt")
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")

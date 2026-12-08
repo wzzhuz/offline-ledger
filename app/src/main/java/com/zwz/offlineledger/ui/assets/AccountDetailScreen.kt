@@ -74,7 +74,7 @@ fun AccountDetailScreen(
     accountId: Long,
     onBack: () -> Unit,
     /** 逐笔分期「编辑」跳到那笔流水，复用记一笔编辑态的分期设置。 */
-    onEditRecord: (Long) -> Unit = {},
+    onOpenRecord: (Long) -> Unit = {},
     /** 查看全部流水：id / 显示名 / 币种 → LedgerApp 调 detailVm.filterByAccount。 */
     onViewAllRecords: (Long, String, String) -> Unit = { _, _, _ -> },
     /** 任何写操作后通知资产页刷新（refreshTick +1）。 */
@@ -316,7 +316,7 @@ fun AccountDetailScreen(
                                         onToggle = {
                                             expandedPlanId = if (expandedPlanId == p.id) null else p.id
                                         },
-                                        onEdit = { onEditRecord(p.recordId) },
+                                        onEdit = { onOpenRecord(p.recordId) },
                                         onSettle = {
                                             val updated = InstallmentCodec.decode(
                                                 prefs.installmentPlansRaw
@@ -452,7 +452,7 @@ fun AccountDetailScreen(
                     items(state.records, key = { it.id }) { r ->
                         SectionCard(contentPadding = 0.dp) {
                             // 2A：复用明细页同一份 RecordRowCard，不再自绘三列精简行。
-                            RecordRowCard(row = r, onClick = { onEditRecord(r.id) })
+                            RecordRowCard(row = r, onClick = { onOpenRecord(r.id) })
                         }
                     }
                 }

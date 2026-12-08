@@ -166,7 +166,7 @@ def main():
 
     detail = read(MAIN + "ui/assets/AccountDetailScreen.kt")
     for k in ["本期对账", "标记结清", "已出 ", "剩余 ",
-              "首期出账", "billingDayOfMonth", "onEditRecord",
+              "首期出账", "billingDayOfMonth", "onOpenRecord",
               "InstallmentMath.periodBillingDate(plan, 1)", "currentLocalDate",
               "账户专属流水", "查看全部流水", "DropdownMenu(",
               "Text(\"余额调整\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",

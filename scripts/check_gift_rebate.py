@@ -46,7 +46,7 @@ def main():
     dao = C("app/src/main/java/com/zwz/offlineledger/data/local/dao/RecordDao.kt")
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
     vm = C("app/src/main/java/com/zwz/offlineledger/ui/detail/DetailViewModel.kt")
-    screen = C("app/src/main/java/com/zwz/offlineledger/ui/detail/DetailScreen.kt")
+    screen = C("app/src/main/java/com/zwz/offlineledger/ui/detail/RecordDetailHost.kt")
     page = C("app/src/main/java/com/zwz/offlineledger/ui/detail/RecordDetailPage.kt")
     gift = C("app/src/main/java/com/zwz/offlineledger/ui/record/GiftRebateScreen.kt")
     rules = C("app/src/main/java/com/zwz/offlineledger/engine/GiftRebateRules.kt")
