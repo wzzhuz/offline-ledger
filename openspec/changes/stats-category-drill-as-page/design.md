@@ -387,3 +387,20 @@ MUST NOT 加无障碍刷新按钮」口径，零新增依赖。
 `UncategorizedSliceTest`（null id 切片命中 null 键抵扣、无抵扣保毛额、null 键保留）；
 `ShareSlicePolicyTest` 的「null category keys」用例由 `mapOf(0L to ...)` 翻成
 `mapOf<Long?, Long>(null to ...)`。
+
+
+### 11.6 一轮通过，但有一个值得记下的判断
+
+本批改了 `ChartData.netSlices` 的签名（`Map<Long, Long>` → `Map<Long?, Long>`）、
+`ShareSlicePolicy.incomeDeductions` 的返回类型、8 处聚合行映射、
+以及 `StatsUiState` 的一个字段，是第 167 批里类型面最广的一次改动。
+首轮 push CI `48042516811` **没有**出现 `v0.2.143` 那种
+`Unresolved reference` / `Unresolved reference: CategoryShareCard` 类错误。
+
+原因不是运气：改签名时先把全仓 `netSlices(` 调用点（5 处 app + 3 处 test）
+与 `CategoryTotalRow` 消费点全部列清，再一次性把所有抵扣表 /
+切片键统一成 `Long?`，没有留下「一半 nullable、一半非 null」的中间态。
+**类型变更要整条链一起翻，不能逐个文件迁就编译器。**
+
+`v0.2.144` 的「验证了，有刷新，未发现问题」按组级确认回填（非逐条点验）；
+本批真机 3 项仍留白，第 167 批尚未归档。

@@ -150,26 +150,47 @@
 > 沿用「写完直接继续、不停门禁」，本批连续执行到出包与回填。
 > 仍登记为第 167 批真机回归修正，不新建 change。
 
-- [ ] 11.1 `core/CategoryRef.kt` 唯一边界归一化出口
-- [ ] 11.2 `ui/stats/DrillTarget.kt` 显式三态，`StatsUiState` 删一字段两义
-- [ ] 11.3 `StatsViewModel` 8 处 `.map` / 2 处 `.associate` 改走两个归一化扩展，
+- [x] 11.1 `core/CategoryRef.kt` 唯一边界归一化出口
+- [x] 11.2 `ui/stats/DrillTarget.kt` 显式三态，`StatsUiState` 删一字段两义
+- [x] 11.3 `StatsViewModel` 8 处 `.map` / 2 处 `.associate` 改走两个归一化扩展，
       `nameOf` / `colorOf` / `toSlices` / `merge` / `deductions` 全按 `Long?` 贯通
-- [ ] 11.4 `ChartData.netSlices` 与 `ShareSlicePolicy.incomeDeductions`
+- [x] 11.4 `ChartData.netSlices` 与 `ShareSlicePolicy.incomeDeductions`
       改 `Map<Long?, Long>`，去掉两处 `?: 0L`
-- [ ] 11.5 `RecordDao` 两条下钻 SQL 参数可空 + `IS NULL` 分支
-- [ ] 11.6 `StatsScreen.openAt` 不再吞 null；`StatsDrillScreen` 显示「未分类」
-- [ ] 11.7 新增 3 个纯 JVM 单测，更新 `ShareSlicePolicyTest` 旧用例
-- [ ] 11.8 翻 `check_share_dimension.py` / `check_stats_drill_page.py` 旧锚点；
+- [x] 11.5 `RecordDao` 两条下钻 SQL 参数可空 + `IS NULL` 分支
+- [x] 11.6 `StatsScreen.openAt` 不再吞 null；`StatsDrillScreen` 显示「未分类」
+- [x] 11.7 新增 3 个纯 JVM 单测，更新 `ShareSlicePolicyTest` 旧用例
+- [x] 11.8 翻 `check_share_dimension.py` / `check_stats_drill_page.py` 旧锚点；
       新增 `check_uncategorized_drill.py` 挂双 workflow
-- [ ] 11.9 3 份 delta 追加 ADDED（3 Requirement / 6 Scenario）、`design §11`
-- [ ] 11.10 版本 `0.2.145`，零改表（DB 16）
-- [ ] 11.11 本地全量 `scripts/check_*.py` 零失败
-- [ ] 11.12 push CI 静态 / 单测 / Debug / lintVital 四步全绿（Kotlin 真编译）
-- [ ] 11.13 release 出 `v0.2.145` tag 且坚果云上传 success
-- [ ] 11.14 回填包体 / SHA256 / run id / 坚果云路径，逐文件 blob 比对一致
+- [x] 11.9 3 份 delta 追加 ADDED（3 Requirement / 6 Scenario）、`design §11`
+- [x] 11.10 版本 `0.2.145`，零改表（DB 16）
+- [x] 11.11 本地全量 `scripts/check_*.py` 零失败
+- [x] 11.12 push CI 静态 / 单测 / Debug / lintVital 四步全绿（Kotlin 真编译）
+- [x] 11.13 release 出 `v0.2.145` tag 且坚果云上传 success
+- [x] 11.14 回填包体 / SHA256 / run id / 坚果云路径，逐文件 blob 比对一致
 
 ### 真机（留白，3 项）
 
 - [ ] 11.15 点「未分类」扇区/图例能看到那 1 条流水，分类显示「未分类」
 - [ ] 11.16 编辑该流水后返回列表仍在（自动刷新 + 下拉刷新都验）
 - [ ] 11.17 有分类的下钻、两套合计、统计数字逐项零回归
+
+
+## 12. `v0.2.145` 发版留痕（2026-12-07）
+
+- [x] 12.1 实现 [`0b0724d`](https://github.com/wzzhuz/offline-ledger/commit/0b0724d)，
+      **一轮通过、无 CI 修复**；本地全量 `scripts/check_*.py` 零失败，
+      delta 格式自检 11 Requirement / 19 Scenario 零错误
+- [x] 12.2 push CI [`48042516811`](https://github.com/wzzhuz/offline-ledger/actions/runs/48042516811)
+      静态 / 单测 / **Debug APK** / **Release lintVital** 四步 success
+      —— Kotlin 真编译通过：`Map<Long?, Long>` 抵扣表、密封三态穷尽 `when`、
+      `CategoryTotalRow` 边界扩展、两条 Room 可空参数 SQL 全部编译无误
+- [x] 12.3 release [`48043727079`](https://github.com/wzzhuz/offline-ledger/actions/runs/48043727079)
+      success：静态 / 单测 / R8 / 整理产物 / 签名核对 / 上传 Release APK /
+      建 tag `v0.2.145` / **上传到坚果云** 全 success
+- [x] 12.4 包 `offline-ledger-v0.2.145-release-0b0724df.apk`，**3,821,792 B**（3.7M），
+      SHA256 `478f51db150c6bcfe28f36fee6a51e35fe37610b2a1f57830e5772ffab4d4546`；
+      坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- [x] 12.5 Release body 走 `release.yml` else 分支，自动带出
+      「零改表、可直接覆盖安装」+「DB 14 跳装提醒」，模板零改动
+- [x] 12.6 真机复验 3 项（§11.15–11.17）仍留 `[ ]`；
+      第 167 批原 8 项、第 166 批另 8 项仍留白
