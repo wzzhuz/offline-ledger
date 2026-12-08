@@ -247,7 +247,7 @@ fun StatsScreen(
                 },
                 yLabels = { max -> yLabels(max) }
             )
-            CategoryShareCard(state = state, vm = vm)
+            CategoryShareCard(state = state, vm = vm, onOpenDrill = onOpenDrill)
             OtherRankCard(state = state, dim = otherDim, onDim = { otherDim = it })
             TagRankCard(state = state, refreshTick = refreshTick)
             if (state.mode == StatsMode.YEAR) {
@@ -481,7 +481,9 @@ private fun MiniBar(ratio: Float, isOver: Boolean) {
 @Composable
 private fun CategoryShareCard(
     state: StatsUiState,
-    vm: StatsViewModel
+    vm: StatsViewModel,
+    /** 第 167 批：点扇区 / 图例后导航到分类流水独立页。 */
+    onOpenDrill: () -> Unit = {}
 ) {
     // 第 161 批：按收支维度取对应那份切片，MUST NOT 在同一张环里混两份数据。
     val isIncome = state.shareDimension == ShareDimension.INCOME
