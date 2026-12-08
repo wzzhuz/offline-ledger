@@ -4650,3 +4650,27 @@ SHA256 `de4a1d327ec996a5c834e8e05d2f26734266900472a24a4a502b0b6a731d0317`。
 
 真机 9 项仍留 `[ ]`；`open-record-detail-from-stats` 尚未归档，
 验完说「可以归档」再把 3 份 delta 合入主 spec 并移入归档目录。
+
+
+## 第 166 批归档 + 第 167 批开启（2026-12-07）
+
+`open-record-detail-from-stats` 移入
+`openspec/changes/archive/2026-12-07-open-record-detail-from-stats/`。
+**2 条 MODIFIED（原位整块替换）+ 2 条 ADDED / 9 个 Scenario** 合入 3 个主 spec，
+章节 `## 第 166 批归档合并`；`check_archive_state.py` 新增 2j 断言、
+ARCHIVED_20261207 增至 6 个、活跃白名单换为第 167 批。
+真机**未做组级确认**：只确认「分类流水 → 交易详情」通路成立，
+其余 8 项留白。
+
+使用者随即发现：**从分类流水点进详情后按返回，直接回统计页，不回分类列表**。
+根因两层：① `StatsDrillSheet` 是 `ModalBottomSheet`、不在 NavHost 返回栈里
+（第 69 批「页内 sheet 唯一落点 / MUST NOT 跳明细 Tab」）；② 点行时
+`onDismiss()` → `vm.closeDrill()` 把 `drillCategoryId` / `drillRows` 清空
+（第 125 批口径）。顶层 `RecordDetailHost` 关闭只置 `detailRecordId = null`，
+NavHost 一直停在 `stats`，所以回统计页是对的——缺的是「列表」这一层路由。
+
+按使用者拍板第 167 批：`StatsViewModel` 提升到 Activity 作用域，
+新增 NavHost 路由 `stats-category-drill`（不在 `MAIN_ROUTES`，底部 Tab 与
+中央记账按钮自动隐藏），删掉统计页 `ModalBottomSheet` 壳改独立全屏页，
+点行 MUST NOT `closeDrill()`，返回栈变 `统计 → 分类流水 → 详情`。
+计划 `v0.2.143`，零改表（DB 16）。

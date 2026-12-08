@@ -42,7 +42,7 @@ def main():
     errors = []
     stats = read("ui/stats/StatsScreen.kt")
     donut = read("ui/charts/DonutChart.kt")
-    sheet = read("ui/stats/DrillDownDialog.kt")
+    sheet = read("ui/stats/StatsDrillScreen.kt")
     theme = read("ui/theme/LedgerTheme.kt")
     ledger = read("ui/LedgerApp.kt")
     dao = read("data/local/dao/RecordDao.kt")
@@ -187,17 +187,31 @@ def main():
     if donut.count("0.60f") < 2:
         errors.append("绘制半径与点击命中半径未同源")
 
-    # 5. Q4B 页内底部 sheet + 明细行样式
-    for key in ("ModalBottomSheet", "StatsDrillSheet", "ExperimentalMaterial3Api",
-                "DrillRecordRow", "accountLabel", "signedAmount",
-                "TextDecoration.LineThrough", "优惠", "手续费"):
+    # 5. 第 167 批：分类流水独立页 + 明细行样式（整块搬移，样式零改动）
+    for key in ("StatsDrillScreen(", "DrillRecordRow", "accountLabel", "signedAmount",
+                "TextDecoration.LineThrough", "优惠", "手续费", "BackHandler",
+                "rememberLazyListState", "statusBarsPadding", "vm.closeDrill()",
+                "onOpenRecord(id)"):
         if key not in sheet:
-            errors.append("StatsDrillSheet 缺明细行要素: " + key)
-    for key in ("DrillDownDialog(", '"查看该大类全部流水 ›"', 'Text("明细")'):
-        if key in sheet:
-            errors.append("sheet 仍残留跨 Tab 出口: " + key)
-    if "state.drillCategoryId != null" not in stats or "StatsDrillSheet(state" not in stats:
-        errors.append("StatsScreen 未接页内 sheet")
+            errors.append("分类流水独立页缺要素: " + key)
+    # 第 155 / 167 批教训：KDoc 里写「取代页内 ModalBottomSheet」是留痕说明，
+    # 不是残留调用，反面 MUST 先剥注释再判断，否则自己把自己判失败。
+    sheet_code = "\n".join(
+        l for l in sheet.splitlines()
+        if not l.lstrip().startswith(("//", "*", "/*"))
+    )
+    for key in ("ModalBottomSheet", "StatsDrillSheet(", "rememberModalBottomSheetState",
+                "DrillDownDialog(", '"查看该大类全部流水 ›"', 'Text("明细")'):
+        if key in sheet_code:
+            errors.append("分类流水独立页残留弹层 / 跨 Tab 出口: " + key)
+    for key in ("vm: StatsViewModel", "onOpenDrill", "vm.openSliceRows"):
+        if key not in stats:
+            errors.append("StatsScreen 缺第 167 批要素: " + key)
+    for key in ("viewModel(", "StatsDrillSheet(", "state.drillCategoryId != null"):
+        if key in stats:
+            errors.append("StatsScreen 残留页内 sheet / 内部 VM: " + key)
+    if "composable(\"stats-category-drill\")" not in ledger or "vm = statsVm" not in ledger:
+        errors.append("LedgerApp 未接分类流水独立路由 / 共享 VM")
 
     # 6. Q6A 彻底解耦
     for key in ("onOpenCategoryInDetail", "onOpenCounterpartyInDetail",
@@ -271,7 +285,7 @@ def main():
         if key in stats:
             errors.append("第 125 批已删的冗余文案回归: " + key)
     if "clickable { onClick(r.id) }" not in sheet or "onOpenRecord" not in sheet:
-        errors.append("下钻 sheet 未接行点击回调")
+        errors.append("分类流水独立页未接行点击回调")
     if "onOpenRecord = { rid -> openRecordDetail(rid) }" not in ledger:
         errors.append("LedgerApp 未把下钻行接到顶层详情页宿主")
     # 第 166 批反面：统计页 MUST NOT 再直接打开编辑器。
@@ -282,13 +296,14 @@ def main():
                 "洞察总结卡给出可解释的均值与笔数", "统计图表可辨与趋势粒度"):
         if "第 125 批修订" not in _req_body(BASE, key):
             errors.append("reporting-ui 主 spec 缺第 125 批修订: " + key)
-    # 第 166 批：两条 Requirement 由 MODIFIED 整块替换，归档后正文含
-    # 「第 125 批原口径（历史留痕）」与「第 166 批修订」；实现轮主 spec 仍是
-    # 第 125 批原文。两个字样任一即可，避免归档轮脚本假红。
+    # 第 166 / 167 批连续 MODIFIED：实现轮主 spec 是第 166 批归档正文，
+    # 归档轮会整块替换成第 167 批正文，三者字样任一即可，避免脚本假红。
+    # 第 167 批：归档轮两条 Requirement 再 MODIFIED 一次，正文含
+    # 「第 125 批原口径」「第 166 批修订」「第 167 批修订」，三者任一即可。
     for key in ("三级下钻路径", "下钻明细复用组合筛选且不全量加载"):
         body = _req_body(BASE, key)
-        if "第 125 批" not in body and "第 166 批" not in body:
-            errors.append("category-stats 主 spec 缺第 125/166 批澄清: " + key)
+        if not any(x in body for x in ("第 125 批", "第 166 批", "第 167 批")):
+            errors.append("category-stats 主 spec 缺第 125/166/167 批澄清: " + key)
 
     # 9c. 第 126 批：4 枚 chip 并入标题行（新要素 MUST 在 / 旧第二行 MUST NOT 回归）
     for key in ("iconOnly: Boolean = false", "iconOnly = true",

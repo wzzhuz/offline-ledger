@@ -70,10 +70,19 @@ def main():
             if bad in code:
                 e.append("%s: %s" % (rel, msg))
 
-    if total_calls < 2:
-        e.append("ModalBottomSheet 真实调用点仅 %d 个，疑似删组件蒙混过关" % total_calls)
-    if len(call_files) < 2:
-        e.append("含调用点的文件仅 %d 个，预期统计页 + 账户选择器" % len(call_files))
+    # 第 167 批：统计页分类下钻改 NavHost 独立页，全仓模态弹层只剩
+    # AccountSelectSheet 一个调用点。通用契约本身不废，数量断言放宽为 >= 1。
+    if total_calls < 1:
+        e.append("ModalBottomSheet 真实调用点为 0，疑似删组件蒙混过关")
+    if len(call_files) < 1:
+        e.append("含调用点的文件为 0，账户选择器修复疑似被误删")
+    # 反面：统计下钻 MUST NOT 再用模态弹层（剥注释后判断）
+    for sp in sorted((SRC / "ui/stats").rglob("*.kt")):
+        code = code_lines(sp.read_text(encoding="utf-8"))
+        for bad in ["ModalBottomSheet(", "rememberModalBottomSheetState(",
+                    "skipPartiallyExpanded"]:
+            if bad in code:
+                e.append("统计页回归模态弹层: %s / %s" % (sp.name, bad))
 
     # 第 85 批已修的账户选择器 MUST 零回归
     asel = SRC / "ui/components/AccountSelectSheet.kt"
@@ -113,7 +122,7 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_modal_sheet_dismiss: PASS (%d 个调用点 / %d 文件，全部跳过半屏态)"
+    print("check_modal_sheet_dismiss: PASS (%d 个调用点 / %d 文件（账户选择器），全部跳过半屏态)"
           % (total_calls, len(call_files)))
     return 0
 

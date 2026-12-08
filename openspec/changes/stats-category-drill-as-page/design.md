@@ -1,0 +1,227 @@
+# Design：VM 提升 + NavHost 独立页，不跳明细 Tab
+
+## 1. 现状（已读远端 `3341cd3` 代码）
+
+```
+StatsScreen.kt:99    val vm: StatsViewModel = viewModel(factory = ...)
+StatsScreen.kt:319   if (state.drillCategoryId != null) {
+                         StatsDrillSheet(state, vm, onOpenRecord)
+                     }
+DrillDownDialog.kt   ModalBottomSheet(...) { Row(标题/关闭) + LazyColumn(DrillRecordRow) }
+                     DrillRecordRow onClick = { onDismiss(); onOpenRecord(id) }
+StatsViewModel.kt    closeDrill() 清空 drillRootId / drillCategoryId /
+                     drillChildren / drillRows
+LedgerApp.kt:93      MAIN_ROUTES = setOf("detail","assets","stats","settings")
+LedgerApp.kt:166/177 if (currentRoute in MAIN_ROUTES) → topBar 薄层 / NavigationBar+FAB
+LedgerApp.kt:426     if (detailRecordId != null) RecordDetailHost(...)   // 盖在 Scaffold 外
+```
+
+`RecordDetailHost` 的 `BackHandler` 在 Scaffold **之后**注册，
+Compose BackHandler 是 LIFO → 详情页优先消费一次返回；
+host 消失后独立页的 `BackHandler` 接管。这是「关详情 → 回列表」的关键，
+**不需要改第 166 批任何代码**。
+
+## 2. 为什么选 A（VM 提升）而不是 B（路由带参数）
+
+| | B 路由带全参数 | **A VM 提升到 Activity** |
+|---|---|---|
+| 7 个状态 | 塞进路由串 | 留在 `StatsUiState`，两条 SQL 零改动 |
+| 新页取数 | 自建 VM 重查一次 | 共享同一实例，`drillRows` 原样在 |
+| 点击→返回 | 要重新拼参数 | 天然保留，含 `LazyColumn` 滚动位置 |
+| 真相源 | 分裂两份 | 单一（第 5 批 `DetailViewModel` 同构） |
+
+实现：
+
+```kotlin
+// LedgerApp.kt（与 detailVm 并列）
+val statsVm: StatsViewModel = viewModel(
+    factory = ledgerFactory(context) { ep ->
+        StatsViewModel(ep.recordDao(), ep.categoryDao(), ep.budgetDao(), ep.accountDao())
+    }
+)
+
+composable("stats") {
+    StatsScreen(
+        refreshTick = refreshTick,
+        vm = statsVm,
+        onOpenRecord = { rid -> openRecordDetail(rid) },
+        onOpenDrill = { navController.navigate("stats-category-drill") }
+    )
+}
+composable("stats-category-drill") {
+    StatsDrillScreen(
+        vm = statsVm,
+        onBack = { statsVm.closeDrill(); goBack() },
+        onOpenRecord = { rid -> openRecordDetail(rid) }
+    )
+}
+```
+
+`viewModel()` 按 VM 类型取实例，`StatsViewModel` 与 `DetailViewModel`
+类型不同，MUST NOT 冲突；CI 真编译验证。
+
+## 3. 新页 `ui/stats/StatsDrillScreen.kt`
+
+```kotlin
+@Composable
+fun StatsDrillScreen(vm: StatsViewModel, onBack: () -> Unit,
+                     onOpenRecord: (Long) -> Unit = {}) {
+    val state by vm.state.collectAsState()
+    val listState = rememberLazyListState()
+    // 独立页不在 NavHost 返回栈之外：系统返回 MUST 同时清 drill 状态。
+    BackHandler { vm.closeDrill(); onBack() }
+    Scaffold(
+        topBar = {
+            Row(... statusBarsPadding ...) {
+                IconButton(onClick = { vm.closeDrill(); onBack() }) {
+                    Icon(Icons.Filled.ArrowBack, "返回")
+                }
+                Text(state.drillCategoryName + " · 流水", titleLarge)
+            }
+        }
+    ) { pad ->
+        Column(Modifier.padding(pad)) {
+            Text("最多显示 100 条，按日期倒序", bodySmall)
+            LazyColumn(state = listState) {
+                items(state.drillRows, key = { it.id }) { r ->
+                    DrillRecordRow(r) { id -> onOpenRecord(id) }   // MUST NOT closeDrill()
+                }
+            }
+            if (state.drillRows.isEmpty()) Text("该范围内没有符合条件的流水")
+        }
+    }
+}
+```
+
+- `DrillRecordRow` 从 `DrillDownDialog.kt` **整块搬过来**，行高 ≥60dp、
+  30dp 箭头圆、主标题回退链、`accountLabel`、`signedAmount`、
+  划线原价与「优惠 / 手续费」标签、`MonthRange.dateLabel` 全部零改动
+- 标题栏手写 `Row + IconButton`，MUST NOT 引入
+  `CenterAlignedTopAppBar` 等新实验性组件
+- `rememberLazyListState()` 让从详情返回时列表滚动位置可保留（Activity 作用域 VM
+  + 同一 `LazyColumn` state，Composition 不销毁则不丢）
+- **删除 `DrillDownDialog.kt`**：文件名与「独立页」语义不符，
+  不保留空壳；所有脚本读取路径按 §5 改到新文件
+
+## 4. 点行与返回栈（翻转第 125/166 批口径）
+
+| 动作 | 旧 | **新** |
+|---|---|---|
+| 点扇区 | `vm.openSliceRows(...)` → 显示 sheet | `vm.openSliceRows(...)` + `navigate("stats-category-drill")` |
+| 点行 | `onDismiss()` → `closeDrill()` → 开详情 | **直接 `onOpenRecord(id)`，drillRows 原样保留** |
+| 详情返回 | 回统计页 | **回分类流水独立页** |
+| 列表返回 | sheet 一次关闭回统计页 | `closeDrill()` + `popBackStack()` 回统计页 |
+
+`StatsScreen` 里 `openAt(i)` 改为 `vm.openSliceRows(...); onOpenDrill()`；
+删掉 `if (state.drillCategoryId != null) { StatsDrillSheet(...) }` 整块与
+点扇区说明文案「页内展示，不跳明细页」→「点扇区或图例看该分类流水」。
+
+**MUST NOT 翻的三条**：不跳明细 Tab、不注入 `DetailViewModel`、不加「去明细」按钮。
+`StatsViewModel.closeDrill()` 本身保留不删（列表返回与切周期时仍要清），
+只是**不再在点行时调用**。
+
+## 5. 静态契约整体翻转（12 处，逐个列清）
+
+| # | 文件 | 改法 |
+|---|---|---|
+| 1 | `scripts/check_stats_merge.py` §5 | 正面锚点由 `ModalBottomSheet` / `StatsDrillSheet` / `state.drillCategoryId != null` + `StatsDrillSheet(state` 翻成 `StatsDrillScreen(` / `composable("stats-category-drill")` / `vm = statsVm` / `onOpenDrill`；反面拦统计下钻残留 `ModalBottomSheet`、点行 `closeDrill()`、`StatsDrillSheet(` |
+| 2 | `scripts/check_stats_merge.py` §9b | `_req_body` 两条 Requirement 字样放宽为「第 125 / 166 / 167 批」任一 |
+| 3 | `scripts/check_modal_sheet_dismiss.py` | `total_calls >= 2` → `>= 1`、`call_files >= 2` → `>= 1`，措辞改「账户选择器 1 个调用点」；反面加「统计下钻文件残留 `ModalBottomSheet`」；通用 Requirement `TITLE` 与 `ru` 口径保留 |
+| 4 | `scripts/check_record_detail_entry.py` | `sheet` 读取路径 `DrillDownDialog.kt` → `StatsDrillScreen.kt`，四处入口断言里 `DrillDownDialog` 标签改名 |
+| 5 | `scripts/check_record_layout.py` | 账户选择器锚点零改动（只读 `AccountSelectSheet.kt`） |
+| 6 | `scripts/check_share_dimension.py` | 零改动（第 161 批 VM 状态未动） |
+| 7 | `scripts/check_archive_state.py` | 2i 断言**归档轮**改为「第 165 批历史留痕在归档目录、现行以第 167 批为准」；本批只加 2k「第 167 批四件套已在活跃目录」轻量检查 |
+| 8 | `scripts/check_stats_drill_page.py` | **新增**，挂双 workflow，正反锚点见下 |
+| 9 | `openspec/specs/category-stats/spec.md` | 归档轮：REMOVED 旧「分类流水页内底部 sheet…」+ ADDED 新「分类流水独立页按明细行渲染」+ 2 条 MODIFIED 整块替换 |
+| 10 | `openspec/specs/reporting-ui/spec.md` | 归档轮：第 165 批「全仓模态底部弹层 MUST 跳过半屏态」MODIFIED 收窄适用范围，两个统计页 Scenario 改历史留痕 |
+| 11 | `openspec/specs/build-and-ci/spec.md` | 归档轮：ADDED 新契约章节 |
+| 12 | `.github/workflows/build.yml` / `release.yml` | 挂 `check_stats_drill_page.py`（10 空格缩进） |
+
+**新增脚本正面**：`LedgerApp.kt` 含 `val statsVm: StatsViewModel = viewModel(` /
+`composable("stats-category-drill")` / `vm = statsVm` / `onOpenDrill = {` /
+`MAIN_ROUTES` 不含该路由；`StatsDrillScreen.kt` 含 `BackHandler` /
+`vm.closeDrill()` / `onOpenRecord(id)` / `rememberLazyListState` /
+`DrillRecordRow` / `statusBarsPadding`；`StatsScreen.kt` 含 `vm: StatsViewModel` /
+`onOpenDrill` / `vm.openSliceRows`；`AppDatabase.version` 仍 16；版本 `0.2.143`
+由 `version_contract.py` 单一真相校验，新脚本 MUST NOT 写当前版本号字面量。
+
+**反面（主动拦）**：统计下钻残留 `ModalBottomSheet` / `StatsDrillSheet(` /
+`rememberModalBottomSheetState`；点行回调里出现 `closeDrill()`；
+`StatsScreen.kt` 残留 `viewModel(` 或 `state.drillCategoryId != null` 挂载 sheet；
+出现 `navigate("detail")` 作为分类流水的落点；`DetailViewModel.filterBy` 注入；
+`DrillDownDialog.kt` 文件仍存在。沿用第 150/152/154/158/161/163/164/165/166 批
+正反锚点口径。
+
+## 6. 版本与安装口径
+
+- `defaultVersionName` / `scripts/version_contract.py` → `0.2.143`
+- **零改表**：DB 仍 16、`Migrations.ALL` 空
+- 从 `v0.2.142` 可直接覆盖安装；从 `v0.2.134`（DB 14）跳装仍开库失败，
+  `release.yml` else 分支既有提醒自动生效，本批不改模板
+- Release body MUST NOT 写成「改表 / 卸载重装」；包仍 debug 密钥签名，勿对外分发
+
+## 7. 不做的（如实登记）
+
+- 不改第 166 批 `RecordDetailHost` / `RecordDetailPage.kt` 一行
+- 不改两条 `LIMIT 100` SQL、不改 `DrillRow` 投影、不改第 161 批收支维度
+- 不动 `MAIN_ROUTES` 其余四项、不动 4 Tab 骨架与 `goBack()`
+- 不动 3 个既有活跃 change、不改备份 DTO / 全量 CSV、不改表
+- 不引入任何新依赖 / 权限 / drawable / INTERNET / 实验性 TopAppBar
+- 不做「返回后重查」（VM 提升后数据原样在，重查反而多一次 SQL）
+
+## 8. 真机验收（留白）
+
+见 `docs/真机验收待确认清单.md` 第 167 批，8 项全部 `[ ]`：
+点扇区进独立页且无底栏 / FAB、点行进交易详情、
+返回回分类列表且行数与滚动位置在、再返回回统计页且四项状态不变、
+收入维度只列 INCOME、第 166 批另 8 项随本批一并复验、
+覆盖安装冷启动、旧备份 / CSV 往返。
+CI 全绿不替代真机返回栈与手势观感。
+
+
+## 9. 实施期勘误（2026-12-07）
+
+### 9.1 `check_stats_merge.py` 反面断言被自己的 KDoc 判失败
+
+`StatsDrillScreen.kt` 的 KDoc 写了「取代第 69 批起的页内 `ModalBottomSheet`」，
+而 §5 反面断言用全文 `in sheet` 判断，第一次全量检查即报
+`分类流水独立页残留弹层: ModalBottomSheet`。
+这是第 155 批同型问题（注释里的「MUST NOT」把自己判成残留）。
+**改法**：反面断言先拼 `sheet_code`（剥掉以 `//` / `*` / `/*` 开头的行）再判断，
+约束强度不降。正面锚点仍读全文，不受影响。
+以后凡新增「反面拦 XXX 字样」的断言，MUST 先剥注释。
+
+### 9.2 `StatsScreen` 的 `onOpenRecord` 参数一并删掉
+
+点行落点已移到独立页，统计页不再需要该回调。若保留一个**未使用参数**，
+会与「定义清晰」口径冲突，且 `check_record_detail_entry.py` 的
+「四处入口」列表得继续把统计页算进去。
+本批把该参数与 `composable("stats")` 的传参一起删掉，
+`check_record_detail_entry.py` 的入口列表相应改为
+`StatsDrillScreen` / 账户详情页 / 虚拟账本页 / 明细 Tab；
+点行回调实际落在 `StatsDrillScreen` 的 `onOpenRecord: (Long) -> Unit`。
+
+### 9.3 `DrillRecordRow` 用「整块搬移」而非复制改写
+
+实施时直接从 `DrillDownDialog.kt` 抽取该函数原文拼进
+`StatsDrillScreen.kt`，只改了 KDoc 注释，函数体 0 行改动。
+这样 30dp 箭头圆 / 主标题回退链 / `accountLabel` / `signedAmount` /
+划线原价 / 优惠与手续费标签 / `MonthRange.dateLabel` / ≥60dp 行高
+全部零回归，`check_stats_merge.py` §5 的样式正面锚点逐项仍成立。
+
+### 9.4 第 165 批通用契约收窄，但主 spec 本轮不动
+
+`check_modal_sheet_dismiss.py` 的 `>= 2` 调用点断言放宽为 `>= 1`、
+加「统计下钻残留模态弹层」反面；`reporting-ui` 第 165 批归档章节的
+两个统计页 Scenario 在 delta 里登记为**历史留痕**。
+按流程主 spec 只在归档轮合入，所以本轮主 spec 仍是第 165 批原文，
+`check_archive_state.py` 2i 断言继续成立，不必为发版临时改它。
+归档轮 MUST 把 `category-stats` 旧 Requirement 整块删除、
+`reporting-ui` 通用 Requirement MODIFIED 收窄，并同步调整 2i。
+
+### 9.5 一个真编译才能确认的点
+
+`StatsViewModel` 与 `DetailViewModel` 都在 `LedgerApp` 用
+`viewModel(factory = ledgerFactory(context) { ... })` 创建。
+`viewModel()` 按 VM 类型取实例，两者类型不同，理论上不冲突；
+但静态脚本只能锁字面锚点，**必须由 push CI 的 Debug / Release 真编译确认**。

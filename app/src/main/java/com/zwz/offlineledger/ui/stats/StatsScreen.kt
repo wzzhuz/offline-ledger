@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.engine.ChartData
 import com.zwz.offlineledger.engine.StatsLegend
@@ -64,7 +63,6 @@ import com.zwz.offlineledger.ui.charts.LineSeries
 import com.zwz.offlineledger.ui.components.AmountMask
 import com.zwz.offlineledger.ui.components.formatCents
 import com.zwz.offlineledger.ui.components.YearMonthPickerDialog
-import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -85,22 +83,21 @@ private enum class OtherDim { COUNTERPARTY, ACCOUNT }
  * （年度）资产卡 → 口径入口。
  *
  * 分类占比卡环与图例列表同时可见，允许纵向滚动，MUST NOT 回到互斥切换。
- * 点扇区 / 图例走**页内底部 sheet**，MUST NOT 跳明细 Tab（Q6A 彻底解耦）。
+ * 点扇区 / 图例走**独立导航页** `stats-category-drill`（第 167 批），
+ * MUST NOT 跳明细 Tab（Q6A 彻底解耦）。
  * 既有三级下钻、双折线、资产累计推算、横屏放大、点数值、
  * 合计一致性警告 MUST 全部保留；统计口径与 NetSlices 零改动。
  */
 @Composable
 fun StatsScreen(
+    /** 第 167 批：提升到 Activity 作用域，与 `stats-category-drill` 共享同一实例。 */
+    vm: StatsViewModel,
     refreshTick: Int = 0,
-    onOpenRecord: (Long) -> Unit = {}
+    /** 第 167 批：点扇区 / 图例后导航到分类流水独立页。 */
+    onOpenDrill: () -> Unit = {}
 ) {
     // 第 69 批 Q6A：三个跨 Tab 回调全部删除，统计页不再向明细 VM 注入状态。
-    val context = LocalContext.current
-    val vm: StatsViewModel = viewModel(
-        factory = ledgerFactory(context) { ep ->
-            StatsViewModel(ep.recordDao(), ep.categoryDao(), ep.budgetDao(), ep.accountDao())
-        }
-    )
+    // MUST NOT 在这里再创建 ViewModel：否则独立页拿不到同一份 drillRows。
     val state by vm.state.collectAsState()
     // 第 23 批：导入 / 恢复后由 LedgerApp 转发的 refreshTick 触发立即重查。
     LaunchedEffect(refreshTick) { if (refreshTick > 0) vm.reload() }
@@ -315,13 +312,9 @@ fun StatsScreen(
         )
     }
 
-    // 第 69 批：唯一落点是页内底部 sheet，不跳 Tab。
-    if (state.drillCategoryId != null) {
-        StatsDrillSheet(state = state, vm = vm, onOpenRecord = onOpenRecord)
-    }
-
-
-
+    // 第 167 批：分类流水落点改为 NavHost 路由 `stats-category-drill` 的独立页，
+    // MUST NOT 再在统计页内挂任何模态弹层。
+    // 点扇区后由 onOpenDrill() 导航，drillRows 由 Activity 作用域 VM 保留。
 }
 
 /* ------------------------------------------------------------------ */
@@ -499,11 +492,12 @@ private fun CategoryShareCard(
     val sectors = ChartData.sectors(slices)
     val categoryIds: List<Long?> = slices.map { it.id }
 
-    // 点扇区 / 图例都走页内 sheet：按大类查 rootCategoryId、按小类查 categoryId。
+    // 点扇区 / 图例都走独立页：按大类查 rootCategoryId、按小类查 categoryId。
     fun openAt(i: Int) {
         val sl = slices.getOrNull(i) ?: return
         val id = sl.id ?: return
         vm.openSliceRows(id, isRoot, sl.name)
+        onOpenDrill()
     }
 
     StatsCard {
@@ -579,7 +573,7 @@ private fun CategoryShareCard(
                 amountColor = if (isIncome) LedgerColors.IncomeGreen else LedgerColors.ExpenseRed
             )
             Text(
-                text = "点扇区或图例看该分类流水（页内展示，不跳明细页）",
+                text = "点扇区或图例看该分类流水（独立页，不跳明细页）",
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral,
                 modifier = Modifier.padding(top = 6.dp)

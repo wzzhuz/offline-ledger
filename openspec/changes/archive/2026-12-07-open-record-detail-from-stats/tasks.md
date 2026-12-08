@@ -53,7 +53,7 @@
       `check_virtual_books.py` 三处锚点按 `design.md §5` 翻转
 - [x] 4.5 新增 `check_record_detail_entry.py` 挂双 workflow
       （`build.yml` / `release.yml`，缩进 10 空格）
-- [ ] 4.6 归档轮把 3 份 delta 合入主 spec、移入
+- [x] 4.6 归档轮把 3 份 delta 合入主 spec、移入
       `archive/2026-12-07-open-record-detail-from-stats/`，
       `check_archive_state.py` 新增 2j 断言并移除当期白名单
 
@@ -127,3 +127,14 @@
 - [x] 8.10 Release body 走 `release.yml` else 分支，自动带出
       「零改表、可直接覆盖安装」+「DB 14 跳装提醒」两条，模板零改动
 - [x] 8.11 真机 9 项（`docs/真机验收待确认清单.md` 第 166 批）仍留 `[ ]`
+
+
+## 9. 归档留痕（2026-12-07）
+
+- [x] 9.1 3 份 delta 合入 3 个主 spec：2 条 MODIFIED（原位整块替换）+
+      2 条 ADDED 追加章节；章节 `## 第 166 批归档合并`
+- [x] 9.2 移入 `archive/2026-12-07-open-record-detail-from-stats/`，
+      `design §9` 四条实施期勘误随目录保留
+- [x] 9.3 `check_archive_state.py` 新增 2j 断言、ARCHIVED_20261207 增至 6 个
+- [x] 9.4 **真机不做组级确认**：使用者只确认「分类流水 → 交易详情」通路成立，
+      同时发现返回直接回统计页，其余 8 项仍留白，由第 167 批一并验

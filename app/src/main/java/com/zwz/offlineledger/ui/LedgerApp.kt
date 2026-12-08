@@ -72,6 +72,8 @@ import com.zwz.offlineledger.ui.settings.TagManagerScreen
 import com.zwz.offlineledger.ui.settings.TagSortScreen
 import com.zwz.offlineledger.ui.bulk.RuleListScreen
 import com.zwz.offlineledger.ui.stats.StatsScreen
+import com.zwz.offlineledger.ui.stats.StatsDrillScreen
+import com.zwz.offlineledger.ui.stats.StatsViewModel
 import com.zwz.offlineledger.ui.templates.TemplateManagerScreen
 import com.zwz.offlineledger.ui.trash.TrashScreen
 import com.zwz.offlineledger.core.prefs.VirtualBookStore
@@ -119,6 +121,12 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
             DetailViewModel(
                 ep.recordDao(), ep.accountDao(), ep.categoryDao(), ep.ledgerRepository()
             )
+        }
+    )
+    /** 第 167 批：提升到 Activity 作用域，统计页与分类流水独立页共享同一实例。 */
+    val statsVm: StatsViewModel = viewModel(
+        factory = ledgerFactory(context) { ep ->
+            StatsViewModel(ep.recordDao(), ep.categoryDao(), ep.budgetDao(), ep.accountDao())
         }
     )
     val detailListState = rememberLazyListState()
@@ -271,11 +279,21 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 AccountQuickSortScreen(onBack = { goBack() })
             }
             composable("stats") {
-                // 第 69 批 Q6A：三个跨 Tab 回调全删，统计页不再向明细 VM 注入状态；
-                // 分类流水改由统计页内底部 sheet 展示（StatsDrillSheet）。
+                // 第 69 批 Q6A：三个跨 Tab 回调全删，统计页不再向明细 VM 注入状态。
+                // 第 167 批：分类流水改 NavHost 独立页，VM 由 Activity 作用域共享。
                 // DetailViewModel 的 filterBy* 方法保留，供明细侧两个进行中 change 使用。
                 StatsScreen(
+                    vm = statsVm,
                     refreshTick = refreshTick,
+                    onOpenDrill = { navController.navigate("stats-category-drill") }
+                )
+            }
+            // 第 167 批：分类流水独立导航页。不在 MAIN_ROUTES → 底部 4 Tab 与
+            // 中央记账按钮自动隐藏；关详情后 NavHost 仍停在本页，返回栈完整。
+            composable("stats-category-drill") {
+                StatsDrillScreen(
+                    vm = statsVm,
+                    onBack = { statsVm.closeDrill(); goBack() },
                     onOpenRecord = { rid -> openRecordDetail(rid) }
                 )
             }

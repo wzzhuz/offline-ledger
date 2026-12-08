@@ -101,26 +101,47 @@ MUST NOT 全量加载、MUST NOT 新建第二套分页列表。
 系统 MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态、
 MUST NOT 在 sheet 内提供「去明细」按钮。
 
-**第 125 批澄清与增补**：第 69 批 Q6A「彻底解耦」禁止的是
-**跳明细 Tab + 向 `DetailViewModel` 注入筛选状态 + sheet 内『去明细』按钮**，
-不是禁止打开单条记录。下钻 sheet 内每一行 SHALL 可点击：
-点击 SHALL 关闭 sheet 并调用 `openEditor(recordId)` 打开既有记录编辑器，
-使使用者能查看全部字段并编辑，返回后仍在统计页。
-MUST NOT 切 Tab、MUST NOT 改 `DetailViewModel`、MUST NOT 新增任何按钮，
-MUST NOT 出现 `Text("明细")` 或「查看该大类全部流水 ›」跨 Tab 出口。
+**第 125 批原口径**（历史留痕）：下钻 sheet 内每一行 SHALL 可点击，
+点击 SHALL 关闭 sheet 并调用 `openEditor(recordId)` 打开既有记录编辑器。
+**第 166 批修订**：该句整体作废。下钻 sheet 内每一行 SHALL 仍可点击，
+点击 SHALL 先关闭 sheet，再调用 `onOpenRecord(recordId)` 打开
+**只读「交易详情」页**（顶层 `RecordDetailHost`，与明细 Tab 同一份实现），
+使使用者先看到全部字段、四类关联记录与「报销 / 退款」等动作入口；
+编辑 SHALL 降级为详情页右上角锁图标的显式动作，MUST NOT 直接打开编辑器。
+MUST NOT 切 Tab、MUST NOT 改 `DetailViewModel` 筛选状态、
+MUST NOT 新增任何按钮、MUST NOT 出现 `Text("明细")`
+或「查看该大类全部流水 ›」跨 Tab 出口；
+详情关闭 SHALL 回统计页，MUST NOT 落到明细 Tab。
+`DrillRow.id` SHALL 直接作为 recordId 传入，MUST NOT 新增查询、
+MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库。
 
-#### Scenario: 下钻到页内流水
+**理由**：第 125 批把「不禁止打开单条记录」理解成「打开编辑器」，
+导致统计页看不到第 163 批四类关联、也没有退款等动作入口。
+第 166 批把「查看」与「编辑」拆成两步，且不翻第 69 批
+「MUST NOT 切 Tab / 注入 VM」——用顶层宿主而非跨 Tab 跳转实现。
 
-- **GIVEN** 月报中「餐饮」为最大支出扇区
-- **WHEN** 点「餐饮」扇区或图例行
-- **THEN** 统计页内底部 sheet 显示该大类全部流水，页面不切 Tab
-- **AND** 每行按明细页样式显示方向箭头 / 主标题 / 副行 / 账户名 / 金额
+#### Scenario: 下钻点行先出详情而非表单
 
-#### Scenario: 按小类直接切
+- **GIVEN** 月报中「餐饮」为最大支出扇区，点扇区打开下钻 sheet
+- **WHEN** 点其中一行
+- **THEN** sheet 关闭，显示标题「交易详情」的只读页，
+      MUST NOT 出现「金额（元）」输入框等编辑表单
+- **AND** 右上角保留锁图标「解锁进入编辑」，点它才打开
 
-- **WHEN** 使用者想看「食材」而非整个「餐饮」大类
-- **THEN** 左上角切到「按小类 ⇄」后点「食材」图例即可
-- **AND** 全程无一级「⌄」展开、无二级构成弹窗
+#### Scenario: 详情里能看关联与发起退款
+
+- **GIVEN** 该行是一笔有报销 / 退款关联的支出
+- **WHEN** 在详情页查看
+- **THEN** 四类关联记录整行可见可点，三份摘要与三个动作入口与明细页逐字同款
+- **WHEN** 点「报销 / 退款」并选日期与时刻
+- **THEN** 走既有写路径，MUST NOT 新开第二套写方法
+
+#### Scenario: 关闭回统计页
+
+- **GIVEN** 从统计页打开的详情页
+- **WHEN** 点关闭或系统返回
+- **THEN** 回到统计页且筛选 / 收支维度 / 周期 / 币种状态不变，
+      MUST NOT 落到明细 Tab
 
 ### Requirement: 多级分类不得增加记账摩擦
 
@@ -353,56 +374,34 @@ MUST NOT 改动。
 
 ### Requirement: 下钻明细复用组合筛选且不全量加载
 
-**第 69 批整块替换**：统计页点击分类查看流水时，系统 SHALL 在
-**统计页内**以底部 sheet 展示，SHALL 带入 `categoryId`（按小类）或
-`rootCategoryId`（按大类）、当前 `StatsDrillRange` 与当前币种，
-复用带 `LIMIT :limit` 的既有 `drillDownRowsForCurrency` /
-`drillDownRowsForRootCurrency` 只读 SQL，
-MUST NOT 跳转明细 Tab、MUST NOT 调用 `detailVm.filterByCategory` /
-`filterByCounterparty` / `filterByAccount`、MUST NOT 向明细页注入
-只读展示名或「来自统计」筛选 chip、MUST NOT 新建第二套分页列表。
-sheet 内每行 SHALL 按明细页 `RecordRowCard` 的样式渲染：
-方向箭头、描述 / 收款方 / 分类主标题、「分类 · 收款方 · 备注」副行、
-经 `accountLabel` 组合的带卡号账户名、红 / 绿金额、
-划线原价与「优惠 / 手续费」标签、日期，
-SHALL 由扩展后的 `DrillRow` 投影一次 LEFT JOIN 取回，
-MUST NOT 渲染时逐行查库（O(n²)）。
 `DrillRow` 新增字段 SHALL 全部带默认值，旧调用点零改动可编译；
 新增字段 MUST NOT 改写统计口径或 `SUM(amountCents)` 结果。
-`DetailViewModel` 的三个 `filterBy*` 方法 SHALL 保留不删
-（两个进行中 change 正在改明细侧），但统计侧 MUST NOT 再触发它们。
+`DetailViewModel` 的三个 `filterBy*` 方法 SHALL 保留不删，
+但统计侧 MUST NOT 再触发它们。
 分类占比卡的扇区与**图例** SHALL 都能触发同一份页内下钻。
 
-**第 125 批增补**：上一条「MUST NOT 跳明细 Tab / 注入筛选」
-继续成立；新增的行点击 SHALL 只走 `openEditor(recordId)`，
-复用明细页、账户详情页、虚拟账本页共用的同一条编辑路径。
+**第 125 批原口径**（历史留痕）：行点击 SHALL 只走
+`openEditor(recordId)`，复用明细页、账户详情页、虚拟账本页共用的
+同一条编辑路径。
+**第 166 批修订**：行点击 SHALL 只走 `onOpenRecord(recordId)`，
+复用**四处入口共用的同一个顶层 `RecordDetailHost`**（明细 Tab /
+统计页 / 账户详情页 / 虚拟账本页）。编辑仍由详情页锁图标触发，
+四处 MUST NOT 各自再留一套详情页或直接打开编辑器。
 `DrillRow.id` SHALL 直接作为 recordId 传入，MUST NOT 新增查询、
-MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库。
-点击后 sheet SHALL 先 `closeDrill()` 再开编辑器，避免返回时残留。
+MUST NOT 改 `LIMIT :limit` 投影、MUST NOT 逐行查库；
+点击后 sheet SHALL 先 `closeDrill()` 再开详情页，避免返回时残留。
 
-#### Scenario: 点分类只开 sheet
+**理由**：与「三级下钻路径」同批翻转。第 125 批所谓「共用同一条路径」
+实际上是四处共用同一个**编辑器**；第 166 批改成共用同一个**详情页宿主**，
+编辑降级为其内部动作，行为才与明细 Tab 一致。
 
-- **WHEN** 使用者在占比卡点某个扇区或对应图例
-- **THEN** 统计页内弹出底部 sheet，列表按该分类 + 当前币种 + 当前周期筛选
-- **AND** 不切 Tab、明细页筛选 chip 不出现「来自统计」
+#### Scenario: 四处入口行为一致
 
-#### Scenario: 明细行带账户与优惠
-
-- **GIVEN** 该分类下有一笔「工商银行 (1122)」支出、原价 100 实付 99 优惠 1
-- **WHEN** 打开 sheet
-- **THEN** 该行显示账户名带卡号、划线原价与「优惠 1.00」标签、实付 99.00
-- **AND** 与明细页同一行样式
-
-#### Scenario: 不全量加载
-
-- **WHEN** 打开 sheet
-- **THEN** 最多显示 100 条、按日期倒序，SQL 带 `LIMIT :limit`
-- **AND** 不加载该分类全量流水、不新建分页列表
-
-#### Scenario: 唯一口径
-
-- **WHEN** 新增 `drillDownRowsForRootCurrency` 被 `check_stat_rules.py` 校验
-- **THEN** 它带 `type IN ('EXPENSE','INCOME') AND excludeFromStats = 0` 与 `LIMIT :limit`
+- **GIVEN** 同一条流水分别从明细 Tab、统计页下钻、账户详情页、
+      虚拟账本页点开
+- **WHEN** 比较四次的落点
+- **THEN** 四次都是同一份「交易详情」只读页，
+      关联 / 摘要 / 三个动作入口逐字同款，MUST NOT 有任一入口直接进表单
 
 ### Requirement: 分类管理复用预留字段且禁止物理删除
 

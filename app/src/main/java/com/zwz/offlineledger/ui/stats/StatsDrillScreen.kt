@@ -1,25 +1,33 @@
 package com.zwz.offlineledger.ui.stats
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,60 +43,77 @@ import com.zwz.offlineledger.ui.components.signedAmount
 import com.zwz.offlineledger.ui.theme.LedgerColors
 
 /**
- * 第 69 批（Q4B + Q6A）：分类下钻的**唯一**落点，路径沿用旧 `DrillDownDialog.kt`。
+ * 第 167 批：分类流水**独立导航页**（NavHost destination
+ * `stats-category-drill`），取代第 69 批起的页内 `ModalBottomSheet`。
  *
- * 从居中 Dialog +「去明细」按钮改为 `ModalBottomSheet`，
- * 每行逐项对齐明细页 `RecordRowCard`：方向箭头圆、描述/收款方/分类主标题、
- * 「分类 · 收款方 · 备注」副行、带卡号账户名、红/绿金额、
- * 划线原价与「优惠 / 手续费」标签、日期。
+ * 弹窗不在返回栈里、且点行时 `closeDrill()` 会清空列表，
+ * 导致从交易详情返回直接回统计页。本页与 `composable("stats")`
+ * **共享 Activity 作用域的同一个 `StatsViewModel`**，`drillRows` 原样保留。
  *
- * MUST NOT 跳明细 Tab、MUST NOT 向 DetailViewModel 注入状态、
- * MUST NOT 出现「查看该大类全部流水 ›」或「明细」按钮。
- * 数据来自扩字段后的 `DrillRow`（一次 LEFT JOIN + LIMIT 100），不逐行查库。
- *
- * **第 125 批澄清**：第 69 批 Q6A 禁止的是「跳 Tab + 注入筛选状态」，
- * 不是「打开单条记录编辑器」。本批给每行加点击 → 关 sheet →
- * onOpenRecord(recordId)，与明细页 / 账户页 / 虚拟账本页共用同一个详情页宿主，
- * 不切 Tab、不写 DetailViewModel、不加任何按钮。
+ * 点行 MUST NOT 调 `closeDrill()`：返回栈由
+ * `RecordDetailHost`（第 166 批，注册更晚、LIFO 优先）→ 本页
+ * `BackHandler` → NavHost popBackStack 三层承担。
+ * MUST NOT 跳明细 Tab、MUST NOT 向 `DetailViewModel` 注入筛选状态。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsDrillSheet(
-    state: StatsUiState,
+fun StatsDrillScreen(
     vm: StatsViewModel,
-    onOpenRecord: (Long) -> Unit = {},
-    onDismiss: () -> Unit = { vm.closeDrill() }
+    onBack: () -> Unit,
+    onOpenRecord: (Long) -> Unit = {}
 ) {
-    // 第 165 批：遵守「全仓模态底部弹层 MUST 跳过半屏态」通用契约。
-    // 默认三态（Hidden / PartiallyExpanded / Expanded）下，展开后系统返回
-    // 先 partialExpand() 回半屏、第二次才 hide()；叠加内部 LazyColumn
-    // 嵌套滚动会出现「一上一下」拉扯。第 85 批在账户选择器已修同型 bug，
-    // 本处是全仓 2 个调用点里唯一漏网的。
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val state by vm.state.collectAsState()
+    val listState = rememberLazyListState()
+
+    // 独立页返回：清掉下钻状态并回统计页。详情页的 BackHandler 注册更晚，
+    // 会先消费一次返回关掉自己，本 Handler 才接管，故「先回列表、再回统计」。
+    BackHandler {
+        vm.closeDrill()
+        onBack()
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { vm.closeDrill(); onBack() }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                }
                 Text(
                     text = state.drillCategoryName + " · 流水",
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onDismiss) { Text("关闭") }
             }
+        }
+    ) { pad ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
             Text(
                 text = "最多显示 100 条，按日期倒序",
                 style = MaterialTheme.typography.bodySmall,
                 color = LedgerColors.Neutral
             )
-            LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
                 items(state.drillRows, key = { it.id }) { r ->
-                    DrillRecordRow(r) { id ->
-                        onDismiss()
-                        onOpenRecord(id)
-                    }
+                    // 第 167 批：MUST NOT 在这里清空下钻状态或关闭页面，
+                    // 列表状态由 Activity 作用域 VM 原样保留。
+                    DrillRecordRow(r) { id -> onOpenRecord(id) }
                 }
             }
             if (state.drillRows.isEmpty()) {
@@ -103,7 +128,10 @@ fun StatsDrillSheet(
     }
 }
 
-/** 与 `DetailScreen.RecordRowCard` 同构的明细行，供统计页内复用。 */
+/** 与 `DetailScreen.RecordRowCard` 同构的明细行。
+ *  第 167 批从 `DrillDownDialog.kt` **整块搬入**，行样式一行未改。
+ *  MUST NOT 改成卡片堆叠 / 阴影，MUST NOT 改 60dp 行高。
+ */
 @Composable
 private fun DrillRecordRow(r: DrillRow, onClick: (Long) -> Unit) {
     val type = try {

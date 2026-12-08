@@ -18,7 +18,8 @@ ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs",
 ARCHIVED_20261207 = ["allow-settlement-time-pick", "add-wallet-priority-offset",
                      "add-share-income-expense-switch",
                      "add-gift-rebate-from-detail",
-                     "align-drill-sheet-skip-partially-expanded"]
+                     "align-drill-sheet-skip-partially-expanded",
+                     "open-record-detail-from-stats"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -44,15 +45,14 @@ def main():
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
-    # 第 163/164 批 add-gift-rebate-from-detail、第 165 批
-    # align-drill-sheet-skip-partially-expanded 均已于 2026-12-07 归档，白名单移除；
-    # 第 166 批 open-record-detail-from-stats 为当期新建。
+    # 第 163/164 / 165 / 166 批均已于 2026-12-07 归档，白名单移除；
+    # 第 167 批 stats-category-drill-as-page 为当期新建。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "open-record-detail-from-stats":
-            "第 166 批当期（跨入口先查看再编辑）",
+        "stats-category-drill-as-page":
+            "第 167 批当期（分类流水改独立页，修返回栈）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -241,6 +241,32 @@ def main():
     if not (arch165 / "design.md").is_file() or "## 9. 实施期勘误" not in (arch165 / "design.md").read_text(encoding="utf-8"):
         e.append("第 165 批实施期勘误未随归档目录保留")
 
+    # ---- 2j. 第 166 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    HDR166 = "## 第 166 批归档合并"
+    for mod, key in [
+        ("reporting-ui", "跨入口记录查看统一先详情后编辑"),
+        ("reporting-ui", "RecordDetailHost"),
+        ("build-and-ci", "跨入口详情页静态契约整体翻转并锁死直接编辑"),
+        ("build-and-ci", "check_record_detail_entry.py"),
+    ]:
+        t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if HDR166 not in t or key not in t:
+            e.append("主 spec 未合入第 166 批契约：" + mod + " / " + key[:22])
+    cs166 = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
+    if "第 166 批修订" not in cs166 or "onOpenRecord(recordId)" not in cs166:
+        e.append("category-stats 两条 MODIFIED 未整块替换")
+    arch166 = CH / "archive" / "2026-12-07-open-record-detail-from-stats"
+    if not (arch166 / "design.md").is_file() or \
+       "## 9. 实施期勘误" not in (arch166 / "design.md").read_text(encoding="utf-8"):
+        e.append("第 166 批实施期勘误未随归档目录保留")
+
+    # ---- 2k. 第 167 批四件套存在（活跃当期或已归档，两者任一） ----
+    d167 = [CH / "stats-category-drill-as-page" / "specs" / "category-stats" / "spec.md"] + \
+           list(CH.glob("archive/*stats-category-drill-as-page/specs/category-stats/spec.md"))
+    if not any(q.is_file() and "分类流水独立页按明细行渲染" in q.read_text(encoding="utf-8")
+               for q in d167):
+        e.append("第 167 批 category-stats delta 缺失或未落盘")
+
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
     for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
@@ -298,8 +324,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+5 / "
-          "第150/151/152/153/154-156/157-158-161/163-164/165批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+6 / "
+          "第150/151/152/153/154-156/157-158-161/163-164/165/166批已合入主 spec / "
           "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / "
           "C 5.4 契约在 / 双 workflow）")
     return 0

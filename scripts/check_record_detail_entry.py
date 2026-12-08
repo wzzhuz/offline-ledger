@@ -25,7 +25,7 @@ def main():
     ds = C("ui/detail/DetailScreen.kt")
     host = C(DETAIL_HOST)
     page = C("ui/detail/RecordDetailPage.kt")
-    sheet = C("ui/stats/DrillDownDialog.kt")
+    drill = C("ui/stats/StatsDrillScreen.kt")
     stats = C("ui/stats/StatsScreen.kt")
     acct = C("ui/assets/AccountDetailScreen.kt")
     virt = C("ui/virtual/VirtualBookScreen.kt")
@@ -54,14 +54,13 @@ def main():
             e.append("RecordDetailPage 被改动，缺：" + k)
 
     # ---- 正面：四处入口统一改名 ----
-    for name, text in [("StatsScreen", stats), ("AccountDetailScreen", acct),
-                       ("VirtualBookScreen", virt), ("DrillDownDialog", sheet),
-                       ("DetailScreen", ds)]:
+    for name, text in [("StatsDrillScreen", drill), ("AccountDetailScreen", acct),
+                       ("VirtualBookScreen", virt), ("DetailScreen", ds)]:
         if "onOpenRecord" not in text:
             e.append(name + " 未接 onOpenRecord")
-    for name, text in [("LedgerApp", app), ("StatsScreen", stats),
+    for name, text in [("LedgerApp", app), ("StatsDrillScreen", drill),
                        ("AccountDetailScreen", acct), ("VirtualBookScreen", virt),
-                       ("DrillDownDialog", sheet), ("DetailScreen", ds)]:
+                       ("DetailScreen", ds)]:
         if "onEditRecord" in text:
             e.append(name + " 残留 onEditRecord，仍直接打开编辑器")
 
