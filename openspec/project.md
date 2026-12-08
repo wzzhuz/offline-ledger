@@ -4528,3 +4528,59 @@ Requirement 按批次留痕，现行版本以 `scripts/version_contract.py` 单�
 `check_record_layout.py`（只读 `AccountSelectSheet.kt`），统计页漏网。
 本批按使用者拍板抽成「全仓所有模态 `ModalBottomSheet` MUST 跳过半屏态」
 通用契约 + 脚本遍历断言，零新增依赖（material3 已在用）、零改表（DB 16）。
+
+
+## 第 165 批（2026-12-07，v0.2.141）：全仓 ModalBottomSheet 跳过半屏态
+
+使用者真机反馈：统计页分类 TOP / 扇区下钻弹层，上划展开后系统返回手势
+**只退回半屏，要两次才关**。核查 `ui/stats/DrillDownDialog.kt:61`：
+
+```kotlin
+ModalBottomSheet(onDismissRequest = onDismiss)   // 未传 sheetState
+```
+
+壳是官方 `androidx.compose.material3.ModalBottomSheet`（Compose BOM
+2026.06.00，项目已在用），**不是自造组件、不需要任何新增实现库**。
+默认三态 `Hidden / PartiallyExpanded / Expanded` 下，展开后系统返回
+先 `partialExpand()`，第二次才 `hide()`；`StatsScreen.kt` 无 `BackHandler`。
+
+**同一组件同一 bug 本仓库修过一次**：第 85 批（v0.2.64）给
+`AccountSelectSheet.kt` 加了 `skipPartiallyExpanded = true`，并把
+「系统返回手势 SHALL 直接关闭」写进 `reporting-ui:2487–2547`。
+但那条 Requirement 作用域是「**账户选择器**」，`check_record_layout.py`
+只读 `AccountSelectSheet.kt`，`check_stats_merge.py` 只数「有 ModalBottomSheet 字样」，
+`category-stats:1215` 只要求「作唯一落点」——全仓 2 个调用点里统计页漏网。
+
+**按使用者 4 项拍板**：
+① `StatsDrillSheet` 传
+`sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)`
+（实现改动仅两行）；② 抽成 `reporting-ui` **全仓通用 Requirement**
+「所有模态 ModalBottomSheet MUST 跳过半屏态」，`category-stats:1215`
+MODIFIED 补一句遵守通用契约；③ 全仓审计写进遍历式静态契约
+`check_modal_sheet_dismiss.py`（逐个真实调用点断言，防第三个 sheet 再漏）；
+④ 出 `v0.2.141` 传坚果云。
+
+**不改**：`AccountSelectSheet.kt`（第 85 批已正确）、`StatsScreen.kt` 调用点、
+第 69 批「关闭」按钮、第 125 批点行编辑、第 161 批收支维度与下钻收口、
+统计口径 / 6 条聚合 SQL、4 Tab、表结构（DB 16）、备份 DTO / 全量 CSV、
+3 个既有活跃 change；零新增依赖 / 权限 / drawable / INTERNET。
+
+**行为变化**：弹层打开即接近全屏，「上划展开」这一步消失，不再有半屏预览
+（第 85 批在账户选择器上已接受同样代价）。
+
+**实施期两处勘误**（`design.md §9`）：通用 Requirement 实现轮只在 delta 里，
+脚本改为查「主 spec 或第 165 批 delta（活跃 / 归档任一）」；
+第 85 批 KDoc 注释里写了「MUST NOT 手写 NestedScrollConnection」，
+反面锚点改为只扫代码行避免误报。
+
+**发版**：[`f6aa4cf`](https://github.com/wzzhuz/offline-ledger/commit/f6aa4cf)
+（归档 + 四件套，CI 47972949254 全绿、1026 blob 一致）→
+[`38b1b38`](https://github.com/wzzhuz/offline-ledger/commit/38b1b38) 实现
+（push CI 47974692577 四步全绿）→ release 47975273899 全绿、坚果云上传 success。
+包 `offline-ledger-v0.2.141-release-38b1b381.apk`，3,821,788 B，
+SHA256 `37328d810a9bbfd6252e979209fa5eff676a7f401ed9951e8f8e8dd60b10e19b`。
+**零改表（DB 16），从 `v0.2.140` 可直接覆盖安装**；从 `v0.2.134`（DB 14）
+跳装仍会开库失败。包仍 debug 密钥签名，勿对外分发。
+
+真机 7 项仍留 `[ ]`；`align-drill-sheet-skip-partially-expanded` 尚未归档，
+验完说「可以归档」再把 3 份 delta 合入主 spec 并移入归档目录。
