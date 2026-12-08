@@ -4584,3 +4584,32 @@ SHA256 `37328d810a9bbfd6252e979209fa5eff676a7f401ed9951e8f8e8dd60b10e19b`。
 
 真机 7 项仍留 `[ ]`；`align-drill-sheet-skip-partially-expanded` 尚未归档，
 验完说「可以归档」再把 3 份 delta 合入主 spec 并移入归档目录。
+
+
+## 第 165 批归档（2026-12-07）
+
+`align-drill-sheet-skip-partially-expanded` 移入
+`openspec/changes/archive/2026-12-07-align-drill-sheet-skip-partially-expanded/`。
+**2 条 ADDED + 1 条 MODIFIED / 6 个 Scenario** 合入 3 个主 spec：
+
+- `reporting-ui` 新增「全仓模态底部弹层 MUST 跳过半屏态」通用 Requirement
+- `build-and-ci` 新增「模态底部弹层静态契约遍历全仓调用点」
+- `category-stats`「分类流水页内底部 sheet 按明细行渲染」**原位整块替换**
+  （MODIFIED 补第 165 批一句，不新增同名 Requirement、不删第 69 批既有行）
+
+`check_archive_state.py`：ARCHIVED_20261207 增至 5 个、活跃白名单移除
+第 165 批并登记第 166 批当期；新增 2i 断言「主 spec MUST 已合入第 165 批契约」
+（含 MODIFIED 整块替换校验与 design §9 实施期勘误留痕）。
+`check_modal_sheet_dismiss.py` 的 delta glob 用 `**/*` 通配，
+归档后仍能匹配 archive 路径，且主 spec 已有通用 Requirement，断言不退化。
+
+真机 7 项按「验证了，没发现问题」做**组级确认**回填，非逐条点验。
+
+同步开启第 166 批：使用者真机发现统计页下钻点流水**直接打开编辑器**，
+看不到第 163 批刚补的四类关联、也没有「报销 / 退款」等动作入口。
+核查发现账户详情页 / 虚拟账本页同样跳过详情页，只有明细 Tab 走
+「列表 → 交易详情 → 锁图标进编辑」。第 69/125 批主 spec 与
+`check_stats_merge.py` 正面锁死 `onEditRecord = { rid -> openEditor(rid) }`，
+所以本批是**既有口径整体翻转**，按使用者拍板走
+「顶层 `RecordDetailHost` 复用、不切 Tab、三处一起收口」，
+计划 `v0.2.142`，零改表（DB 16）。

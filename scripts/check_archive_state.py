@@ -17,7 +17,8 @@ ARCHIVED_20261206 = ["extend-icon-import-formats", "reuse-custom-icon-refs",
                      "add-screenshot-ocr-draft"]
 ARCHIVED_20261207 = ["allow-settlement-time-pick", "add-wallet-priority-offset",
                      "add-share-income-expense-switch",
-                     "add-gift-rebate-from-detail"]
+                     "add-gift-rebate-from-detail",
+                     "align-drill-sheet-skip-partially-expanded"]
 NAMES = ["add-discount-and-fee", "add-preset-category-sync", "add-record-tags",
          "complete-backup-payload", "detail-filter-and-transfer-edit",
          "detail-scope-and-record-page", "ff3-description-field",
@@ -43,14 +44,15 @@ def main():
     # 第 152/153 批两个 change 已于 2026-12-06 归档，白名单移除；
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
-    # 第 163/164 批 add-gift-rebate-from-detail 已于 2026-12-07 归档，白名单移除；
-    # 第 165 批 align-drill-sheet-skip-partially-expanded 为当期新建。
+    # 第 163/164 批 add-gift-rebate-from-detail、第 165 批
+    # align-drill-sheet-skip-partially-expanded 均已于 2026-12-07 归档，白名单移除；
+    # 第 166 批 open-record-detail-from-stats 为当期新建。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
-        "align-drill-sheet-skip-partially-expanded":
-            "第 165 批当期（全仓 ModalBottomSheet 跳过半屏态）",
+        "open-record-detail-from-stats":
+            "第 166 批当期（跨入口先查看再编辑）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
@@ -219,6 +221,26 @@ def main():
     if not (arch163 / "design.md").is_file() or "12.8 实施期勘误" not in (arch163 / "design.md").read_text(encoding="utf-8"):
         e.append("第 164 批 smart cast 勘误未随归档目录保留")
 
+    # ---- 2i. 第 165 批 MUST 已合入主 spec（防只挪目录不合并） ----
+    HDR165 = "## 第 165 批归档合并"
+    for mod, key in [
+        ("reporting-ui", "全仓模态底部弹层 MUST 跳过半屏态"),
+        ("reporting-ui", "系统返回键 / 侧滑返回手势 SHALL"),
+        ("build-and-ci", "模态底部弹层静态契约遍历全仓调用点"),
+        ("build-and-ci", "check_modal_sheet_dismiss.py"),
+    ]:
+        t = (BASE / "openspec/specs" / mod / "spec.md").read_text(encoding="utf-8")
+        if HDR165 not in t or key not in t:
+            e.append("主 spec 未合入第 165 批契约：" + mod + " / " + key[:20])
+    cs165 = (BASE / "openspec/specs/category-stats/spec.md").read_text(encoding="utf-8")
+    if "该 `ModalBottomSheet` SHALL 传" not in cs165 or "第 165 批补充" not in cs165:
+        e.append("category-stats MODIFIED 未整块替换（缺第 165 批补充）")
+    if cs165.count("### Requirement: 分类流水页内底部 sheet 按明细行渲染") != 1:
+        e.append("category-stats 同名 Requirement 重复或缺失")
+    arch165 = CH / "archive" / "2026-12-07-align-drill-sheet-skip-partially-expanded"
+    if not (arch165 / "design.md").is_file() or "## 9. 实施期勘误" not in (arch165 / "design.md").read_text(encoding="utf-8"):
+        e.append("第 165 批实施期勘误未随归档目录保留")
+
     # ---- 3. 主 spec 无重复 Requirement 标题 ----
     import collections
     for p in sorted((BASE / "openspec/specs").glob("*/spec.md")):
@@ -276,8 +298,8 @@ def main():
         for x in e:
             print("  - " + x)
         return 1
-    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+4 / "
-          "第150/151/152/153/154-156/157-158-161/163-164批已合入主 spec / "
+    print("check_archive_state: PASS（活跃仅当期 4 个 / 归档 17+3+3+5 / "
+          "第150/151/152/153/154-156/157-158-161/163-164/165批已合入主 spec / "
           "封存契约与启用文档齐 / 主 spec 零重复标题 / 脚本零残留活跃路径 / "
           "C 5.4 契约在 / 双 workflow）")
     return 0

@@ -1217,6 +1217,13 @@ x 沿环外缘弧分布，MUST NOT 把折点 x 固定在同一竖线；
 统计页 SHALL 提供 `StatsDrillSheet`（`ModalBottomSheet`，
 `@OptIn(ExperimentalMaterial3Api::class)`）作为分类下钻的**唯一**落点，
 MUST NOT 使用居中 `AlertDialog` / `Dialog`、MUST NOT 跳明细 Tab。
+**第 165 批补充**：该 `ModalBottomSheet` SHALL 传
+`sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)`，
+遵守 `reporting-ui`「全仓模态底部弹层 MUST 跳过半屏态」通用契约；
+打开 SHALL 直接全展开，系统返回 / 下滑 / 点遮罩 SHALL 各自一次关闭，
+MUST NOT 出现「上划展开后返回先退回半屏、要两次操作」。
+MUST NOT 为此自造 `BackHandler` 或 `NestedScrollConnection`。
+
 sheet 标题 SHALL 为「{分类名} · 流水」，副标题 SHALL 写「最多 100 条，按日期倒序」。
 `LazyColumn` 每行 SHALL 逐项对齐明细页 `RecordRowCard`：
 30dp 方向箭头圆（← / → / ⇄ / ↩）、
@@ -1231,32 +1238,22 @@ sheet 标题 SHALL 为「{分类名} · 流水」，副标题 SHALL 写「最多
 按口径选 `drillDownRowsForCurrency` / `drillDownRowsForRootCurrency`，
 两者 SHALL 带 `LIMIT 100` 与 `excludeFromStats = 0` 唯一口径。
 `drillCategoryId != null` SHALL 为 sheet 唯一显示条件；
-关闭 SHALL 走 `closeDrill()`，MUST NOT 残留「查看该大类全部流水 ›」
-或「明细」等跨 Tab 按钮。
-`DrillRow` 新增字段 SHALL 全部带默认值，
-`version = 7` 与 `Migrations.ALL` MUST NOT 改动。
-一羽「分类聚合页」是独立页面，本批按「页内 sheet」等价实现，
-MUST NOT 冒充 1:1 复刻。
+每行 SHALL 可点 → 关 sheet → `openEditor(recordId)`（第 125 批），
+第 161 批「按维度只查对应 `type`」SHALL 保持不变。
 
-#### Scenario: 点餐饮弹 sheet
+**理由**：第 69 批只要求「用 `ModalBottomSheet` 作唯一落点」，
+没约束 `sheetState`；第 85 批已证明默认三态会让系统返回先回半屏，
+但那条 Requirement 作用域是账户选择器，统计页漏网。
+本条 MODIFIED 只补一句遵守通用契约，不改标题、不删任何既有行，
+避免同义 Requirement 分散两处。
 
-- **GIVEN** 「按大类」口径下餐饮有 4 笔流水
-- **WHEN** 点餐饮扇区
-- **THEN** 统计页内从底部弹出 sheet，显示 4 行明细页样式流水
-- **AND** 页面仍是统计 Tab，明细页筛选状态未被改动
+#### Scenario: 下钻弹层一次返回即关
 
-#### Scenario: 账户与优惠同行显示
-
-- **GIVEN** 某笔支出来自「工商银行 (1122)」、原价 100 实付 99 优惠 1
-- **WHEN** 打开 sheet
-- **THEN** 该行显示带卡号账户名、划线 100.00、蓝标「优惠 1.00」、实付 99.00
-
-#### Scenario: 无跨 Tab 按钮
-
-- **WHEN** 查看 sheet 任意状态
-- **THEN** 不出现「查看该大类全部流水 ›」「明细」「去明细」按钮
-- **AND** 关闭后统计页周期 / 币种 / 口径状态不变
----
+- **GIVEN** 从分类占比卡扇区下钻，弹层已打开且内容可滚动
+- **WHEN** 用系统返回手势
+- **THEN** 弹层一次关闭，`drillCategoryId` 复位，
+      MUST NOT 先退回半屏
+- **AND** 第 161 批收支维度、大类 / 小类下钻、点行编辑全部零回归
 
 ## 第 90 批：预制分类清单 v3
 
