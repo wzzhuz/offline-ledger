@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +59,16 @@ fun StatsDrillSheet(
     onEditRecord: (Long) -> Unit = {},
     onDismiss: () -> Unit = { vm.closeDrill() }
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // 第 165 批：遵守「全仓模态底部弹层 MUST 跳过半屏态」通用契约。
+    // 默认三态（Hidden / PartiallyExpanded / Expanded）下，展开后系统返回
+    // 先 partialExpand() 回半屏、第二次才 hide()；叠加内部 LazyColumn
+    // 嵌套滚动会出现「一上一下」拉扯。第 85 批在账户选择器已修同型 bug，
+    // 本处是全仓 2 个调用点里唯一漏网的。
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

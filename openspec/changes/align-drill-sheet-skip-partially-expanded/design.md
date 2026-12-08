@@ -130,3 +130,13 @@ ModalBottomSheet(
 打开即全屏、系统返回 1 次、下滑 1 次、点遮罩 1 次、
 点「关闭」按钮 1 次、点行仍打开编辑器、账户选择器零回归。
 CI 全绿不替代真机手势与嵌套滚动交接观感。
+
+
+## 9. 实施期勘误：通用 Requirement 的查找范围
+
+`design.md §5` 原写「`reporting-ui` **主 spec** 含通用 Requirement 标题」。
+实现轮核查发现：按 OpenSpec 归档流程，第 165 批 delta 要等真机验证后
+「可以归档」才合入主 spec，实现轮直接断言主 spec 会立刻假红。
+`check_modal_sheet_dismiss.py` 改为查「主 spec **或** 第 165 批 delta
+（活跃 / 归档目录任一）」，`category-stats` 的 `skipPartiallyExpanded`
+口径同法。归档轮合入主 spec 后，两条断言依然成立，不需要改脚本。
