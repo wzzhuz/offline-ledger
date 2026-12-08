@@ -23,34 +23,34 @@
 
 ## 3. 实现：VM 提升 + 独立页
 
-- [ ] 3.1 新建 `ui/stats/StatsDrillScreen.kt`，`DrillRecordRow` 整块搬入
-- [ ] 3.2 删除 `ui/stats/DrillDownDialog.kt`
-- [ ] 3.3 `StatsScreen` 签名加 `vm: StatsViewModel` / `onOpenDrill`，
+- [x] 3.1 新建 `ui/stats/StatsDrillScreen.kt`，`DrillRecordRow` 整块搬入
+- [x] 3.2 删除 `ui/stats/DrillDownDialog.kt`
+- [x] 3.3 `StatsScreen` 签名加 `vm: StatsViewModel` / `onOpenDrill`，
       删内部 `viewModel(...)` 与 sheet 挂载块
-- [ ] 3.4 `openAt(i)` 改为 `vm.openSliceRows(...); onOpenDrill()`
-- [ ] 3.5 `LedgerApp` 提升 `statsVm`、`composable("stats")` 传参、
+- [x] 3.4 `openAt(i)` 改为 `vm.openSliceRows(...); onOpenDrill()`
+- [x] 3.5 `LedgerApp` 提升 `statsVm`、`composable("stats")` 传参、
       新增 `composable("stats-category-drill")`
-- [ ] 3.6 独立页 `BackHandler { vm.closeDrill(); onBack() }`，
+- [x] 3.6 独立页 `BackHandler { vm.closeDrill(); onBack() }`，
       点行回调 MUST NOT 调 `closeDrill()`
-- [ ] 3.7 `MAIN_ROUTES` 零改动（新路由天然不在其中）
+- [x] 3.7 `MAIN_ROUTES` 零改动（新路由天然不在其中）
 
 ## 4. 静态契约（12 处）
 
-- [ ] 4.1 `check_stats_merge.py` §5 / §9b 整体翻转
-- [ ] 4.2 `check_modal_sheet_dismiss.py` 调用点数量断言放宽、加反面
-- [ ] 4.3 `check_record_detail_entry.py` 读取路径改到 `StatsDrillScreen.kt`
-- [ ] 4.4 `check_archive_state.py` 新增 2k 轻量检查
-- [ ] 4.5 新增 `check_stats_drill_page.py` 挂双 workflow
-- [ ] 4.6 版本 `0.2.143`（`version_contract.py` 单一真相）
+- [x] 4.1 `check_stats_merge.py` §5 / §9b 整体翻转
+- [x] 4.2 `check_modal_sheet_dismiss.py` 调用点数量断言放宽、加反面
+- [x] 4.3 `check_record_detail_entry.py` 读取路径改到 `StatsDrillScreen.kt`
+- [x] 4.4 `check_archive_state.py` 新增 2k 轻量检查
+- [x] 4.5 新增 `check_stats_drill_page.py` 挂双 workflow
+- [x] 4.6 版本 `0.2.143`（`version_contract.py` 单一真相）
 
 ## 5. 校验与发版
 
-- [ ] 5.1 本地全量 `scripts/check_*.py` 零失败
-- [ ] 5.2 push 后按 commit sha 用 Trees API 逐文件比对远端 blob 一致
-- [ ] 5.3 push CI 静态 / 单测 / Debug / Release lintVital 四步全绿
-- [ ] 5.4 workflow_dispatch 触发 release：静态 / 单测 / R8 / 整理产物 /
+- [x] 5.1 本地全量 `scripts/check_*.py` 零失败
+- [x] 5.2 push 后按 commit sha 用 Trees API 逐文件比对远端 blob 一致
+- [x] 5.3 push CI 静态 / 单测 / Debug / Release lintVital 四步全绿
+- [x] 5.4 workflow_dispatch 触发 release：静态 / 单测 / R8 / 整理产物 /
       签名核对 / 建 tag `v0.2.143` / **坚果云上传** 全 success
-- [ ] 5.5 回填包体、SHA256、run id、坚果云路径与 tasks 勾选
+- [x] 5.5 回填包体、SHA256、run id、坚果云路径与 tasks 勾选
 
 ## 6. 真机（留白，8 项见 `docs/真机验收待确认清单.md` 第 167 批）
 
@@ -70,3 +70,28 @@
 - 不跳明细 Tab、不注入 `DetailViewModel`、不加「去明细」按钮
 - 不动 3 个既有活跃 change、不改表 / 备份 DTO / 全量 CSV
 - 不引入新依赖 / 权限 / drawable / INTERNET / 实验性 TopAppBar
+
+
+## 8. 发版留痕（2026-12-07，v0.2.143）
+
+- [x] 8.1 第 166 批归档 + 第 167 批四件套 + 实现合并提交
+      [`205cb2e`](https://github.com/wzzhuz/offline-ledger/commit/205cb2e)
+- [x] 8.2 **首轮 CI 真编译失败** `48005752841`：
+      `CategoryShareCard` 漏传 `onOpenDrill`（`Unresolved reference`）；
+      [`fbfb511`](https://github.com/wzzhuz/offline-ledger/commit/fbfb511)
+      修参数传递，复跑 `48006351334` 静态 / 单测 / Debug / lintVital 四步全绿
+- [x] 8.3 release [`48006969461`](https://github.com/wzzhuz/offline-ledger/actions/runs/48006969461)
+      success：静态 / 单测 / R8 / 整理产物 / 签名核对 / 上传 Release APK /
+      建 tag `v0.2.143` / **上传到坚果云** 全 success
+- [x] 8.4 包 `offline-ledger-v0.2.143-release-fbfb5116.apk`，**3,821,788 B**（3.7M），
+      SHA256 `b42b7456474269ff9c9bc86f52ebc2426b99cfbba7685f69a3443122e5e3286d`；
+      坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- [x] 8.5 Release body 走 `release.yml` else 分支，自动带出
+      「零改表、可直接覆盖安装」+「DB 14 跳装提醒」，模板零改动
+- [x] 8.6 本地全量 `scripts/check_*.py` **零失败**；版本 `0.2.143`、
+      `AppDatabase.version` 保持 16、`Migrations.ALL` 空
+- [x] 8.7 实施期勘误（`design §9`）共 6 条：KDoc 自误报、
+      `onOpenRecord` 参数收紧、`DrillRecordRow` 整块搬移、
+      第 165 批契约收窄但主 spec 归档轮才改、双 VM 真编译确认、
+      `CategoryShareCard` 漏传参数
+- [x] 8.8 真机 8 项（含第 166 批未组级确认的另 8 项）仍留 `[ ]`

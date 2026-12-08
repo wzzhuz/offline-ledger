@@ -225,3 +225,23 @@ CI 全绿不替代真机返回栈与手势观感。
 `viewModel(factory = ledgerFactory(context) { ... })` 创建。
 `viewModel()` 按 VM 类型取实例，两者类型不同，理论上不冲突；
 但静态脚本只能锁字面锚点，**必须由 push CI 的 Debug / Release 真编译确认**。
+
+
+### 9.6 CI 真编译抓出 `CategoryShareCard` 漏传 `onOpenDrill`
+
+首轮 push CI `48005752841` 挂在 `compileDebugKotlin`：
+`StatsScreen.kt:500 Unresolved reference 'onOpenDrill'`。
+根因是点扇区的 `openAt(i)` 定义在 `CategoryShareCard` 这个独立 composable 里，
+而本批只给 `StatsScreen` 函数签名加了 `onOpenDrill`，
+`CategoryShareCard(state, vm)` 没接这个参数，作用域里取不到。
+本地全量 `check_*.py` 是文本锚点检查，读不出 Kotlin 作用域，因此零失败。
+
+**修法**：`CategoryShareCard` 增 `onOpenDrill: () -> Unit = {}` 参数，
+`StatsScreen` 调用处改 `CategoryShareCard(state = state, vm = vm, onOpenDrill = onOpenDrill)`。
+`fbfb511` 推送后 CI `48006351334` 静态 / 单测 / Debug APK / Release lintVital
+四步全绿，**Kotlin 真编译通过**，也顺带验证了 §9.5 那一条
+（两个不同类型 VM 在 `LedgerApp` 共存无冲突）。
+
+**教训**：给顶层 Screen 加回调时 MUST 全仓扫「谁真正调用了它」，
+尤其是拆出去的 private composable；静态契约只能锁字面量，
+真编译这一步不可省。

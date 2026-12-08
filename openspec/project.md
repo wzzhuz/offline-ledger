@@ -4674,3 +4674,49 @@ NavHost 一直停在 `stats`，所以回统计页是对的——缺的是「列�
 中央记账按钮自动隐藏），删掉统计页 `ModalBottomSheet` 壳改独立全屏页，
 点行 MUST NOT `closeDrill()`，返回栈变 `统计 → 分类流水 → 详情`。
 计划 `v0.2.143`，零改表（DB 16）。
+
+
+## 第 167 批（2026-12-07，v0.2.143）：分类流水改独立导航页
+
+使用者真机发现：从统计页分类流水的交易详情按返回，**直接回统计页、
+不回分类列表**。根因两层 —— ① `StatsDrillSheet` 是 `ModalBottomSheet`、
+不在 NavHost 返回栈（第 69 批「页内 sheet 唯一落点」）；② 点行时
+`onDismiss()` → `vm.closeDrill()` 清空 `drillCategoryId` / `drillRows`
+（第 125 批口径）。顶层 `RecordDetailHost` 关闭只置 `detailRecordId = null`，
+NavHost 一直停在 `stats`，所以回统计页并非详情页做错，缺的是「列表」这一层路由。
+
+**按使用者 5 项拍板**：① `StatsViewModel` 提升到 Activity 作用域
+（`statsVm`，与 `composable("stats")` / `composable("stats-category-drill")`
+共享同一实例，两条 `LIMIT 100` SQL 零改动）；② 新路由不在 `MAIN_ROUTES`，
+底部 4 Tab 与中央记账按钮自动隐藏；③ 点行 MUST NOT `closeDrill()`，
+返回列表仍在；④ 先归档第 166 批再写第 167 批四件套；⑤ 出 `v0.2.143`。
+特别指令「写完四件套之后直接继续后续任务，不用停下来」——本批跳过过目门禁，
+连续执行到出包与回填。
+
+**实现**：新建 `ui/stats/StatsDrillScreen.kt`（独立页 +
+`DrillRecordRow` **整块搬入、函数体 0 行改动**），删 `DrillDownDialog.kt`；
+`StatsScreen` 改接收 `vm` / `onOpenDrill`、删内部 VM 与 sheet 挂载；
+`LedgerApp` 提升 `statsVm`、新增路由。
+返回栈由 `RecordDetailHost`（LIFO 优先）→ 独立页 `BackHandler` →
+NavHost pop 三层承担，`RecordDetailHost` / `RecordDetailPage.kt` **零改动**。
+
+**契约整体翻转 12 处**：`check_stats_merge.py` §5/§9b、
+`check_modal_sheet_dismiss.py` 调用点 `>=2`→`>=1` 并加统计页反面、
+`check_record_detail_entry.py` 读取路径改到新文件、
+`check_archive_state.py` 新增 2k、新增 `check_stats_drill_page.py` 挂双 workflow、
+3 份 delta（1 REMOVED + 4 ADDED/MODIFIED）、双 workflow。
+第 165 批通用契约**不废**，适用范围收窄为账户选择器；
+主 spec 按流程归档轮才合入，本轮仍是第 165/166 批原文。
+
+**校验**：合并提交 `205cb2e` 首轮 CI `48005752841` 真编译失败
+（`CategoryShareCard` 漏传 `onOpenDrill`），`fbfb511` 修复后
+`48006351334` 静态 / 单测 / Debug APK / Release lintVital 四步全绿；
+release `48006969461` 全绿、坚果云上传 success。
+包 `offline-ledger-v0.2.143-release-fbfb5116.apk`，3,821,788 B，
+SHA256 `b42b7456474269ff9c9bc86f52ebc2426b99cfbba7685f69a3443122e5e3286d`。
+**零改表（DB 16），从 `v0.2.142` 可直接覆盖安装**；从 `v0.2.134`（DB 14）
+跳装仍会开库失败。包仍 debug 密钥签名，勿对外分发。
+
+第 166 批归档时**未做组级确认**（只确认「分类流水 → 交易详情」通路成立），
+真机 8 项 + 第 166 批另 8 项全部留白。`stats-category-drill-as-page`
+尚未归档，验完说「可以归档」再合 3 份 delta 并移入归档目录。
