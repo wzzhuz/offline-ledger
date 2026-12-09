@@ -55,6 +55,16 @@ def main():
               "recordRowsByIds(ids)", "RecordListRowCard("]:
         if k not in period: e.append("账单周期明细页缺: " + k[:44])
 
+    # 第 168 批真机回归：列表 MUST 让出高度给页脚，MUST NOT 把页脚挤出屏幕。
+    for name, txt in [("统计独立页", drill), ("账户全量页", allp), ("账单周期明细页", period)]:
+        i = txt.find("LazyColumn(")
+        if i < 0 or "weight(1f)" not in txt[i:i + 260]:
+            e.append(name + " LazyColumn MUST 带 weight(1f)（页脚被挤出的回归）")
+    if "LaunchedEffect(state.drillPage)" not in drill:
+        e.append("统计独立页翻页 MUST 回到列表顶部")
+    if "LaunchedEffect(page)" not in allp:
+        e.append("账户全量页翻页 MUST 回到列表顶部")
+
     # ---- 正面：路由与区间口径 ----
     for k in ['composable("account-records/{accountId}")',
               'composable("billing-period-records/{accountId}/{yearMonth}")',

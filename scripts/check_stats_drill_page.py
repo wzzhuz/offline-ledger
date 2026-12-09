@@ -89,6 +89,14 @@ def main():
     if '共 $totalCount 条' not in C("ui/components/RecordListFooter.kt"):
         e.append("公共页脚缺「共 N 条」文案")
 
+    # 第 168 批真机回归：三个流水页的 LazyColumn MUST 带 weight(1f)，
+    # 否则 Column 里 LazyColumn 吃满剩余高度，分页页脚被挤出屏幕。
+    i = drill.find("LazyColumn(")
+    if i < 0 or "weight(1f)" not in drill[i:i + 260]:
+        e.append("分类流水独立页 LazyColumn MUST 带 weight(1f)（否则页脚被挤出）")
+    if "LaunchedEffect(state.drillPage)" not in drill:
+        e.append("分类流水独立页翻页 MUST 回到列表顶部")
+
     # ---- 正面：StatsScreen 薄壳 ----
     for k in ["vm: StatsViewModel", "onOpenDrill", "vm.openSliceRows"]:
         if k not in stats:

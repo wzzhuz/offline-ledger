@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,10 +49,13 @@ fun AccountRecordsScreen(
     val accountDao = remember { LedgerDi.entryPoint(context).accountDao() }
     var page by remember { mutableStateOf(0) }
     var total by remember { mutableStateOf(0L) }
+    val listState = rememberLazyListState()
     val name by produceState(initialValue = "", accountId) {
         value = accountDao.byId(accountId)?.name ?: "账户"
     }
     LaunchedEffect(refreshTick) { if (refreshTick > 0) page = 0 }
+    // 第 168 批真机回归：翻页 MUST 回到列表顶部。
+    LaunchedEffect(page) { listState.animateScrollToItem(0) }
     val rows by produceState(initialValue = emptyList<RecordRow>(), accountId, page, refreshTick) {
         total = dao.accountRecordsCount(accountId)
         value = dao.accountRecordsPaged(accountId, 100, page * 100)
@@ -75,7 +79,7 @@ fun AccountRecordsScreen(
                 .padding(pad)
                 .padding(horizontal = 16.dp)
         ) {
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 items(rows, key = { it.id }) { r ->
                     RecordListRowCard(
                         row = r.toListRow(),

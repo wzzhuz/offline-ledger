@@ -84,6 +84,12 @@ fun StatsDrillScreen(
         if (refreshTick > 0) vm.reload()
     }
 
+    // 第 168 批真机回归：翻页后 MUST 回到列表顶部，否则点「下一页」
+    // 仍停在上一页的滚动位置，看起来像没换页、也容易划过头。
+    LaunchedEffect(state.drillPage) {
+        listState.animateScrollToItem(0)
+    }
+
     // 独立页返回：清掉下钻状态并回统计页。详情页的 BackHandler 注册更晚，
     // 会先消费一次返回关掉自己，本 Handler 才接管，故「先回列表、再回统计」。
     BackHandler {
@@ -130,9 +136,14 @@ fun StatsDrillScreen(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
+                // 第 168 批真机回归：Column 里的 LazyColumn MUST 带 weight(1f)。
+                // 否则它会吃掉全部剩余高度，把后面的空态与分页页脚挤出屏幕，
+                // 表现为「账户页有分页、统计页底部没有分页跳转」。
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 8.dp)
                 ) {
                     items(state.drillRows, key = { it.id }) { r ->
                         // 第 167 批：MUST NOT 在这里清空下钻状态或关闭页面，

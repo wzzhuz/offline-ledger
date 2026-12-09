@@ -86,3 +86,20 @@
   改指向公共组件；三个 billing 脚本与新守护脚本的 `yearMonth BETWEEN` 反面断言
   改为先剥注释，避免 KDoc 留痕自伤。
 - **真机 8 项仍留 `[ ]`**，CI 全绿不替代真机观感。
+
+## 10. 真机反馈（2026-12-09）与回归修正
+
+- **8.2 不通过**：使用者真机「从账户页跳转的流水有分页，从统计页跳转的流水
+  没有分页，底部没有分页跳转」。**8.1 / 8.3~8.7 未逐条给结论，仍留 `[ ]`**。
+- 根因：`StatsDrillScreen` 把 `LazyColumn` 直接放进 `Column` 却**没加
+  `Modifier.weight(1f)`**，Compose 会让 LazyColumn 吃掉全部剩余高度，
+  把后面的空态文案与 `RecordListFooter` 挤出屏幕（不是 COUNT / OFFSET 失效）。
+  `AccountRecordsScreen` / `BillingPeriodRecordsScreen` 都带了 `weight(1f)`，
+  所以「账户页有分页、统计页没有」恰好吻合三处写法差异。
+- 修正：统计独立页 LazyColumn 补 `weight(1f)`；两个分页页补
+  `LaunchedEffect(page/drillPage) { listState.animateScrollToItem(0) }`，
+  翻页不再停在上一页的滚动位置。
+- 守护：`check_stats_drill_page.py` / `check_record_list_pages.py` 新增
+  「三个流水页 LazyColumn MUST 带 weight(1f)」+「翻页 MUST 回顶」断言，
+  防止同一回归再次以别的形式回来。
+- 8.2 保持 `[ ]`，待新包装机重验「按年下钻翻到 101 条以后页脚数字正确」。

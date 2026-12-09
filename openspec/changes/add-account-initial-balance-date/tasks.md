@@ -35,11 +35,11 @@
 
 ## 4. 发版（实施轮）
 
-- [ ] 4.1 `versionName` → `0.2.147`
-- [ ] 4.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
-- [ ] 4.3 release R8 / 签名核对 / 建 tag / **坚果云上传** 全 success
-- [ ] 4.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕
-- [ ] 4.5 Release body 写明「装前导出备份、卸载重装再导入，覆盖安装会开库失败」
+- [x] 4.1 `versionName` → `0.2.147`
+- [x] 4.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
+- [x] 4.3 release R8 / 签名核对 / 建 tag / **坚果云上传** 全 success
+- [x] 4.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕
+- [x] 4.5 Release body 写明「装前导出备份、卸载重装再导入，覆盖安装会开库失败」
 
 ## 5. 真机（留白，组级确认由使用者给）
 
@@ -49,3 +49,29 @@
 - [ ] 5.4 卸载重装导入后冷启动正常
 - [ ] 5.5 日期选择器在表单里不挤、不与其它 picker 抢层级
 - [ ] 5.6 第 168 批公共列表页零回归
+
+## 6. 发版留痕（v0.2.147，改表 DB 16→17）
+
+- push CI [`48231438784`](https://github.com/wzzhuz/offline-ledger/actions/runs/48231438784)
+  静态 / 单测 / Debug APK / Release lintVital 四步 success（Kotlin 真编译通过）
+- **第一次 release [`48240841494`](https://github.com/wzzhuz/offline-ledger/actions/runs/48240841494)
+  失败**：静态 / 单测 / Release APK 全 success，但「创建 tag 并发布 Release」步骤
+  failure → tag 未生成、坚果云 skipped、Release 未创建。发布步骤问题，非代码回归。
+- 同轮修正：`release.yml` 安装提示模板原来只认 `v0.2.135 / 0.2.139 / 0.2.138`，
+  `v0.2.147` 会落进 else 写成「可直接覆盖安装」——改表批次这么写会导致
+  真机覆盖后开库失败。已补 DB 16→17 分支（装前导出备份 / 卸载重装再导入），
+  并加进 `check_initial_balance_date.py` 守护断言。
+- 重跑 release [`48242247505`](https://github.com/wzzhuz/offline-ledger/actions/runs/48242247505)
+  基于修正后 HEAD `e217732`，静态 / 单测 / R8 / 签名核对 / 建 tag / **坚果云上传** 全 success。
+- 产物 `offline-ledger-v0.2.147-release-e2177320.apk`，**3,838,176 B**
+- SHA256 `4862e0f05c4827f83a6d67118e4ebe6afd72018d142e1d46edfe5d26f4165363`
+- 坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- Release body 已正确写明改表卸载重装提示（复核通过，无需 PATCH）。
+- **真机 5.1~5.6 仍留 `[ ]`**：使用者本轮给的是第 168 批流水页反馈，
+  起算日字段与旧备份 / CSV 往返尚未逐项确认。
+
+## 7. 第 168 批真机回归修正（随本批代码带出）
+
+统计分类流水独立页页脚被 `LazyColumn` 挤出屏幕，详见
+`openspec/changes/unify-record-list-pages/tasks.md` §10。
+本批同时补了翻页回顶与两条守护断言；纯 UI 修正、零改表、DB 仍 17。
