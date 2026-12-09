@@ -4832,3 +4832,26 @@ SHA256 `478f51db150c6bcfe28f36fee6a51e35fe37610b2a1f57830e5772ffab4d4546`。
 `check_archive_state.py` 白名单移除、新增 2k「主 spec MUST 已合入第 167 批」10 条锚点、
 2i 由「页内 sheet 补充」翻成「REMOVED 不残留 + 收窄附注」。
 本轮不出包、不升版本，坚果云最新仍是 `v0.2.145`。
+
+## 第 168 批（v0.2.146）流水列表公共化 / 分页 / 账户与账单周期独立页
+
+使用者一段时间真机后提 5 条易用性问题，核查确认是同一架构缺口：
+流水列表能力散在 4 处、两套 DAO 投影（`RecordRow` / `DrillRow`）、
+两套渲染（`RecordRowCard` / `DrillRecordRow`）、只有明细 Tab 有分页。
+
+本批抽 `RecordListRow` + `RecordListRowCard(showDate)` 单一渲染出口，
+**不合并两套 DAO 投影**（边界处 `toListRow()` 一次性转换，与第 167 批
+边界归一化同构）；收口统计独立页、账户内嵌 10 条、账户全量独立页、
+账单周期某期明细页，明细 Tab 零改动（二期迁移登记）。
+两条下钻 SQL 加 `OFFSET :offset` + `COUNT(*)`，页脚「第 x/y 页 · 共 N 条」；
+环图 / 中心合计 / 两套 `checkTotals` 仍走全量聚合 SQL，零改动。
+账户「查看全部」改 `account-records/{id}` 独立页，MUST NOT 再
+`filterByAccount` / `navigate("detail")`；账单周期整期卡可点，
+逐笔集合来自 `load()` 已按 `period.contains` 精筛的 `detailIds`，
+MUST NOT 按自然月区间重算。
+
+零改表（DB 16），`v0.2.146` 从 `v0.2.145` 可直接覆盖安装。
+push CI `48228252317`、release `48228920779` 全绿，坚果云上传未跳过，
+APK 3,838,172 B / SHA256 `40627d6b15851815b639b029704d35484950adebc596f4ce01b21e03610007b5`。
+真机 8 项留白，第 168 批仍未归档；第 169 批（改表 16→17，账户期初余额起算日）
+单独出 `v0.2.147`，装前 MUST 导出备份、卸载重装再导入。
