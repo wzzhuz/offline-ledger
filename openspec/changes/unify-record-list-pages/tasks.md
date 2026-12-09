@@ -1,0 +1,71 @@
+# Tasks：第 168 批（零改表 DB 16）
+
+> 使用者拍板 6 项：① 拆两批，本批零改表先出；② 公共 `RecordListPage` 收口统计独立页 /
+> 账户全量页 / 账单周期明细 / 账户内嵌 10 条，**明细 Tab 二期迁移**；
+> ③ 页脚「上一页/下一页 + 第 x/y 页 + 共 N 条」；④ 期初字段按第 169 批处理；
+> ⑤ 账单周期点整期卡片进公共独立页；⑥ 两批各出包传坚果云。
+> 第 4 条另经「日期 vs 完整时间戳」对比，确认 `initialBalanceDate: Int?`（第 169 批）。
+> **本轮停在过目门禁**：四件套写完推送，业务代码一行没动、没出包。
+
+## 1. 四件套
+
+- [x] 1.1 `proposal.md` / `design.md` / 3 份 delta / `tasks.md`
+- [x] 1.2 `check_archive_state.py` 当前活跃白名单登记第 168 / 169 两批
+- [x] 1.3 本地全量 `check_*.py` 零失败（四件套阶段不改业务脚本）
+
+## 2. 公共组件（实现轮）
+
+- [ ] 2.1 新建 `ui/components/RecordListRow.kt`：`RecordListRow` + 两个 `toListRow()` 扩展
+- [ ] 2.2 新建 `ui/components/RecordListRowCard.kt`：单一渲染出口，`showDate` 参数
+- [ ] 2.3 统计独立页删 `DrillRecordRow`，改调公共组件（`showDate = true`）
+- [ ] 2.4 账户内嵌 10 条改调公共组件（`showDate = true`），解决「没有日期」
+- [ ] 2.5 明细 Tab **零改动**，§9 登记二期迁移
+
+## 3. 分页（实现轮）
+
+- [ ] 3.1 两条 `drillDownRowsFor*Currency` 加 `offset: Int` 与 `OFFSET :offset`
+- [ ] 3.2 新增 `COUNT(*)` SQL，WHERE 与下钻 SQL 逐字一致（含 `IS NULL` 分支）
+- [ ] 3.3 `StatsViewModel` 加 `drillPage` / `drillTotalCount`；`accountRecords` 加 Paged 版本
+- [ ] 3.4 页脚「上一页 / 第 x/y 页 · 共 N 条 / 下一页」；首页末页禁用
+- [ ] 3.5 `reload()` 写操作后 `drillPage` 归 0 再查；`PullToRefreshBox` 零改动
+- [ ] 3.6 环图 / 中心合计 / `checkTotals` / 排行卡仍走全量聚合，**零改动**
+
+## 4. 账户全量独立页（实现轮）
+
+- [ ] 4.1 新路由 `account-records/{accountId}`，不在 `MAIN_ROUTES`
+- [ ] 4.2 `onViewAllRecords` → `onOpenAllRecords`，删 `filterByAccount` + `navigate("detail")`
+- [ ] 4.3 新页调 Paged 查询 + 页脚，关闭回账户详情页
+- [ ] 4.4 `RecordDetailHost` 顶层零改动
+
+## 5. 账单周期明细（实现轮）
+
+- [ ] 5.1 整期卡片 `clickable`，新路由 `billing-period-records/{accountId}`
+- [ ] 5.2 复用 `period.contains(localDate, timestamp)` 精筛，MUST NOT 按 yearMonth 重算
+- [ ] 5.3 逐笔合计 = 卡片金额（分期摊入单独一行，不混进流水）
+- [ ] 5.4 `billingCutoffHour` / 时间线区间零改动
+
+## 6. 静态契约（实施轮）
+
+- [ ] 6.1 `check_stats_drill_page.py` 文案锚点 + `:53`/`:101` 的 `DrillRecordRow` 正面锚点翻转，新增三处接入锁
+- [ ] 6.2 `check_stats_merge.py` §5/§9b 加 OFFSET 断言、`:191` 的 `DrillRecordRow` 锚点同步翻转；`check_uncategorized_drill.py` 加 OFFSET 正面断言
+- [ ] 6.3 `check_account_detail_ia.py` / 三个 billing 脚本补契约
+- [ ] 6.4 新增 `check_record_list_pages.py` 挂 `build.yml` + `release.yml`
+- [ ] 6.5 本地全量 `check_*.py` 零失败
+
+## 7. 发版（实施轮）
+
+- [ ] 7.1 `versionName` → `0.2.146`（`check_version_single_source.py` 单一真相）
+- [ ] 7.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
+- [ ] 7.3 release R8 / 签名核对 / 建 tag / **坚果云上传** 全 success
+- [ ] 7.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕
+- [ ] 7.5 Release body 写明「从 `v0.2.134`（DB 14）跳装会开库失败」
+
+## 8. 真机（留白，组级确认由使用者给）
+
+- [ ] 8.1 账户内嵌 10 条与全量页每行有日期
+- [ ] 8.2 按年下钻翻到 101 条以后，页脚数字正确
+- [ ] 8.3 账户「查看全部」关闭回账户页，不回明细 Tab
+- [ ] 8.4 账单周期点整期卡逐笔合计与卡上一致
+- [ ] 8.5 统计环图 / 两套合计 / 收支维度零回归
+- [ ] 8.6 页脚点击区、跨月区间日期显示、下拉刷新与分页手势不抢
+- [ ] 8.7 旧备份 / 全量 CSV 往返、覆盖安装冷启动零回归
