@@ -103,3 +103,22 @@
   「三个流水页 LazyColumn MUST 带 weight(1f)」+「翻页 MUST 回顶」断言，
   防止同一回归再次以别的形式回来。
 - 8.2 保持 `[ ]`，待新包装机重验「按年下钻翻到 101 条以后页脚数字正确」。
+
+## 11. 发版留痕（v0.2.148，第 168 批真机回归修正）
+
+- 版本 `0.2.148`：`app/build.gradle.kts` 与 `scripts/version_contract.py`
+  两处单一真相同步；零改表（DB 仍 17）。
+- 实现与修正 commit `d7ebc57`（7 文件）→ 版本 commit `ae6036a`（2 文件）。
+- push CI [`48253146552`](https://github.com/wzzhuz/offline-ledger/actions/runs/48253146552)
+  （修正）/ [`48269602924`](https://github.com/wzzhuz/offline-ledger/actions/runs/48269602924)
+  （升版本）均静态 / 单测 / Debug APK / Release lintVital 四步 success。
+- release [`48270819173`](https://github.com/wzzhuz/offline-ledger/actions/runs/48270819173)
+  静态 / 单测 / R8 / 签名核对 / 建 tag / **坚果云上传** 全 success，一次通过。
+- 产物 `offline-ledger-v0.2.148-release-ae6036a9.apk`，**3,838,172 B**
+- SHA256 `ed8486d5ce20a5e4db273d092715b5cba073a128710d2ce9726cceb8cf992b4d`
+- 坚果云 `/my-apps/offline-ledger-releases/` 同名文件
+- Release body 落「本批零改表：可直接覆盖安装」+ DB 14 跳装提醒，口径正确。
+- **8.2 仍保持 `[ ]`**，待使用者装 `v0.2.148` 重验「按年下钻翻到 101 条以后、
+  页脚数字正确、统计页底部能看到分页跳转」；8.1 / 8.3~8.7 仍留白不勾。
+- 滚动定位方案（日期/月份吸顶、位置浮标、快速滚动条、回到顶部按钮）经
+  使用者评估后**全部撤下不做**，本批不引入任何新组件或新依赖。
