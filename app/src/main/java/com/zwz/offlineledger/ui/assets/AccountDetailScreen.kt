@@ -49,7 +49,8 @@ import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.core.time.RecordTimeText
 import com.zwz.offlineledger.data.local.dao.RecordBriefRow
-import com.zwz.offlineledger.ui.components.RecordRowCard
+import com.zwz.offlineledger.ui.components.RecordListRowCard
+import com.zwz.offlineledger.ui.components.toListRow
 import com.zwz.offlineledger.ui.components.formatCents
 import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.ledgerFactory
@@ -65,7 +66,7 @@ import kotlinx.coroutines.launch
  * - 1A：分期活跃笔用卡片（进度条 + 交易名 + 主信息），次级字段展开才显示；
  *   已完成笔用紧凑表格式一行、默认折叠，给「清理已完成」一键入口。
  * - 2A：分期卡片按 recordId 单独反查交易摘要，MUST NOT 依赖内嵌流水 LIMIT；
- *   内嵌流水缩到最近 10 条并复用共用 `RecordRowCard`，「查看全部」置顶。
+ *   内嵌流水缩到最近 10 条并复用共用 `RecordListRowCard`，「查看全部」置顶。
  * - 4A：只用现成的 linkedRecordCount / adjustments / lastReconciledAt / 分期推算值，
  *   MUST NOT 新增按账户月度聚合 SQL。
  */
@@ -75,8 +76,8 @@ fun AccountDetailScreen(
     onBack: () -> Unit,
     /** 逐笔分期「编辑」跳到那笔流水，复用记一笔编辑态的分期设置。 */
     onOpenRecord: (Long) -> Unit = {},
-    /** 查看全部流水：id / 显示名 / 币种 → LedgerApp 调 detailVm.filterByAccount。 */
-    onViewAllRecords: (Long, String, String) -> Unit = { _, _, _ -> },
+    /** 第 168 批：查看全部流水 → 独立页 `account-records/{id}`，与明细 Tab 解耦。 */
+    onOpenAllRecords: (Long) -> Unit = {},
     /** 任何写操作后通知资产页刷新（refreshTick +1）。 */
     onChanged: () -> Unit = {},
     /** 第 113 批 4A：命名不撞「对账」（余额校准），独立历史账单页入口。 */
@@ -193,9 +194,7 @@ fun AccountDetailScreen(
                     DropdownMenuItem(text = { Text("查看全部流水") },
                         onClick = {
                             menu = false
-                            if (acc != null) onViewAllRecords(
-                                accountId, title, acc.currencyCode
-                            )
+                            if (acc != null) onOpenAllRecords(accountId)
                         })
                 }
             }
@@ -290,7 +289,7 @@ fun AccountDetailScreen(
                         }
                         // 2A：查看全量置顶，解开内嵌 10 条上限。
                         TextButton(onClick = {
-                            onViewAllRecords(accountId, title, acc.currencyCode)
+                            onOpenAllRecords(accountId)
                         }) { Text("查看全部流水 ›") }
                     }
                 }
@@ -440,7 +439,7 @@ fun AccountDetailScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle("账户专属流水", "最近 ${state.records.size} 条", Modifier.weight(1f))
                             TextButton(onClick = {
-                                onViewAllRecords(accountId, title, acc.currencyCode)
+                                onOpenAllRecords(accountId)
                             }) { Text("查看全部 ›") }
                         }
                         if (state.records.isEmpty()) {
@@ -451,8 +450,12 @@ fun AccountDetailScreen(
                 if (state.records.isNotEmpty()) {
                     items(state.records, key = { it.id }) { r ->
                         SectionCard(contentPadding = 0.dp) {
-                            // 2A：复用明细页同一份 RecordRowCard，不再自绘三列精简行。
-                            RecordRowCard(row = r, onClick = { onOpenRecord(r.id) })
+                            // 第 168 批：公共单一渲染出口，showDate=true 补上日期便于对账。
+                            RecordListRowCard(
+                                row = r.toListRow(),
+                                showDate = true,
+                                onClick = { onOpenRecord(r.id) }
+                            )
                         }
                     }
                 }

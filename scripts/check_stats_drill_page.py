@@ -33,6 +33,7 @@ def main():
     app = C("ui/LedgerApp.kt")
     stats = C("ui/stats/StatsScreen.kt")
     drill = C("ui/stats/StatsDrillScreen.kt")
+    dao = C("data/local/dao/RecordDao.kt")
     vm = C("ui/stats/StatsViewModel.kt")
     db = C("data/local/AppDatabase.kt")
 
@@ -50,9 +51,10 @@ def main():
 
     # ---- 正面：独立页形态 ----
     for k in ["fun StatsDrillScreen(", "BackHandler {", "vm.closeDrill()",
-              "onOpenRecord(id)", "rememberLazyListState", "DrillRecordRow",
+              "onOpenRecord(r.id)", "rememberLazyListState", "RecordListRowCard(",
+              "RecordListFooter(", "totalCount = state.drillTotalCount",
               "statusBarsPadding", "Icons.Filled.ArrowBack",
-              '"最多显示 100 条，按日期倒序"', '"该范围内没有符合条件的流水"']:
+              '"该范围内没有符合条件的流水"']:
         if k not in drill:
             e.append("StatsDrillScreen 缺独立页锚点：" + k)
 
@@ -78,6 +80,14 @@ def main():
     # 单一真相：MUST NOT 另写一套本地 isRefreshing state
     if "mutableStateOf(false)" in code_only(drill) and "isRefreshing by remember" in drill:
         e.append("独立页 MUST NOT 另写本地 isRefreshing，直接绑 state.loading")
+    # ---- 第 168 批：分页 ----
+    for k in ["LIMIT :limit OFFSET :offset", "drillDownCountForCurrency",
+              "drillDownCountForRootCurrency", "drillPage = 0",
+              "drillTotalCount = total", "fun drillNextPage()", "fun drillPrevPage()"]:
+        if k not in vm and k not in dao:
+            e.append("分页缺锚点：" + k[:46])
+    if '共 $totalCount 条' not in C("ui/components/RecordListFooter.kt"):
+        e.append("公共页脚缺「共 N 条」文案")
 
     # ---- 正面：StatsScreen 薄壳 ----
     for k in ["vm: StatsViewModel", "onOpenDrill", "vm.openSliceRows"]:
@@ -98,7 +108,7 @@ def main():
     if (SRC / "ui/stats/DrillDownDialog.kt").exists():
         e.append("DrillDownDialog.kt MUST 删除（独立页语义）")
     # 点行回调里 MUST NOT closeDrill()（整段 onOpenRecord 附近 400 字符内）
-    i = drill.find("DrillRecordRow(r) { id ->")
+    i = drill.find("RecordListRowCard(")
     if i < 0:
         e.append("独立页点行回调丢失")
     elif "closeDrill()" in drill[i:i + 400]:

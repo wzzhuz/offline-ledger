@@ -170,10 +170,10 @@ def main():
               "InstallmentMath.periodBillingDate(plan, 1)", "currentLocalDate",
               "账户专属流水", "查看全部流水", "DropdownMenu(",
               "Text(\"余额调整\")", "Text(\"编辑账户\")", "Text(\"删除账户\"",
-              "onViewAllRecords", "ReconcileDialog(",
+              "onOpenAllRecords", "ReconcileDialog(",
               "SectionCard", "SectionTitle", "ActivePlanCard", "DonePlanRow",
               "PlanProgressBar", "pruneCompleted", "isCompleted", "清理已完成",
-              "已完成（", "loadPlanBriefs", "RecordRowCard"]:
+              "已完成（", "loadPlanBriefs", "RecordListRowCard"]:
         if k not in detail:
             e.append("账户详情页缺: " + k)
     for k in ['Text("上移")', 'Text("下移")', "DialogProperties(",
@@ -218,8 +218,8 @@ def main():
     app = read(MAIN + "ui/LedgerApp.kt")
     for k in ["composable(\"account-detail/{accountId}\")", "AccountDetailScreen(",
               "onOpenDetail = { id -> navController.navigate(\"account-detail/$id\") }",
-              "onViewAllRecords = { aid, name, currency ->",
-              "DetailFilterLauncher.forAccount(detailVm, aid, name, currency)"]:
+              "onOpenAllRecords = { aid ->",
+              'composable("account-records/{accountId}")']:
         if k not in app:
             e.append("LedgerApp 缺: " + k)
     launcher = read(MAIN + "ui/detail/DetailFilterLauncher.kt")

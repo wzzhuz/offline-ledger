@@ -42,13 +42,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.zwz.offlineledger.ui.assets.AccountIconManageScreen
 import com.zwz.offlineledger.ui.assets.AccountDetailScreen
+import com.zwz.offlineledger.ui.assets.AccountRecordsScreen
+import com.zwz.offlineledger.ui.assets.BillingPeriodRecordsScreen
+import com.zwz.offlineledger.ui.assets.BillingHistoryViewModel
 import com.zwz.offlineledger.ui.assets.BillingHistoryScreen
 import com.zwz.offlineledger.ui.assets.BillingRuleHistoryScreen
 import com.zwz.offlineledger.ui.assets.AccountQuickSortScreen
 import com.zwz.offlineledger.ui.assets.AssetsScreen
 import com.zwz.offlineledger.ui.budget.BudgetManagerScreen
 import com.zwz.offlineledger.ui.detail.DetailScreen
-import com.zwz.offlineledger.ui.detail.DetailFilterLauncher
 import com.zwz.offlineledger.ui.detail.DetailViewModel
 import com.zwz.offlineledger.ui.detail.RecordDetailHost
 import com.zwz.offlineledger.ui.record.RecordEditorDialog
@@ -65,6 +67,7 @@ import com.zwz.offlineledger.ui.settings.SecuritySettingsScreen
 import com.zwz.offlineledger.ui.settings.AboutScreen
 import com.zwz.offlineledger.ui.settings.AboutDetailScreen
 import com.zwz.offlineledger.core.AppFacts
+import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.BuildConfig
 import com.zwz.offlineledger.ui.settings.SettingsScreen
 import com.zwz.offlineledger.ui.settings.SnapshotSettingsScreen
@@ -127,6 +130,13 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
     val statsVm: StatsViewModel = viewModel(
         factory = ledgerFactory(context) { ep ->
             StatsViewModel(ep.recordDao(), ep.categoryDao(), ep.budgetDao(), ep.accountDao())
+        }
+    )
+    /** 第 168 批：账单周期历史页与某期明细页共享同一实例，
+     *  period 区间（含日切 / 时间线）MUST NOT 塞进路由串重算。 */
+    val billingVm: BillingHistoryViewModel = viewModel(
+        factory = ledgerFactory(context) { ep ->
+            BillingHistoryViewModel(ep.accountDao(), ep.recordDao(), LedgerPrefs(context))
         }
     )
     val detailListState = rememberLazyListState()
@@ -247,10 +257,9 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                     accountId = id,
                     onBack = { goBack() },
                     onOpenRecord = { rid -> openRecordDetail(rid) },
-                    onViewAllRecords = { aid, name, currency ->
-                        // 4A：走唯一筛选出口，MUST NOT 把跨 Tab 注入散回 LedgerApp。
-                        DetailFilterLauncher.forAccount(detailVm, aid, name, currency)
-                        navController.navigate("detail") { launchSingleTop = true }
+                    onOpenAllRecords = { aid ->
+                        // 第 168 批：独立页，MUST NOT 调 filterByAccount / navigate("detail")。
+                        navController.navigate("account-records/$aid")
                     },
                     onChanged = { refreshTick += 1 },
                     onOpenBillingHistory = { aid -> navController.navigate("billing-history/$aid") },
@@ -262,8 +271,32 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
                 val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
                 BillingHistoryScreen(
                     accountId = id,
+                    vm = billingVm,
                     onBack = { goBack() },
-                    onOpenBillingRules = { aid -> navController.navigate("billing-rules/$aid") }
+                    onOpenBillingRules = { aid -> navController.navigate("billing-rules/$aid") },
+                    onOpenPeriod = { ym ->
+                        navController.navigate("billing-period-records/$id/$ym")
+                    }
+                )
+            }
+            // 第 168 批：账户全量流水独立页，与明细 Tab 解耦。
+            composable("account-records/{accountId}") { entry ->
+                val aid = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
+                AccountRecordsScreen(
+                    accountId = aid,
+                    refreshTick = refreshTick,
+                    onBack = { goBack() },
+                    onOpenRecord = { rid -> openRecordDetail(rid) }
+                )
+            }
+            // 第 168 批：账单周期某期逐笔明细，不在 MAIN_ROUTES。
+            composable("billing-period-records/{accountId}/{yearMonth}") { entry ->
+                val ym = entry.arguments?.getString("yearMonth")?.toIntOrNull() ?: 0
+                BillingPeriodRecordsScreen(
+                    vm = billingVm,
+                    yearMonth = ym,
+                    onBack = { goBack() },
+                    onOpenRecord = { rid -> openRecordDetail(rid) }
                 )
             }
             // 第 117 批 3A：账单规则时间线管理页（显式添加变更，不自动封存）。

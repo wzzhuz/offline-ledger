@@ -105,6 +105,8 @@ def main():
             e.append("下钻 %s 仍 IN 两种 type" % fn)
         if "LIMIT :limit" not in qq or "excludeFromStats = 0" not in qq:
             e.append("下钻 %s 丢 LIMIT / 唯一口径" % fn)
+        if "OFFSET :offset" not in qq:
+            e.append("下钻 %s 缺 OFFSET（第 168 批分页）" % fn)
     if "typeFilter: String" not in dao:
         e.append("下钻 DAO 缺 typeFilter 形参")
     for k in ["s.shareDimension.type"]:

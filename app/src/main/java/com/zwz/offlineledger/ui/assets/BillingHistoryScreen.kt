@@ -77,7 +77,9 @@ data class BillingHistoryRow(
     val amountCents: Long,
     val recordCount: Int,
     val installmentCents: Long,
-    val shiftedToNext: List<BillingShifted> = emptyList()
+    val shiftedToNext: List<BillingShifted> = emptyList(),
+    /** 第 168 批：该期已按 `period.contains` 精筛的逐笔 id，供独立明细页取行。 */
+    val detailIds: List<Long> = emptyList()
 )
 
 data class BillingHistoryState(
@@ -153,7 +155,8 @@ class BillingHistoryViewModel(
                     amountCents = records.sumOf { it.amountCents } + installment,
                     recordCount = records.size,
                     installmentCents = installment,
-                    shiftedToNext = shifted
+                    shiftedToNext = shifted,
+                    detailIds = records.map { it.id }
                 )
             }.filter { it.amountCents > 0L || it.recordCount > 0 || it.shiftedToNext.isNotEmpty() }
             _state.value = BillingHistoryState(name, cfg, rows, true)
@@ -164,15 +167,11 @@ class BillingHistoryViewModel(
 @Composable
 fun BillingHistoryScreen(
     accountId: Long,
+    vm: BillingHistoryViewModel,
     onBack: () -> Unit,
-    onOpenBillingRules: (Long) -> Unit = {}
+    onOpenBillingRules: (Long) -> Unit = {},
+    onOpenPeriod: (Int) -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val vm: BillingHistoryViewModel = viewModel(
-        factory = ledgerFactory(context) { ep ->
-            BillingHistoryViewModel(ep.accountDao(), ep.recordDao(), LedgerPrefs(context))
-        }
-    )
     LaunchedEffect(accountId) { vm.load(accountId) }
     val state by vm.state.collectAsState()
     var showShifted by remember { mutableStateOf(false) }
@@ -324,6 +323,7 @@ fun BillingHistoryScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable { onOpenPeriod(row.period.yearMonth) }
                             .background(LedgerColors.CardSurface, RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically

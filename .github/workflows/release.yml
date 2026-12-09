@@ -92,6 +92,7 @@ jobs:
           python3 scripts/check_docs_consistency.py
           python3 scripts/check_transaction_annotations.py
           python3 scripts/check_stat_rules.py
+          python3 scripts/check_record_list_pages.py
           python3 scripts/check_workflow_syntax.py
           python3 scripts/check_installment.py
           python3 scripts/check_account_detail_ia.py

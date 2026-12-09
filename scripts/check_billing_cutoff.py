@@ -20,6 +20,19 @@ def main():
     vm = read(MAIN + "ui/assets/AssetsViewModel.kt")
     assets = read(MAIN + "ui/assets/AssetsScreen.kt")
     hist = read(MAIN + "ui/assets/BillingHistoryScreen.kt")
+    # 第 168 批：整期卡可点 + 逐笔集合来自 period.contains 精筛
+    for k in ["detailIds = records.map { it.id }", "onOpenPeriod",
+              "clickable { onOpenPeriod("]:
+        if k not in hist: e.append("历史账单页缺第 168 批锚点: " + k[:40])
+    period_page = read(MAIN + "ui/assets/BillingPeriodRecordsScreen.kt")
+    for k in ["detailIds", "recordRowsByIds(ids)", "BillingPeriodRecordsScreen("]:
+        if k not in period_page: e.append("账单周期明细页缺: " + k[:40])
+    period_code = "\n".join(
+        l for l in period_page.splitlines()
+        if not l.lstrip().startswith(("//", "*", "/*"))
+    )
+    if "yearMonth BETWEEN" in period_code:
+        e.append("账单周期明细 MUST NOT 按 yearMonth 重算")
     detail = read(MAIN + "ui/assets/AccountDetailScreen.kt")
     facts = read(MAIN + "core/AppFacts.kt")
     test = read("app/src/test/java/com/zwz/offlineledger/core/BillingCycleTest.kt")

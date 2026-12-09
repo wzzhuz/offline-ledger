@@ -85,6 +85,9 @@ data class StatsUiState(
     /** 第 167 批真机修复：当前下钻是大类还是小类，供 reload 后重查选哪条 SQL。 */
     val drillIsRoot: Boolean = false,
     val drillRows: List<DrillRow> = emptyList(),
+    /** 第 168 批：分类下钻分页。pageSize 固定 100，总数只供页脚显示。 */
+    val drillPage: Int = 0,
+    val drillTotalCount: Long = 0L,
     /** 第 13 批：洞察总结卡与 Top5 排行。 */
     val recordCount: Int = 0,
     val averageCents: Long = 0L,
@@ -233,12 +236,16 @@ class StatsViewModel(
         viewModelScope.launch {
             val name = categoryName(categoryId)
             val rows = recordDao.drillDownRowsForCurrency(
-                from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+                from, to, categoryId, 100, 0, s.currencyCode, s.shareDimension.type
+            )
+            val total = recordDao.drillDownCountForCurrency(
+                from, to, categoryId, s.currencyCode, s.shareDimension.type
             )
             _state.value = _state.value.copy(
                 drillTarget = if (categoryId == null) DrillTarget.Uncategorized
                 else DrillTarget.Category(categoryId),
-                drillCategoryName = name, drillIsRoot = false, drillRows = rows
+                drillCategoryName = name, drillIsRoot = false, drillRows = rows,
+                drillPage = 0, drillTotalCount = total
             )
         }
     }
@@ -258,37 +265,82 @@ class StatsViewModel(
         viewModelScope.launch {
             val rows = if (isRoot) {
                 recordDao.drillDownRowsForRootCurrency(
-                    from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+                    from, to, categoryId, 100, 0, s.currencyCode, s.shareDimension.type
                 )
             } else {
                 recordDao.drillDownRowsForCurrency(
-                    from, to, categoryId, 100, s.currencyCode, s.shareDimension.type
+                    from, to, categoryId, 100, 0, s.currencyCode, s.shareDimension.type
+                )
+            }
+            val total = if (isRoot) {
+                recordDao.drillDownCountForRootCurrency(
+                    from, to, categoryId, s.currencyCode, s.shareDimension.type
+                )
+            } else {
+                recordDao.drillDownCountForCurrency(
+                    from, to, categoryId, s.currencyCode, s.shareDimension.type
                 )
             }
             _state.value = _state.value.copy(
                 drillRootId = null, drillChildren = emptyList(),
                 drillTarget = target, drillCategoryName = displayName,
-                drillIsRoot = isRoot, drillRows = rows
+                drillIsRoot = isRoot, drillRows = rows,
+                drillPage = 0, drillTotalCount = total
             )
         }
     }
 
     fun backToChildren() {
         _state.value = _state.value.copy(
-            drillTarget = DrillTarget.None, drillIsRoot = false, drillRows = emptyList()
+            drillTarget = DrillTarget.None, drillIsRoot = false, drillRows = emptyList(),
+            drillPage = 0, drillTotalCount = 0L
         )
     }
 
     fun closeDrill() {
         _state.value = _state.value.copy(
             drillRootId = null, drillTarget = DrillTarget.None, drillIsRoot = false,
-            drillChildren = emptyList(), drillRows = emptyList()
+            drillChildren = emptyList(), drillRows = emptyList(),
+            drillPage = 0, drillTotalCount = 0L
         )
+    }
+
+    /** 第 168 批：翻页只重查当前页，MUST NOT 动环图 / 中心合计 / 两套 checkTotals。 */
+    fun drillNextPage() = drillGoPage(1)
+    fun drillPrevPage() = drillGoPage(-1)
+
+    private fun drillGoPage(delta: Int) {
+        val s = _state.value
+        if (s.drillTarget is DrillTarget.None) return
+        val maxPage = if (s.drillTotalCount <= 0L) 0
+        else ((s.drillTotalCount - 1) / 100).toInt()
+        val next = (s.drillPage + delta).coerceIn(0, maxPage)
+        if (next == s.drillPage) return
+        viewModelScope.launch {
+            val (from, to) = range(s)
+            val cid: Long? = when (val target = s.drillTarget) {
+                is DrillTarget.Category -> target.id
+                DrillTarget.Uncategorized -> null
+                DrillTarget.None -> return@launch
+            }
+            val rows = if (s.drillIsRoot) {
+                recordDao.drillDownRowsForRootCurrency(
+                    from, to, cid, 100, next * 100, s.currencyCode, s.shareDimension.type
+                )
+            } else {
+                recordDao.drillDownRowsForCurrency(
+                    from, to, cid, 100, next * 100, s.currencyCode, s.shareDimension.type
+                )
+            }
+            if (_state.value.drillTarget != s.drillTarget) return@launch
+            _state.value = _state.value.copy(drillRows = rows, drillPage = next)
+        }
     }
 
     fun reload() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true)
+            // 第 168 批：写操作后刷新 MUST 回第 1 页，否则停在旧页看到过期数据。
+            _state.value = _state.value.copy(loading = true, drillPage = 0)
 
             // 活跃账户的币种去重；若当前选中币种已不存在则回落到第一个。
             val currencies = accountDao.all().filter { !it.isArchived }
@@ -648,15 +700,26 @@ class StatsViewModel(
         val (from, to) = range(s)
         val rows = if (s.drillIsRoot) {
             recordDao.drillDownRowsForRootCurrency(
-                from, to, cid, 100, s.currencyCode, s.shareDimension.type
+                from, to, cid, 100, 0, s.currencyCode, s.shareDimension.type
             )
         } else {
             recordDao.drillDownRowsForCurrency(
-                from, to, cid, 100, s.currencyCode, s.shareDimension.type
+                from, to, cid, 100, 0, s.currencyCode, s.shareDimension.type
+            )
+        }
+        val total = if (s.drillIsRoot) {
+            recordDao.drillDownCountForRootCurrency(
+                from, to, cid, s.currencyCode, s.shareDimension.type
+            )
+        } else {
+            recordDao.drillDownCountForCurrency(
+                from, to, cid, s.currencyCode, s.shareDimension.type
             )
         }
         if (_state.value.drillTarget != target) return
-        _state.value = _state.value.copy(drillRows = rows)
+        _state.value = _state.value.copy(
+            drillRows = rows, drillPage = 0, drillTotalCount = total
+        )
     }
 
     /** 第 44 批：复用 StatsDrillRange 的单一出口，换算回 YYYYMM 区间。 */

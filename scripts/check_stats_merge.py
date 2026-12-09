@@ -188,10 +188,17 @@ def main():
         errors.append("绘制半径与点击命中半径未同源")
 
     # 5. 第 167 批：分类流水独立页 + 明细行样式（整块搬移，样式零改动）
-    for key in ("StatsDrillScreen(", "DrillRecordRow", "accountLabel", "signedAmount",
-                "TextDecoration.LineThrough", "优惠", "手续费", "BackHandler",
-                "rememberLazyListState", "statusBarsPadding", "vm.closeDrill()",
-                "onOpenRecord(id)"):
+    # 第 168 批：行样式收口到公共组件，独立页只锁壳与分页出口。
+    card = read("ui/components/RecordListRowCard.kt")
+    for key in ("fun RecordListRowCard(", "showDate: Boolean", "accountLabel",
+                "signedAmount", "TextDecoration.LineThrough", "优惠", "手续费",
+                "TagChips(", "未分类", "MonthRange.dateLabel"):
+        if key not in card:
+            errors.append("公共流水行缺要素: " + key)
+    for key in ("StatsDrillScreen(", "RecordListRowCard(", "RecordListFooter(",
+                "BackHandler", "rememberLazyListState", "statusBarsPadding",
+                "vm.closeDrill()", "onOpenRecord(r.id)", "drillNextPage()",
+                "drillPrevPage()"):
         if key not in sheet:
             errors.append("分类流水独立页缺要素: " + key)
     # 第 155 / 167 批教训：KDoc 里写「取代页内 ModalBottomSheet」是留痕说明，
@@ -238,6 +245,8 @@ def main():
         q = dao[dao.rfind("@Query", 0, i):i]
         if "excludeFromStats = 0" not in q or "LIMIT :limit" not in q:
             errors.append("下钻查询丢唯一口径或 LIMIT: " + fn)
+        if fn != "drillDownRows" and "OFFSET :offset" not in q:
+            errors.append("下钻查询缺 OFFSET（第 168 批分页）: " + fn)
     if "openSliceRows" not in vm:
         errors.append("StatsViewModel 缺 openSliceRows")
 
@@ -284,7 +293,8 @@ def main():
                 '"每日收支趋势"', '"近 5 年收支趋势"'):
         if key in stats:
             errors.append("第 125 批已删的冗余文案回归: " + key)
-    if "clickable { onClick(r.id) }" not in sheet or "onOpenRecord" not in sheet:
+    # 第 168 批：行渲染收口到公共组件，点击回调仍在独立页。
+    if "onClick = { onOpenRecord(r.id) }" not in sheet or "RecordListRowCard(" not in sheet:
         errors.append("分类流水独立页未接行点击回调")
     if "onOpenRecord = { rid -> openRecordDetail(rid) }" not in ledger:
         errors.append("LedgerApp 未把下钻行接到顶层详情页宿主")

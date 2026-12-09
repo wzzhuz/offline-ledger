@@ -23,7 +23,8 @@ def main():
     if "已完成（" not in d: e.append("已完成 MUST 默认折叠")
     if "briefTitle" not in d: e.append("分期卡片 MUST 显示交易名")
     # 2A 流水缩量 + 共用组件
-    if "RecordRowCard(row = r" not in d: e.append("最近流水 MUST 复用共用 RecordRowCard")
+    if "RecordListRowCard(" not in d or "r.toListRow()" not in d:
+        e.append("最近流水 MUST 复用公共 RecordListRowCard（第 168 批）")
     if "最近 ${state.records.size} 条" not in d: e.append("最近流水 MUST 显示条数")
     if "最近 200 条" in d: e.append("MUST NOT 残留 200 条内嵌")
     # 3A 边界：清理只动 active、不碰回收站配套串

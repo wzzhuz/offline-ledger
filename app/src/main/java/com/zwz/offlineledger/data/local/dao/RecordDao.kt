@@ -667,13 +667,86 @@ interface RecordDao {
      * 第 167 批：`categoryId == null` 表示「未分类」，走 `r.categoryId IS NULL`；
      * 真实流水存的是 NULL，MUST NOT 用 `= 0` 查（0 是 DAO 投影的隐式兜底）。
      */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:categoryId IS NULL AND r.categoryId IS NULL) OR r.categoryId = :categoryId) AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
-    suspend fun drillDownRowsForCurrency(fromYm: Int, toYm: Int, categoryId: Long?, limit: Int, currencyCode: String, typeFilter: String): List<DrillRow>
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:categoryId IS NULL AND r.categoryId IS NULL) OR r.categoryId = :categoryId) AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit OFFSET :offset")
+    suspend fun drillDownRowsForCurrency(fromYm: Int, toYm: Int, categoryId: Long?, limit: Int, offset: Int, currencyCode: String, typeFilter: String): List<DrillRow>
 
     /** 第 69 批：按大类下钻（该大类下全部二级流水），口径与 LIMIT 同上。
      *  第 167 批：`rootId == null` 表示「未分类」，走 `r.rootCategoryId IS NULL`。 */
-    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:rootId IS NULL AND r.rootCategoryId IS NULL) OR r.rootCategoryId = :rootId) AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit")
-    suspend fun drillDownRowsForRootCurrency(fromYm: Int, toYm: Int, rootId: Long?, limit: Int, currencyCode: String, typeFilter: String): List<DrillRow>
+    @Query("SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents, r.localDate AS localDate, r.note AS note, r.timestamp AS timestamp, r.counterparty AS counterparty, r.description AS description, r.discountCents AS discountCents, r.feeCents AS feeCents, c.name AS categoryName, c.colorHex AS categoryColorHex, fa.name AS fromAccountName, fa.cardLast4 AS fromAccountLast4, ta.name AS toAccountName, ta.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN categories c ON r.categoryId = c.id LEFT JOIN accounts fa ON r.fromAccountId = fa.id LEFT JOIN accounts ta ON r.toAccountId = ta.id WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:rootId IS NULL AND r.rootCategoryId IS NULL) OR r.rootCategoryId = :rootId) AND r.currencyCode = :currencyCode ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT :limit OFFSET :offset")
+    suspend fun drillDownRowsForRootCurrency(fromYm: Int, toYm: Int, rootId: Long?, limit: Int, offset: Int, currencyCode: String, typeFilter: String): List<DrillRow>
+
+    /** 第 168 批：页脚「共 N 条」。WHERE MUST 与两条下钻 SQL 逐字一致，
+     *  只用于列表分页，MUST NOT 写进环图 / 中心合计 / 任何统计聚合。 */
+    @Query("SELECT COUNT(*) FROM records r WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:categoryId IS NULL AND r.categoryId IS NULL) OR r.categoryId = :categoryId) AND r.currencyCode = :currencyCode")
+    suspend fun drillDownCountForCurrency(fromYm: Int, toYm: Int, categoryId: Long?, currencyCode: String, typeFilter: String): Long
+
+    @Query("SELECT COUNT(*) FROM records r WHERE r.type = :typeFilter AND r.excludeFromStats = 0 AND r.yearMonth BETWEEN :fromYm AND :toYm AND ((:rootId IS NULL AND r.rootCategoryId IS NULL) OR r.rootCategoryId = :rootId) AND r.currencyCode = :currencyCode")
+    suspend fun drillDownCountForRootCurrency(fromYm: Int, toYm: Int, rootId: Long?, currencyCode: String, typeFilter: String): Long
+
+    /** 第 168 批：账户全量流水独立页分页查询，与 `accountRecords` 同投影同排序。 */
+    @Query(
+        """
+        SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
+               r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
+               r.timestamp AS timestamp, r.localDate AS localDate,
+               r.yearMonth AS yearMonth, r.note AS note,
+               r.excludeFromStats AS excludeFromStats,
+               COALESCE(r.counterparty, '') AS counterparty,
+               COALESCE(r.importSource, '') AS importSource,
+               COALESCE(r.sourceId, '') AS sourceId,
+               COALESCE(r.description, '') AS description,
+               r.discountCents AS discountCents, r.feeCents AS feeCents,
+               COALESCE((SELECT GROUP_CONCAT(t.name, ',') FROM record_tags rt
+                          JOIN tags t ON t.id = rt.tagId
+                         WHERE rt.recordId = r.id), '') AS tagNames,
+               c.name AS categoryName, c.colorHex AS categoryColorHex,
+               fa.name AS fromAccountName, ta.name AS toAccountName,
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+          FROM records r
+          LEFT JOIN categories c ON r.categoryId = c.id
+          LEFT JOIN accounts fa ON r.fromAccountId = fa.id
+          LEFT JOIN accounts ta ON r.toAccountId = ta.id
+         WHERE (r.fromAccountId = :accountId OR r.toAccountId = :accountId)
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
+         LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun accountRecordsPaged(accountId: Long, limit: Int, offset: Int): List<RecordRow>
+
+    @Query("SELECT COUNT(*) FROM records WHERE (fromAccountId = :accountId OR toAccountId = :accountId)")
+    suspend fun accountRecordsCount(accountId: Long): Long
+
+    /** 第 168 批：账单周期某期逐笔明细。集合来自 load() 已按
+     *  `period.contains` 精筛过的 id，MUST NOT 按 yearMonth 重算。 */
+    @Query(
+        """
+        SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
+               r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
+               r.timestamp AS timestamp, r.localDate AS localDate,
+               r.yearMonth AS yearMonth, r.note AS note,
+               r.excludeFromStats AS excludeFromStats,
+               COALESCE(r.counterparty, '') AS counterparty,
+               COALESCE(r.importSource, '') AS importSource,
+               COALESCE(r.sourceId, '') AS sourceId,
+               COALESCE(r.description, '') AS description,
+               r.discountCents AS discountCents, r.feeCents AS feeCents,
+               COALESCE((SELECT GROUP_CONCAT(t.name, ',') FROM record_tags rt
+                          JOIN tags t ON t.id = rt.tagId
+                         WHERE rt.recordId = r.id), '') AS tagNames,
+               c.name AS categoryName, c.colorHex AS categoryColorHex,
+               fa.name AS fromAccountName, ta.name AS toAccountName,
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+          FROM records r
+          LEFT JOIN categories c ON r.categoryId = c.id
+          LEFT JOIN accounts fa ON r.fromAccountId = fa.id
+          LEFT JOIN accounts ta ON r.toAccountId = ta.id
+         WHERE r.id IN (:ids)
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
+        """
+    )
+    suspend fun recordRowsByIds(ids: List<Long>): List<RecordRow>
 
     @Query("SELECT rootCategoryId AS categoryId, SUM(amountCents) AS totalCents FROM records WHERE type = 'SETTLEMENT' AND excludeFromStats = 0 AND yearMonth BETWEEN :fromYm AND :toYm AND currencyCode = :currencyCode GROUP BY rootCategoryId")
     suspend fun settlementByRootForCurrency(fromYm: Int, toYm: Int, currencyCode: String): List<CategoryTotalRow>

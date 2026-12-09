@@ -88,8 +88,9 @@ def main():
     # ---- 正面：点扇区不再吞掉 null；明细行文案；图例 null 分支保留 ----
     if "vm.openSliceRows(sl.id, isRoot, sl.name)" not in stats:
         e.append("StatsScreen 未把 null 当合法未分类目标传下去")
-    if '?: "未分类"' not in drill:
-        e.append("分类流水独立页未把无分类显示成「未分类」")
+    card = C("ui/components/RecordListRowCard.kt")
+    if '?: "未分类"' not in card:
+        e.append("公共流水行未把无分类显示成「未分类」（第 168 批收口）")
     if "if (cid != null)" not in donut:
         e.append("DonutChart 图例的 nullable 分支被破坏")
 
@@ -116,6 +117,8 @@ def main():
             e.append("下钻 SQL 仍是旧的等值单分支：" + bad[:40])
 
     # ---- 零改表 / 版本 / 双 workflow ----
+    if "LIMIT :limit OFFSET :offset" not in dao:
+        e.append("第 168 批：两条下钻 SQL MUST 加 OFFSET :offset")
     if "version = 16," not in db:
         e.append("本批零改表，AppDatabase.version MUST 保持 16")
     if not gradle_matches():

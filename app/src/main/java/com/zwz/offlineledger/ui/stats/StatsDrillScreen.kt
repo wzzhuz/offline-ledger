@@ -41,8 +41,9 @@ import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.data.local.dao.DrillRow
 import com.zwz.offlineledger.core.accountLabel
-import com.zwz.offlineledger.ui.components.formatCents
-import com.zwz.offlineledger.ui.components.signedAmount
+import com.zwz.offlineledger.ui.components.RecordListFooter
+import com.zwz.offlineledger.ui.components.RecordListRowCard
+import com.zwz.offlineledger.ui.components.toListRow
 import com.zwz.offlineledger.ui.theme.LedgerColors
 
 /**
@@ -129,11 +130,6 @@ fun StatsDrillScreen(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text(
-                    text = "最多显示 100 条，按日期倒序",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LedgerColors.Neutral
-                )
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.padding(top = 8.dp)
@@ -141,7 +137,12 @@ fun StatsDrillScreen(
                     items(state.drillRows, key = { it.id }) { r ->
                         // 第 167 批：MUST NOT 在这里清空下钻状态或关闭页面，
                         // 列表状态由 Activity 作用域 VM 原样保留。
-                        DrillRecordRow(r) { id -> onOpenRecord(id) }
+                        // 第 168 批：单一公共行组件，MUST NOT 自绘第二套。
+                        RecordListRowCard(
+                            row = r.toListRow(),
+                            showDate = true,
+                            onClick = { onOpenRecord(r.id) }
+                        )
                     }
                 }
                 if (state.drillRows.isEmpty()) {
@@ -152,135 +153,14 @@ fun StatsDrillScreen(
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
                 }
-            }
-        }
-    }
-}
-
-/** 与 `DetailScreen.RecordRowCard` 同构的明细行。
- *  第 167 批从 `DrillDownDialog.kt` **整块搬入**，行样式一行未改。
- *  MUST NOT 改成卡片堆叠 / 阴影，MUST NOT 改 60dp 行高。
- */
-@Composable
-private fun DrillRecordRow(r: DrillRow, onClick: (Long) -> Unit) {
-    val type = try {
-        RecordType.valueOf(r.type)
-    } catch (e: IllegalArgumentException) {
-        RecordType.TRANSFER
-    }
-    val account = accountLabel(r.fromAccountName, r.fromAccountLast4)
-        ?: accountLabel(r.toAccountName, r.toAccountLast4) ?: "-"
-    // 第 167 批：无分类流水 MUST 显示「未分类」，MUST NOT 混成「转账」。
-    val category = r.categoryName ?: "未分类"
-    val party = r.counterparty.takeIf { it.isNotBlank() }
-    val desc = r.description.takeIf { it.isNotBlank() }
-    // 第 43 批契约：描述有值用描述做主标题，空着回退交易对方 / 分类。
-    val primary = when {
-        type == RecordType.TRANSFER -> "转账"
-        desc != null -> desc
-        party != null -> party
-        else -> category
-    }
-    val secondary = listOfNotNull(
-        category.takeIf { primary != category },
-        party.takeIf { desc != null && it != primary },
-        r.note.takeIf { it.isNotBlank() && it != primary }
-    ).joinToString(" · ")
-    val accent = when (type) {
-        RecordType.EXPENSE -> LedgerColors.ExpenseRed
-        RecordType.INCOME -> LedgerColors.IncomeGreen
-        RecordType.TRANSFER -> MaterialTheme.colorScheme.primary
-        RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
-    }
-    val arrow = when (type) {
-        RecordType.EXPENSE -> "←"
-        RecordType.INCOME -> "→"
-        RecordType.TRANSFER -> "⇄"
-        RecordType.SETTLEMENT -> "↩"
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .clickable { onClick(r.id) }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .background(accent, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = arrow,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(
-                text = primary,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (secondary.isNotBlank()) {
-                Text(
-                    text = secondary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = MonthRange.dateLabel(r.localDate) + " · " + account,
-                style = MaterialTheme.typography.labelSmall,
-                color = LedgerColors.Neutral,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            val discount = r.discountCents ?: 0L
-            val fee = r.feeCents ?: 0L
-            if (discount > 0L || fee != 0L) {
-                // 第 67 批：划线原价 + 附加金额标签，与明细页同款。
-                Text(
-                    text = formatCents(r.amountCents + discount + kotlin.math.abs(fee)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral,
-                    textDecoration = TextDecoration.LineThrough
-                )
-            }
-            Text(
-                text = signedAmount(type, r.amountCents),
-                style = MaterialTheme.typography.bodyMedium,
-                color = accent
-            )
-            if (discount > 0L) {
-                Text(
-                    text = "优惠 " + formatCents(discount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            if (fee != 0L) {
-                Text(
-                    text = (if (fee < 0L) "转账优惠 " else "手续费 ") +
-                        formatCents(kotlin.math.abs(fee)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral
+                RecordListFooter(
+                    page = state.drillPage,
+                    pageSize = 100,
+                    totalCount = state.drillTotalCount,
+                    onPrev = { vm.drillPrevPage() },
+                    onNext = { vm.drillNextPage() }
                 )
             }
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .padding(horizontal = 4.dp)
-            .background(LedgerColors.Neutral.copy(alpha = 0.10f))
-    )
 }
