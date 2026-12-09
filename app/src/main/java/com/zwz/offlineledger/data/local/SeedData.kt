@@ -175,6 +175,8 @@ object SeedData {
         }
         for (x in accounts) {
             val limit = x.creditLimitCents?.toString() ?: "NULL"
+            // 第 169 批：initialBalanceDate 为可空列，不在本 INSERT 子集中 → 取 NULL，
+            // MUST NOT 为它补列或伪造默认值。以下列清单保持原样。
             // 第 60 批：列清单补 quickOrder / cardKind；全新库与备份恢复走 Entity
             // 创建路径，缺列会直接 SQL 报错。虽不注册迁移，这两列仍 SHALL 对齐。
             out += "INSERT INTO accounts (id, name, type, initialBalanceCents, balanceCents, creditLimitCents, includeInTotal, isArchived, sortOrder, currencyCode, lastReconciledAt, lastReconciledBalanceCents, cardLast4, quickOrder, cardKind) " +

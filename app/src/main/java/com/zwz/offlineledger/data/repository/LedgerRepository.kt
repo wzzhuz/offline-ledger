@@ -775,7 +775,9 @@ class LedgerRepository @Inject constructor(
         cardKind: String?,
         iconRef: String? = null,
         /** 第 113 批：null = 关闭账单周期（5 列写回默认）。 */
-        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
+        /** 第 169 批：期初余额起算业务日，null = 未指定。 */
+        initialBalanceDate: Int? = null
     ) = db.withTransaction {
         require(name.isNotBlank()) { "账户名不能为空" }
         accountDao.updateAccountMeta(
@@ -783,7 +785,7 @@ class LedgerRepository @Inject constructor(
             initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef,
             billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
             billing?.billingDayIncluded ?: true, billing != null,
-            billing?.cutoffHour
+            billing?.cutoffHour, initialBalanceDate
         )
         rebuildAllBalancesInternal()
     }
@@ -1815,7 +1817,8 @@ class LedgerRepository @Inject constructor(
                 "billingCycleEnabled" to b(a.billingCycleEnabled),
                 "billingCutoffHour" to n(a.billingCutoffHour?.toLong()),
                 "billingCycleTimelineRaw" to s(a.billingCycleTimelineRaw),
-                "iconRef" to s(a.iconRef)
+                "iconRef" to s(a.iconRef),
+                "initialBalanceDate" to n(a.initialBalanceDate?.toLong())
             )
         }
         val categoryRows = categories.map { c ->

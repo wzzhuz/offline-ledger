@@ -113,7 +113,8 @@ class AssetsViewModel(
         creditLimitYuan: String,
         cardLast4: String = "",
         cardKind: String? = null,
-        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
+        initialBalanceDate: Int? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -139,6 +140,7 @@ class AssetsViewModel(
                     type = type,
                     initialBalanceCents = initialCents,
                     balanceCents = initialCents,
+                    initialBalanceDate = initialBalanceDate,
                     creditLimitCents = limitCents,
                     sortOrder = accountDao.count(),
                     // 新建账户追加到记一笔优先序列末尾，不挤掉已排好的常用账户。
@@ -171,7 +173,8 @@ class AssetsViewModel(
         cardLast4: String,
         cardKind: String?,
         iconRef: String? = null,
-        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null
+        billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
+        initialBalanceDate: Int? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -199,7 +202,8 @@ class AssetsViewModel(
                 },
                 cardKind = cardKind,
                 iconRef = iconRef,
-                billing = billing
+                billing = billing,
+                initialBalanceDate = initialBalanceDate
             )
             if (type != account.type) repository.updateAccountType(account.id, type)
             reload()

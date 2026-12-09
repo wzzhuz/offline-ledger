@@ -83,7 +83,7 @@ def main():
 
     # ---- 2A：改表 / 备份 / 全链路 ----
     if '"billingCycleTimelineRaw"' not in ent: e.append("AccountEntity 缺列")
-    if not any(("version = %d," % v) in db for v in (12, 13, 14, 15, 16)): e.append("Room version MUST 为 12 / 13 / 14 / 15 / 16")
+    if not any(("version = %d," % v) in db for v in (12, 13, 14, 15, 16, 17)): e.append("Room version MUST 为 12 / 13 / 14 / 15 / 16 / 17 / 17")
     # 第 134 批：备份格式 CURRENT 12→13（零改表）。
     if not any(("const val CURRENT: Int = %d" % v) in env for v in (11, 12, 13, 14, 15)): e.append("CURRENT MUST 为 11 / 12 / 13 / 14 / 15 / 15")
     if "val billingCycleTimelineRaw: String? = null" not in dto:

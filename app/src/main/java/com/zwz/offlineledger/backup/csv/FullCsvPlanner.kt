@@ -101,7 +101,8 @@ object FullCsvPlanner {
                 billingCycleEnabled = r.bool("billingCycleEnabled", false),
                 billingCutoffHour = r.nullableInt("billingCutoffHour"),
                 billingCycleTimelineRaw = r.blankAsNull("billingCycleTimelineRaw"),
-                iconRef = r.blankAsNull("iconRef")
+                iconRef = r.blankAsNull("iconRef"),
+                initialBalanceDate = r.nullableInt("initialBalanceDate")
             )
         }
         return AccountBuild(rows, ids)

@@ -34,7 +34,9 @@ data class BackupAccount(
      * `preset:<key>` 随 APK 内置资源生效；`custom:<uuid>` 需配合可选图标包，
      * 文件缺失时恢复流程 MUST 降级为 null（见 BackupFolderIo）。
      */
-    val iconRef: String? = null
+    val iconRef: String? = null,
+    /** 第 169 批：期初余额起算日；旧备份缺键按 null 兼容。 */
+    val initialBalanceDate: Int? = null
 )
 
 @Serializable

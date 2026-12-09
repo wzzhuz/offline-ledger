@@ -86,9 +86,9 @@ def main():
         e.append("展开网格 MUST NOT 再带 180dp 内层滚动（与全页滚动抢手势）")
 
     # ---- 契约零改动 ----
-    # 第 113 批修订：11 参数（末尾带账单周期配置），10 参数字面串须清除。
-    if "iconRef, pendingDeleteRefs" not in seg or "List<String>, BillingCycleConfig?) -> Unit" not in seg:
-        e.append("onConfirm MUST 为 11 参数且把 billing 传出")
+    # 第 113 批 11 参数；第 169 批末尾加 initialBalanceDate → 12 参数。
+    if "iconRef, pendingDeleteRefs" not in seg or "List<String>, BillingCycleConfig?, Int?) -> Unit" not in seg:
+        e.append("onConfirm MUST 为 12 参数（含 initialBalanceDate）且把 billing 传出")
     if "onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)" in seg:
         e.append("旧 9 参数调用 MUST 清除")
     if "fun editAccount(" not in read(MAIN + "ui/assets/AssetsViewModel.kt"):

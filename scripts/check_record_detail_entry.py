@@ -80,7 +80,7 @@ def main():
 
     # ---- 零改表 / 版本 / 双 workflow ----
     db = C("data/local/AppDatabase.kt")
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("第 166 批零改表，DB version MUST 保持 16")
     if not gradle_matches():
         e.append("版本号未与 version_contract.EXPECTED_VERSION 同步")

@@ -118,7 +118,7 @@ def main():
         ("AppFactsTest", facts_test, "giftRebateCaseIsShortAndConcrete"),
         ("check_about_and_launcher.py", about, '"储值卡返红包怎么记"'),
         ("check_wallet_offset.py", wallet, "assertEquals(6, AppFacts.CASE_STUDIES.size)"),
-        ("AppDatabase", db, "version = 16,"),
+        ("AppDatabase", db, "version = 17,"),
     ]:
         if key not in text:
             e.append(name + " 缺案例 / 改表锚点：" + key[:40])
@@ -165,8 +165,8 @@ def main():
     for f in ["engine/SettlementNet.kt", "engine/CostNet.kt"]:
         if "giftRecordId" in C("app/src/main/java/com/zwz/offlineledger/" + f):
             e.append("统计单一真相被本批污染：" + f)
-    if "version = 15," in db:
-        e.append("AppDatabase 残留 version = 15（本批 MUST 为 16）")
+    if "version = 16," in db:
+        e.append("AppDatabase 残留 version = 16（第 169 批 MUST 为 17）")
     if not gradle_matches():
         e.append("版本号与 version_contract 单一真相不一致")
 

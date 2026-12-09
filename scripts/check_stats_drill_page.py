@@ -123,7 +123,7 @@ def main():
         e.append("独立页 MUST NOT 自建 StatsViewModel")
 
     # ---- 零改表 / 版本 / 双 workflow ----
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("第 167 批零改表，AppDatabase.version MUST 保持 16")
     if "fun closeDrill()" not in vm or "fun openSliceRows(" not in vm:
         e.append("StatsViewModel 的 closeDrill / openSliceRows MUST 保留")

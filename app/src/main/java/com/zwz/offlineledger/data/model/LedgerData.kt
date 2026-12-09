@@ -4,7 +4,9 @@ package com.zwz.offlineledger.data.model
 data class LedgerAccount(
     val id: Long,
     val initialBalanceCents: Long,
-    val includeInTotal: Boolean = true
+    val includeInTotal: Boolean = true,
+    /** 第 169 批：期初余额起算业务日，纯标注，不参与 LedgerEngine 运算。 */
+    val initialBalanceDate: Int? = null
 )
 
 data class LedgerRecord(

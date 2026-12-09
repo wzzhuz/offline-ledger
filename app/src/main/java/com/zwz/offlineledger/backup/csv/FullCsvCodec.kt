@@ -58,7 +58,7 @@ object FullCsvCodec {
             "creditLimitCents", "includeInTotal", "isArchived", "sortOrder",
             "quickOrder", "cardKind", "billingDay", "repaymentMode", "repaymentValue",
             "billingDayIncluded", "billingCycleEnabled", "billingCutoffHour",
-            "billingCycleTimelineRaw", "iconRef"
+            "billingCycleTimelineRaw", "iconRef", "initialBalanceDate"
         ),
         CATEGORIES to listOf(
             "key", "presetId", "name", "parentKey", "type", "level",

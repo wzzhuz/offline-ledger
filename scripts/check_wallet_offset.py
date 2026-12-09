@@ -76,7 +76,7 @@ def main():
         if key not in text:
             e.append(name + " 缺 paymentGroupId 链路锚点")
     # 第 163 批：返红包改表 15→16，本断言随白名单整体翻转。
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("AppDatabase.version MUST 为 16（第 163 批返红包改表）")
     if "val ALL: Array<Migration> = emptyArray()" not in mig:
         e.append("Migrations.ALL MUST 保持空数组（稳定版前既定口径）")

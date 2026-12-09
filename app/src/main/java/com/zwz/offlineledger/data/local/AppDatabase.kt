@@ -94,7 +94,7 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 沿用稳定版前既定口径：Migrations.ALL 仍为空、
     // MigrationContractTest.ALL.isEmpty() 零改动；覆盖安装会开库失败，
     // MUST 卸载重装再导入加密备份，装前先导出（Release body MUST 写明）。
-    version = 16,  // 第 163 批：返红包关联改表。稳定版前不注册 Migration
+    version = 17,  // 第 163 批：返红包关联改表。稳定版前不注册 Migration
                  //（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
     exportSchema = false
 )

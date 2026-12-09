@@ -49,7 +49,7 @@ def main():
 
     # ---- 3A：删除入口 + 取消保护 ----
     for k in ["pendingDeleteRefs", "fun collectOldCustom", "移除本机图标（回退自动识别）",
-              "iconRef, pendingDeleteRefs", "List<String>, BillingCycleConfig?) -> Unit"]:
+              "iconRef, pendingDeleteRefs", "List<String>, BillingCycleConfig?, Int?) -> Unit"]:
         if k not in assets:
             e.append("编辑表单缺: " + k)
     # 第 153 批：删除边界整体翻转 —— 共享后 MUST 走引用计数出口。

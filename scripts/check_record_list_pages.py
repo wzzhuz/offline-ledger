@@ -79,7 +79,7 @@ def main():
               "fun drillNextPage()", "fun drillPrevPage()",
               "drillPage = 0, drillTotalCount = total"]:
         if k not in vm: e.append("StatsViewModel 缺分页状态: " + k[:44])
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("第 168 批零改表，AppDatabase.version MUST 保持 16")
     if "RecordRowCard(row = row" not in detail:
         e.append("明细 Tab 本批 MUST 零改动（二期迁移登记）")

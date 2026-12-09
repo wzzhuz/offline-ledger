@@ -84,8 +84,8 @@ def main():
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许两者。
     # 第 132 批修订：锚点快照改表 → version 12→13、CURRENT 11→12；允许三者。
     # 第 134 批修订：备份格式 CURRENT 12→13（零改表，DB version 不动）。
-    if not any(("version = %d," % v) in db for v in (11, 12, 13, 14, 15, 16)):
-        e.append("Room version MUST 为 11 / 12 / 13 / 14 / 15 / 16")
+    if not any(("version = %d," % v) in db for v in (11, 12, 13, 14, 15, 16, 17)):
+        e.append("Room version MUST 为 11 / 12 / 13 / 14 / 15 / 16 / 17 / 17")
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
     if not any(("const val CURRENT: Int = %d" % v) in env for v in (10, 11, 12, 13, 14, 15)):
         e.append("BackupSchema.CURRENT MUST 为 10 / 11 / 12 / 13 / 14 / 15 / 15")

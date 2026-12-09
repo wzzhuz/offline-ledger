@@ -56,6 +56,7 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
 fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     id = id, name = name, type = type.name,
     initialBalanceCents = initialBalanceCents, balanceCents = balanceCents,
+    initialBalanceDate = initialBalanceDate,
     creditLimitCents = creditLimitCents, includeInTotal = includeInTotal,
     isArchived = isArchived, sortOrder = sortOrder, currencyCode = currencyCode,
     lastReconciledAt = lastReconciledAt,
@@ -76,6 +77,7 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     id = id, name = name, type = AccountType.valueOf(type),
     initialBalanceCents = initialBalanceCents, balanceCents = balanceCents,
+    initialBalanceDate = initialBalanceDate,
     creditLimitCents = creditLimitCents, includeInTotal = includeInTotal,
     isArchived = isArchived, sortOrder = sortOrder, currencyCode = currencyCode,
     lastReconciledAt = lastReconciledAt,

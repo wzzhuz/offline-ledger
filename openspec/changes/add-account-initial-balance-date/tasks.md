@@ -14,24 +14,24 @@
 
 ## 2. 字段与全链路（实现轮，第 168 批出包后）
 
-- [ ] 2.1 `AccountEntity` 加 `initialBalanceDate: Int? = null` + KDoc 语义边界
-- [ ] 2.2 `AppDatabase.version = 17`；`Migrations.ALL` 保持空（零注册）
-- [ ] 2.3 `LedgerAccount` / `LedgerMappers` 两处 / `BackupPayload` 同步
-- [ ] 2.4 `FullCsvCodec` 表头 + `FullCsvPlanner` 缺列 → null
-- [ ] 2.5 `LedgerRepository` 建 / 改账户签名、`SeedData` INSERT 列清单
-- [ ] 2.6 `AssetsScreen` / `AssetsViewModel` 表单加日期选择（复用 `LedgerDatePicker`）
-- [ ] 2.7 `AccountDetailScreen` 展示「期初 ¥X · 起算日 …」，null 显示「未指定」
-- [ ] 2.8 `FireflyImportScreen` 保持 null，MUST NOT 猜日期
-- [ ] 2.9 `LedgerEngine.computeBalances` / 统计 SQL / `SettlementNet` / `CostNet` **零改动**
+- [x] 2.1 `AccountEntity` 加 `initialBalanceDate: Int? = null` + KDoc 语义边界
+- [x] 2.2 `AppDatabase.version = 17`；`Migrations.ALL` 保持空（零注册）
+- [x] 2.3 `LedgerAccount` / `LedgerMappers` 两处 / `BackupPayload` 同步
+- [x] 2.4 `FullCsvCodec` 表头 + `FullCsvPlanner` 缺列 → null
+- [x] 2.5 `LedgerRepository` 建 / 改账户签名、`SeedData` INSERT 列清单
+- [x] 2.6 `AssetsScreen` / `AssetsViewModel` 表单加日期选择（复用 `LedgerDatePicker`）
+- [x] 2.7 `AccountDetailScreen` 展示「期初 ¥X · 起算日 …」，null 显示「未指定」
+- [x] 2.8 `FireflyImportScreen` 保持 null，MUST NOT 猜日期
+- [x] 2.9 `LedgerEngine.computeBalances` / 统计 SQL / `SettlementNet` / `CostNet` **零改动**
 
 ## 3. 静态契约（实施轮）
 
-- [ ] 3.1 A 类 18 个脚本范围集合加 17（含 `check_billing_cycle.EXPECTED_VERSION`）
-- [ ] 3.2 B 类 7 个正面锁 16 改放行 17；`check_gift_rebate` 反面 15→16
-- [ ] 3.3 C 类 2 个反面拦 17 改拦 18
-- [ ] 3.4 三个分类清单脚本的 `version != 7` **MUST NOT 改**（误报陷阱）
-- [ ] 3.5 新增 `check_initial_balance_date.py` 挂 `build.yml` + `release.yml`
-- [ ] 3.6 本地全量 `check_*.py` 零失败
+- [x] 3.1 A 类 18 个脚本范围集合加 17（含 `check_billing_cycle.EXPECTED_VERSION`）
+- [x] 3.2 B 类 7 个正面锁 16 改放行 17；`check_gift_rebate` 反面 15→16
+- [x] 3.3 C 类 2 个反面拦 17 改拦 18
+- [x] 3.4 三个分类清单脚本的 `version != 7` **MUST NOT 改**（误报陷阱）
+- [x] 3.5 新增 `check_initial_balance_date.py` 挂 `build.yml` + `release.yml`
+- [x] 3.6 本地全量 `check_*.py` 零失败
 
 ## 4. 发版（实施轮）
 

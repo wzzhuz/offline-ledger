@@ -109,7 +109,7 @@ def main():
         if bad in gradle.lower():
             e.append("build.gradle.kts 疑似新增第三方 sheet 依赖: " + bad)
     db = (SRC / "data/local/AppDatabase.kt").read_text(encoding="utf-8")
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("第 165 批零改表，AppDatabase.version MUST 保持 16")
     for wf in ["build.yml", "release.yml"]:
         if "check_modal_sheet_dismiss.py" not in (WF / wf).read_text(encoding="utf-8"):

@@ -129,8 +129,8 @@ def main():
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 132 批修订：锚点快照改表 → version 12→13；虚拟账本本身仍零改表。
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13, 14, 15, 16)):
-        e.append("虚拟账本 MUST NOT 改表结构（version 为 10 / 11 / 12 / 13 / 14 / 15 / 16）")
+    if not any(("version = %d," % v) in db for v in (10, 11, 12, 13, 14, 15, 16, 17)):
+        e.append("虚拟账本 MUST NOT 改表结构（version 为 10 / 11 / 12 / 13 / 14 / 15 / 16 / 17 / 17）")
     if "fun virtualBookDao(): VirtualBookDao" not in db:
         e.append("VirtualBookDao 未注册")
 

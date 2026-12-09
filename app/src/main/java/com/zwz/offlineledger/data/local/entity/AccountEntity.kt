@@ -17,6 +17,13 @@ data class AccountEntity(
     @ColumnInfo(name = "type") val type: AccountType,
     /** 真相源之一：期初余额。balanceCents 只是可重建缓存。 */
     @ColumnInfo(name = "initialBalanceCents") val initialBalanceCents: Long = 0L,
+    /**
+     * 第 169 批：期初余额的起算业务日 yyyyMMdd，与 RecordEntity.localDate 同格式。
+     * null = 未指定（旧数据 / 旧备份 / 旧 CSV 兼容）。
+     * MUST NOT 用完整时间戳：SQL 无 Java 时区，且账户期初不参与账单日 timestamp 精筛。
+     * MUST NOT 参与任何余额运算 / 统计 / 账单周期判断。
+     */
+    @ColumnInfo(name = "initialBalanceDate") val initialBalanceDate: Int? = null,
     @ColumnInfo(name = "balanceCents") val balanceCents: Long = 0L,
     @ColumnInfo(name = "creditLimitCents") val creditLimitCents: Long? = null,
     @ColumnInfo(name = "includeInTotal") val includeInTotal: Boolean = true,

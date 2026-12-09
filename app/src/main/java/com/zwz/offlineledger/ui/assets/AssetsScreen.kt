@@ -249,9 +249,11 @@ fun AssetsScreen(
     if (showAdd) {
         AddAccountDialog(
             onDismiss = { showAdd = false },
-            onConfirm = { name, type, initial, limit, last4, cardKind, billing ->
+            onConfirm = { name, type, initial, limit, last4, cardKind, billing, initialBalanceDate ->
                 scope.launch {
-                    val err = vm.addAccount(name, type, initial, limit, last4, cardKind, billing)
+                    val err = vm.addAccount(
+                        name, type, initial, limit, last4, cardKind, billing, initialBalanceDate
+                    )
                     if (err == null) { showAdd = false; addError = null } else addError = err
                 }
             },
@@ -974,7 +976,7 @@ private fun BillingValueRow(
 @Composable
 private fun AddAccountDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, String?, BillingCycleConfig?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, String?, BillingCycleConfig?, Int?) -> Unit,
     errorText: String?
 ) {
     var name by remember { mutableStateOf("") }
@@ -986,11 +988,14 @@ private fun AddAccountDialog(
     var showTemplateSheet by remember { mutableStateOf(false) }
     // 第 113 批：新建信用账户（含花呗 / 抖音月付等网络信用）也能直接配账单周期。
     var billing by remember { mutableStateOf(BillingCycleConfig()) }
+    // 第 169 批：期初余额起算日，可空。
+    var initialBalanceDate by remember { mutableStateOf<Int?>(null) }
 
     val save = {
         onConfirm(
             name, type, initial, limit, last4, cardKind,
-            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() }
+            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
+            initialBalanceDate
         )
     }
 
@@ -1098,6 +1103,7 @@ private fun AddAccountDialog(
                                 limit, { limit = it },
                                 type == AccountType.LIABILITY
                             )
+                            InitialBalanceDateField(initialBalanceDate) { initialBalanceDate = it }
                         }
 
                         if (type == AccountType.LIABILITY) {
@@ -1173,7 +1179,7 @@ private fun AddAccountDialog(
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -1193,6 +1199,8 @@ fun EditAccountDialog(
     var include by remember { mutableStateOf(account.includeInTotal) }
     // 第 82 批：账户图标关联（预制 / 本机导入 / 自动），随「保存」一次落库。
     var iconRef by remember { mutableStateOf(account.iconRef) }
+    // 第 169 批：期初余额起算日回填，可清空。
+    var initialBalanceDate by remember { mutableStateOf(account.initialBalanceDate) }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
     // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
@@ -1248,7 +1256,8 @@ fun EditAccountDialog(
         onConfirm(
             name, type, initial, limit, currency, include, last4, cardKind,
             iconRef, pendingDeleteRefs,
-            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() }
+            billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
+            initialBalanceDate
         )
     }
 
@@ -1356,6 +1365,7 @@ fun EditAccountDialog(
                             limit, { limit = it },
                             type == AccountType.LIABILITY
                         )
+                        InitialBalanceDateField(initialBalanceDate) { initialBalanceDate = it }
                         // 第 109 批：10 项 DropdownMenu 改成「当前值 + ›」的行，
                         // 点开复用记一笔的 BottomPickerSheet（点上部空白关闭，
                         // 选完即时写 state，关闭 MUST NOT 回滚）。
@@ -1638,5 +1648,52 @@ fun EditAccountDialog(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * 第 169 批：期初余额起算业务日（yyyyMMdd / null=未指定）。
+ * 复用记一笔的 `LedgerDatePicker`，只选日期、MUST NOT 挂 TimePickerDialog；
+ * 可一键清空，MUST NOT 伪造默认值。
+ */
+@Composable
+private fun InitialBalanceDateField(
+    initialDate: Int?,
+    onChange: (Int?) -> Unit
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    val label = initialDate?.let { d ->
+        "%04d-%02d-%02d".format(d / 10000, (d / 100) % 100, d % 100)
+    } ?: "未指定"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "期初起算日：$label",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = { showPicker = true }) { Text("选择") }
+        if (initialDate != null) {
+            TextButton(onClick = { onChange(null) }) { Text("清空") }
+        }
+    }
+    if (showPicker) {
+        val ts = initialDate?.let { d ->
+            java.time.LocalDate.of(d / 10000, (d / 100) % 100, d % 100)
+                .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        } ?: System.currentTimeMillis()
+        com.zwz.offlineledger.ui.record.LedgerDatePicker(
+            timestamp = ts,
+            onDismiss = { showPicker = false },
+            onConfirm = { millis ->
+                val day = java.time.Instant.ofEpochMilli(millis)
+                    .atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                onChange(day.year * 10000 + day.monthValue * 100 + day.dayOfMonth)
+                showPicker = false
+            }
+        )
     }
 }

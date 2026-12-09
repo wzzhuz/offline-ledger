@@ -233,6 +233,15 @@ fun AccountDetailScreen(
                             style = MaterialTheme.typography.headlineMedium,
                             color = LedgerColors.OnSurface
                         )
+                        // 第 169 批：期初余额起算日，null 显示「未指定」，MUST NOT 显示伪日期。
+                        Text(
+                            text = "期初 ¥" + formatCents(acc.initialBalanceCents) +
+                                " · 起算日 " + (acc.initialBalanceDate?.let { d ->
+                                    "%04d-%02d-%02d".format(d / 10000, (d / 100) % 100, d % 100)
+                                } ?: "未指定"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
                         if (unbilled > 0L) {
                             Spacer(Modifier.height(2.dp))
                             Text(
@@ -547,10 +556,11 @@ fun AccountDetailScreen(
         EditAccountDialog(
             account = acc,
             onDismiss = { showEdit = false },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing ->
+            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing, initialBalanceDate ->
                 scope.launch {
                     val err = assetsVm.editAccount(
-                        acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef, billing
+                        acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef,
+                        billing, initialBalanceDate
                     )
                     if (err == null) {
                         // 第 153 批：落库成功才尝试删；共享时引用计数会拦下。

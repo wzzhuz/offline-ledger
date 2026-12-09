@@ -143,7 +143,7 @@ def main():
         e.append("案例 MUST NOT 混回 MECHANISMS")
     # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
     # 只防「未登记地升到 17+」。
-    if "version = 17" in db:
+    if "version = 18" in db:
         e.append("AppDatabase.version 出现未登记的后续改表")
     if "suspend fun recordSettlement(" not in C(
             "app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt"):

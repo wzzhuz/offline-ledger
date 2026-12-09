@@ -119,7 +119,7 @@ def main():
     # ---- 零改表 / 版本 / 双 workflow ----
     if "LIMIT :limit OFFSET :offset" not in dao:
         e.append("第 168 批：两条下钻 SQL MUST 加 OFFSET :offset")
-    if "version = 16," not in db:
+    if "version = 16," not in db and "version = 17," not in db:
         e.append("本批零改表，AppDatabase.version MUST 保持 16")
     if not gradle_matches():
         e.append("版本号未与 version_contract.EXPECTED_VERSION 同步")
