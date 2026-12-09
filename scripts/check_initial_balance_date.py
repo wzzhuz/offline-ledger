@@ -80,6 +80,10 @@ def main():
     for wf in ["build.yml", "release.yml"]:
         if "check_initial_balance_date.py" not in (WF / wf).read_text(encoding="utf-8"):
             e.append("workflow 未挂守护脚本: " + wf)
+    # 改表批次的 Release body MUST NOT 沿用「可直接覆盖安装」。
+    release_yml = (WF / "release.yml").read_text(encoding="utf-8")
+    if "DB 16→17" not in release_yml or "卸载重装后再导入备份恢复" not in release_yml:
+        e.append("Release body 模板 MUST 为改表批次写卸载重装提示")
 
     if e:
         print("check_initial_balance_date: FAIL")
