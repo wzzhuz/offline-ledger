@@ -805,6 +805,22 @@ interface RecordDao {
     suspend fun countByImportSource(source: String, id: String): Int
 
     /**
+     * 修正 1 / 对齐 A：BOC 去重 MUST 跨 records 与 trash。
+     * 配对会把其中一笔物理移入 trash，只查 records 会让被删侧 CSV 被误判「未导入」；
+     * 在「该文件净变动恰为 0」边界下会重插那一笔。零改表，DB 仍 17。
+     */
+    @Query(
+        """
+        SELECT COUNT(*) FROM (
+          SELECT id FROM records WHERE importSource = :source AND sourceId = :id
+          UNION ALL
+          SELECT originalId AS id FROM trash WHERE importSource = :source AND sourceId = :id
+        )
+        """
+    )
+    suspend fun countByImportSourceAnywhere(source: String, id: String): Int
+
+    /**
      * 第 128 批：编辑态来源字段预检 MUST 排除自身，
      * 否则「什么都不改直接保存」会把当前记录自己误判成重复。
      */

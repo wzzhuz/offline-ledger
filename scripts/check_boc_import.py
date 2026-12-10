@@ -141,6 +141,58 @@ def main():
     if "BocStatementCodec" in full or "BOC" in payload:
         e.append("既有备份格式 MUST NOT 混入中行解析语义")
 
+    # ---- 修正 1 / 对齐 A：多页倒序 + 自动配对 + 跨表去重 ----
+    for k in ["findAll", "asReversed", "overlapsInitialDate",
+              "sumMoneyPages", "sumIntPages", "结息", "稳定反转"]:
+        if k not in codec:
+            e.append("解析器缺修正 1 锚点：" + k)
+    matcher = read("app/src/main/java/com/zwz/offlineledger/backup/csv/BocTransferMatcher.kt")
+    if "object BocTransferMatcher" not in matcher or "fun scan(" not in matcher:
+        e.append("缺纯 JVM 内部转账配对器 BocTransferMatcher.scan")
+    for bad in ["import android", "import androidx", "PdfRenderer"]:
+        if bad in matcher:
+            e.append("配对器 MUST 为纯 JVM：" + bad)
+    for k in ["missingCounterpart", "cardLast4", "tail4", "dayDiff", "strong"]:
+        if k not in matcher:
+            e.append("配对器缺强命中/单账户边界锚点：" + k)
+    rdao = read("app/src/main/java/com/zwz/offlineledger/data/local/dao/RecordDao.kt")
+    if "countByImportSourceAnywhere" not in rdao or "UNION ALL" not in rdao:
+        e.append("BOC 去重 MUST 跨 records 与 trash（零改表）")
+    if "countByImportSourceAnywhere" not in repo:
+        e.append("Repository 未使用跨表 BOC 去重")
+    if "中行导入只支持 EXPENSE / INCOME" not in repo:
+        e.append("导入事务 MUST 仍只写 EXPENSE/INCOME，配对 MUST NOT 混进导入")
+    pair_body = repo_method("pairBocTransfers")
+    if not pair_body:
+        e.append("缺 Repository.pairBocTransfers 单事务写方法")
+    for k in ["db.withTransaction", "toTrash(", "deleteById(",
+              "rebuildAllBalancesInternal()", "RecordType.TRANSFER"]:
+        if k not in pair_body:
+            e.append("pairBocTransfers 缺单事务锚点：" + k)
+    if "updateInitialBalance" in pair_body or "BalanceAdjustment" in pair_body:
+        e.append("配对 MUST NOT 触碰期初 / 起算日 / 生成校准")
+    if "pairBocTransfers" not in read("scripts/check_transaction_annotations.py"):
+        e.append("事务守护 WRITE_METHODS 未登记 pairBocTransfers")
+    for k in ["scanBocTransfers", "confirmBocTransfers", "cancelBocTransfers",
+              "toggleBocTransfer", "overlapsInitialDate", "本批区间"]:
+        if k not in vm:
+            e.append("SettingsViewModel 缺配对入口 / 重叠提示：" + k)
+    for k in ["识别内部转账", "缺对手流水", "配对不改期初", "state.bocTransfer?.let"]:
+        if k not in pages:
+            e.append("数据与备份页缺配对 UI 锚点：" + k)
+    matcher_test = read("app/src/test/java/com/zwz/offlineledger/backup/BocTransferMatcherTest.kt")
+    for k in ["two_accounts_imported_strong_match_goes_auto",
+              "only_one_account_imported_reports_missing_counterpart",
+              "conflict_group_and_masked_card_are_manual_only",
+              "rescan_after_pairing_is_idempotent"]:
+        if k not in matcher_test:
+            e.append("配对器单测缺用例：" + k)
+    for k in ["two_pages_descending_with_per_page_totals_parses",
+              "first_row_jiexi_without_page_totals_uses_word_fallback",
+              "overlap_with_initial_date_is_pure_jvm"]:
+        if k not in tests:
+            e.append("解析修正单测缺用例：" + k)
+
     if e:
         print("check_boc_import: FAIL")
         for x in e:

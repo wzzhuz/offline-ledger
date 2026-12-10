@@ -31,7 +31,7 @@ WRITE_METHODS = [
     # 阶段 6c-2
     'importRecords',
     # 第 170 批：中行流水导入 + 期初前移（单事务）
-    'importBocStatement',
+    'importBocStatement', 'pairBocTransfers',
     # 第 22 批 Firefly III 迁移
     'importFirefly',
     # 阶段 7

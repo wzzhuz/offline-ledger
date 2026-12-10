@@ -28,3 +28,49 @@
 - **GIVEN** 合入后的 `AppDatabase.kt` 与 `Migrations.kt`
 - **WHEN** 跑 `check_version_single_source.py` 与全量 `check_*.py`
 - **THEN** `version = 17`、`Migrations.ALL` 空、无新增 `0.2.x` 字面量散落
+
+
+## ADDED Requirements
+
+### Requirement: 中行解析修正的纯 JVM 单测覆盖
+
+`BocStatementCodecTest` SHALL 增补并 MUST 全部通过：两页 16 行倒序 + 逐页汇总 15+1、
+同日同秒并列行稳定反转、首行「结息」由词表兜底 / 借贷汇总反推方向、重叠区间 `overlapsInitialDate` 判定与起点自检拒绝且零改动、
+配对器强命中 / 单账户缺对手 / 冲突组 / 重扫幂等 / 跨年跨文件、
+2016 单页单行样例零回归。
+
+`scripts/check_boc_import.py` SHALL 增补 `findAll` / 稳定反转 / 词表兜底 / 重叠提示的静态断言；
+`check_*.py` 全量 MUST 零失败。CI MUST NOT 以「单页样例通过」替代多页倒序覆盖。
+
+**理由**：v0.2.149 的单页样例单测不足以覆盖真实多页倒序形态，回归风险集中在解析层。
+
+#### Scenario: 修正后 CI
+- **GIVEN** 修正 1 代码与静态契约已提交
+- **WHEN** push 触发「编译与校验」
+- **THEN** 纯 JVM 单测含两页倒序用例全绿、静态契约零失败、Debug APK 构建成功
+
+
+## ADDED Requirements
+
+### Requirement: 内部转账配对器纯 JVM 单测与静态契约
+
+`BocTransferMatcher` SHALL 为纯 JVM（不依赖 Context / Room / Android），
+`BocTransferMatcherTest` SHALL 覆盖并 MUST 全部通过：
+
+- 两账户都导入时强命中自动配、跨文件跨年份找对；
+- 只导一个账户时「缺对手流水 N 笔」且零改写；
+- 卡号尾 4 脱敏（`----` / `**`）不命中；同金额同日冲突组不自动配；
+- 重扫 0 改动；配对后余额逐分不变、期初与起算日零改动；
+- 配对后重复导入被删侧 CSV 跨表去重 0 写入；2016 单页样例与 §8 倒序用例零回归。
+
+`scripts/check_boc_import.py` SHALL 增补「`importBocStatement` 仍只写 EXPENSE/INCOME」、
+「`records UNION ALL trash` 去重」、「配对事务不调用 `updateInitialBalance`」、
+「单账户不提供 TRANSFER 写入」四类静态断言；`check_*.py` 全量 MUST 零失败。
+
+**理由**：对齐 A 把倒序解析与配对同批改动，两个变量 MUST 由单测分别锁定，
+出问题可定位；真机项仍留白，CI 全绿 MUST NOT 替代。
+
+#### Scenario: 对齐 A 同批 CI
+- **GIVEN** §8 与 §10 代码同批提交
+- **WHEN** push 触发「编译与校验」
+- **THEN** 倒序 / 多页 / 重叠 / 配对 / 跨表去重单测全绿、静态契约零失败、Debug APK 构建成功

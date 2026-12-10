@@ -113,4 +113,94 @@ class BocStatementCodecTest {
         val key = res.statement!!.sourceKeys[0]
         assertTrue(key.startsWith("20160505080808|999999|88888|转账支出"))
     }
+    /** 修正 1：按真实中行形态生成两页倒序文本，页眉是「本页」汇总。 */
+    private data class Gen(val date: String, val time: String, val name: String, val cents: Long)
+
+    private fun y(c: Long): String = java.math.BigDecimal.valueOf(c)
+        .movePointLeft(2).setScale(2).toPlainString()
+
+    private fun twoPageDescending(firstName: String = "转账收入"): String {
+        val gen = listOf(
+            Gen("2018-08-09", "21:17:16", firstName, 100L),
+            Gen("2018-08-15", "18:29:28", "工资", 800000L),
+            Gen("2018-08-17", "16:05:39", "报销", 10000L),
+            Gen("2018-08-17", "16:05:39", "报销", 10000L),
+            Gen("2018-09-14", "15:54:41", "工资", 5000L),
+            Gen("2018-09-14", "15:54:58", "工资", 5000L),
+            Gen("2018-09-14", "17:04:26", "转账支出", -10000L),
+            Gen("2018-09-20", "22:43:05", "结息", 100L),
+            Gen("2018-10-15", "14:18:55", "工资", 5000L),
+            Gen("2018-10-30", "17:24:39", "工资", 5000L),
+            Gen("2018-11-10", "16:53:41", "转账支出", -10000L),
+            Gen("2018-11-15", "15:04:53", "工资", 5000L),
+            Gen("2018-12-09", "12:44:22", "转账支出", -10000L),
+            Gen("2018-12-14", "14:16:08", "工资", 5000L),
+            Gen("2018-12-20", "22:47:16", "结息", 100L),
+            Gen("2018-12-30", "17:20:00", "转账支出", -10000L)
+        )
+        var bal = 1000000L
+        val asc = gen.map { g ->
+            bal += g.cents
+            val amount = if (g.cents < 0) -g.cents else g.cents
+            "${g.date},${g.time},人民币,${y(amount)},${y(bal)},${g.name}," +
+                "手机银行,----,----,**,----,----"
+        }
+        val desc = asc.reversed()
+        val p1 = desc.take(15)
+        val p2 = desc.drop(15)
+        val head1 = "交易区间： 2018-01-01至2018-12-31 页数： 1/2 行数： 15 " +
+            "借方发生数： 400.00 贷方发生数： 8502.00"
+        val head2 = "交易区间： 2018-01-01至2018-12-31 页数： 2/2 行数： 1 " +
+            "借方发生数： 0.00 贷方发生数： 1.00"
+        return head1 + "\n" + header + "\n" + p1.joinToString("\n") + "\nEND\n" +
+            head2 + "\n" + header + "\n" + p2.joinToString("\n") + "\nEND\n"
+    }
+
+    @Test
+    fun two_pages_descending_with_per_page_totals_parses() {
+        val res = BocStatementCodec.parse(bytes(twoPageDescending()))
+        assertTrue("errors=" + res.errors, res.errors.isEmpty())
+        val st = res.statement!!
+        assertEquals(16, st.rows.size)
+        assertEquals(16, st.declaredRows!!)
+        assertEquals(40000L, st.debitTotalCents!!)
+        assertEquals(850300L, st.creditTotalCents!!)
+        assertEquals(810300L, st.deltaCents)
+        assertEquals(1000000L, st.openingBeforeFirstCents)
+        assertEquals(20180809, st.earliestLocalDate)
+        assertEquals("INCOME", st.rows[0].type)
+        assertEquals("2018-08-09", st.rows[0].date)
+        // 同日同秒两笔 MUST 保留 PDF 原行序，且稳定 key 各不相同。
+        assertEquals("20180817160539|10000|1810100|报销", st.rows[2].sourceId)
+        assertEquals("20180817160539|10000|1820100|报销", st.rows[3].sourceId)
+        assertTrue(res.notices.any { it.contains("稳定反转") })
+        assertTrue(st.checks.any { it.contains("逐页求和") })
+    }
+
+    @Test
+    fun first_row_jiexi_without_page_totals_uses_word_fallback() {
+        // 无页眉汇总时首行方向由词表兜底；「结息」在旧词表里会整批拒。
+        val text = header + "\n" +
+            "2018-09-20,22:43:05,人民币,1.00,10001.00,结息,手机银行,----,----,**,----,----\n" +
+            "2018-09-21,10:00:00,人民币,2.00,10003.00,工资,手机银行,----,----,**,----,----\n"
+        val res = BocStatementCodec.parse(bytes(text))
+        assertTrue("errors=" + res.errors, res.errors.isEmpty())
+        assertEquals("INCOME", res.statement!!.rows[0].type)
+        assertEquals(1000000L, res.statement!!.openingBeforeFirstCents)
+    }
+
+    @Test
+    fun overlap_with_initial_date_is_pure_jvm_and_must_be_rejected() {
+        assertTrue(BocStatementCodec.overlapsInitialDate(20251231, 20250801))
+        assertFalse(BocStatementCodec.overlapsInitialDate(20250731, 20250801))
+        assertFalse(BocStatementCodec.overlapsInitialDate(20251231, null))
+        // 重叠时 B₀ 与 opening 必不相等：这是预览整批拒的依据。
+        val b = 1000000L
+        val deltaUntilStart = 50000L
+        val deltaWholeYear = 80000L
+        val b0 = BocStatementCodec.newInitialBalanceCents(b, deltaWholeYear)
+        val opening = BocStatementCodec.newInitialBalanceCents(b, deltaUntilStart)
+        assertTrue(b0 != opening)
+    }
+
 }

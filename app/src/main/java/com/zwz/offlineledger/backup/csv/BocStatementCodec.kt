@@ -12,9 +12,9 @@ import java.time.format.DateTimeParseException
  * App 不读加密 PDF、不接收查看密码、不引入任何第三方库。
  *
  * 中行「金额」列恒正、不带符号，方向 MUST NOT 只看正负号：
- * 以「交易后余额」链 diff = balance_i - balance_(i-1) 为主判据，
- * 首行无前序余额时用「交易名称」兜底并反推交易前余额。
- * 页眉「借方发生数 / 贷方发生数 / 行数」做第二道交叉校验。
+ * 以「交易后余额」链 diff = balance_i - balance_(i-1) 为主判据（第 2 行起）。
+ * 修正 1：真实文件为多页倒序，先按原行序稳定反转；页眉是本页汇总，逐页 findAll 求和。
+ * 首行方向由「借贷汇总 − 第 2 行起合计」反推，交易名称词表仅兜底，再反推交易前余额。
  */
 data class BocStatement(
     /** 映射成既有 16 列模板；accountName / cardLast4 由预览所选账户补全。 */
@@ -52,8 +52,13 @@ object BocStatementCodec {
     private val CREDIT_RE = Regex("贷方发生数[:：]\\s*([\\d,]+\\.\\d{2})")
     private val ROWS_RE = Regex("行数[:：]\\s*(\\d+)")
 
-    private val EXPENSE_WORDS = listOf("支出", "转出", "付款", "消费", "缴费", "取现", "扣款")
-    private val INCOME_WORDS = listOf("收入", "转入", "存入", "存款", "工资", "贷", "退款", "汇入")
+    private val EXPENSE_WORDS = listOf(
+        "支出", "转出", "付款", "消费", "缴费", "取现", "扣款", "汇款", "代扣"
+    )
+    private val INCOME_WORDS = listOf(
+        "收入", "转入", "存入", "存款", "工资", "贷", "退款", "汇入",
+        "结息", "利息", "报销", "代发", "返款", "冲正"
+    )
 
     /** 按列名定位，顺序无关；精确名优先，再退到包含匹配。 */
     private fun col(header: List<String>, vararg keys: String): Int {
@@ -117,12 +122,53 @@ object BocStatementCodec {
     }
 
     /**
+     * 修正 1：中行页眉是「本页」汇总，不是整份文件汇总。
+     * MUST 用 findAll 逐页求和；某页未标注该项 → 整项跳过并写 notices。
+     */
+    private fun sumMoneyPages(
+        text: String, rx: Regex, label: String, notices: MutableList<String>
+    ): Long? {
+        val ms = rx.findAll(text).toList()
+        if (ms.isEmpty()) return null
+        var sum = 0L
+        var bad = 0
+        ms.forEach { m ->
+            val v = toCentsQuiet(m.groupValues[1])
+            if (v == null) bad++ else sum += v
+        }
+        if (bad > 0) notices += "$label 有 $bad 处页眉无法解析，该处已跳过"
+        return sum
+    }
+
+    private fun sumIntPages(
+        text: String, rx: Regex, label: String, notices: MutableList<String>
+    ): Int? {
+        val ms = rx.findAll(text).toList()
+        if (ms.isEmpty()) return null
+        var sum = 0
+        var bad = 0
+        ms.forEach { m ->
+            val v = m.groupValues[1].replace(",", "").toIntOrNull()
+            if (v == null) bad++ else sum += v
+        }
+        if (bad > 0) notices += "$label 有 $bad 处页眉无法解析，该处已跳过"
+        return sum
+    }
+
+    /**
      * 新期初单一出口：B₀ = B − Δ_R。
      * 导入后账面 = B₀ + Δ_R + 原有流水 + 校准 = B + 原有流水 + 校准，逐分不变。
      * 纯 JVM，供预览与单测共用，MUST NOT 在 UI 层另算一遍。
      */
     fun newInitialBalanceCents(currentCents: Long, deltaCents: Long): Long =
         currentCents - deltaCents
+
+    /**
+     * 修正 1：导出区间是否跨过当前起算日。
+     * 纯 JVM 单一出口，供预览与单测共用；重叠时第三道起点自检必拒，App MUST NOT 自动截断。
+     */
+    fun overlapsInitialDate(latestLocalDate: Int, initialBalanceDate: Int?): Boolean =
+        initialBalanceDate != null && latestLocalDate >= initialBalanceDate
 
     fun parse(bytes: ByteArray): BocParseResult {
         val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
@@ -189,142 +235,191 @@ object BocStatementCodec {
             return BocParseResult(null, listOf("中行流水表头缺「金额」或「余额」列"))
         }
 
-        val rows = mutableListOf<CsvRow>()
-        val amounts = mutableListOf<Long>()
-        val balances = mutableListOf<Long>()
-        val types = mutableListOf<String>()
-        val keys = mutableListOf<String>()
-        var prevBalance: Long? = null
-        var opening = 0L
+        // 修正 1：中行 PDF 为倒序（新→旧）。只看首末数据行日期判序，
+    // 倒序则对数据行做「稳定反转」，MUST NOT 按 (日期, 时间) 重排：
+    // 同日同秒多笔的相对顺序一旦互换，余额链就断。
+    val ordered: List<Pair<Int, List<String>>> =
+        if (dataLines.size >= 2) {
+            val firstDate = normalizeDate(dataLines.first().second[0])
+            val lastDate = normalizeDate(dataLines.last().second[0])
+            if (firstDate != null && lastDate != null && firstDate > lastDate) {
+                notices += "检测到中行倒序流水，已按 PDF 原行序稳定反转为正序"
+                dataLines.asReversed()
+            } else dataLines
+        } else dataLines
 
-        dataLines.forEach { (lineNo, cs) ->
-            fun get(i: Int): String = if (i >= 0 && i < cs.size) blank(cs[i]) else ""
-            val date = normalizeDate(cs[0]) ?: return@forEach
-            val time = get(iTime).replace(":", "").ifBlank { "000000" }
-            val currency = get(iCur)
-            if (currency.isNotBlank() && currency != "人民币") {
-                errors += "第 $lineNo 行币别非人民币（$currency），整批拒绝（不做汇率折算）"
-                return@forEach
-            }
-            val amount = toCents(get(iAmount), "第 $lineNo 行", errors) ?: return@forEach
-            val balance = toCents(get(iBalance), "第 $lineNo 行余额", errors) ?: return@forEach
-            if (amount <= 0L) {
-                errors += "第 $lineNo 行金额必须大于 0"
-                return@forEach
-            }
-            val tradeName = get(iName)
-            val type: String
-            val prev = prevBalance
-            if (prev == null) {
-                type = directionFromName(tradeName)
-                if (type.isEmpty()) {
-                    errors += "第 $lineNo 行首行无法从交易名称判定方向：$tradeName"
-                    return@forEach
-                }
-                val signed = if (type == "EXPENSE") -amount else amount
-                opening = balance - signed
-            } else {
-                val diff = balance - prev
-                val absDiff = if (diff < 0) -diff else diff
-                type = when {
-                    diff < 0 -> "EXPENSE"
-                    diff > 0 -> "INCOME"
-                    else -> ""
-                }
-                if (type.isEmpty() || absDiff != amount) {
-                    errors += "第 $lineNo 行余额链不自洽（相邻余额差 $diff 分，金额 $amount 分）"
-                    return@forEach
-                }
-            }
-            prevBalance = balance
+    data class RawLine(
+        val lineNo: Int,
+        val date: String,
+        val time: String,
+        val amount: Long,
+        val balance: Long,
+        val tradeName: String,
+        val note: String,
+        val party: String,
+        val key: String
+    )
 
-            val note = listOf(get(iChannel), get(iBranch), get(iMemo))
-                .filter { it.isNotBlank() && it != "----" }.joinToString(" · ")
-            val party = listOf(get(iParty), get(iPartyCard), get(iPartyBank))
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            val dateCompact = date.replace("-", "")
-            val key = "$dateCompact$time|$amount|$balance|$tradeName"
-            rows += CsvRow(
-                date = date,
-                type = type,
-                amountYuan = yuan(amount),
-                accountName = "",
-                categoryRoot = if (type == "EXPENSE") "其他" else "其他收入",
-                category = "",
-                note = note,
-                currencyCode = "CNY",
-                counterparty = party,
-                importSource = "BOC",
-                sourceId = key,
-                description = tradeName,
-                cardLast4 = "",
-                discountYuan = "",
-                feeYuan = "",
-                tags = ""
-            )
-            amounts += amount
-            balances += balance
-            types += type
-            keys += key
+    val raws = mutableListOf<RawLine>()
+    ordered.forEach { (lineNo, cs) ->
+        fun get(i: Int): String = if (i >= 0 && i < cs.size) blank(cs[i]) else ""
+        val date = normalizeDate(cs[0]) ?: return@forEach
+        val time = get(iTime).replace(":", "").ifBlank { "000000" }
+        val currency = get(iCur)
+        if (currency.isNotBlank() && currency != "人民币") {
+            errors += "第 $lineNo 行币别非人民币（$currency），整批拒绝（不做汇率折算）"
+            return@forEach
         }
-
-        if (rows.isEmpty()) {
-            errors += "没有可导入的中行流水数据行"
+        val amount = toCents(get(iAmount), "第 $lineNo 行", errors) ?: return@forEach
+        val balance = toCents(get(iBalance), "第 $lineNo 行余额", errors) ?: return@forEach
+        if (amount <= 0L) {
+            errors += "第 $lineNo 行金额必须大于 0"
+            return@forEach
         }
-        if (errors.isNotEmpty()) {
-            return BocParseResult(null, errors, notices)
-        }
-
-        var expenseTotal = 0L
-        var incomeTotal = 0L
-        rows.forEachIndexed { i, r ->
-            if (r.type == "EXPENSE") expenseTotal += amounts[i]
-            else incomeTotal += amounts[i]
-        }
-
-        val debit = DEBIT_RE.find(text)?.groupValues?.get(1)?.let { toCentsQuiet(it) }
-        val credit = CREDIT_RE.find(text)?.groupValues?.get(1)?.let { toCentsQuiet(it) }
-        val declared = ROWS_RE.find(text)?.groupValues?.get(1)?.toIntOrNull()
-
-        val checks = mutableListOf<String>()
-        checks += "余额链：${rows.size} 行逐行自洽"
-        if (debit != null) {
-            if (debit != expenseTotal) {
-                errors += "借方发生数 ${yuan(debit)} 元与支出合计 ${yuan(expenseTotal)} 元不符"
-            } else checks += "借方发生数校验通过"
-        } else checks += "页眉未标注借方发生数，汇总校验跳过"
-        if (credit != null) {
-            if (credit != incomeTotal) {
-                errors += "贷方发生数 ${yuan(credit)} 元与收入合计 ${yuan(incomeTotal)} 元不符"
-            } else checks += "贷方发生数校验通过"
-        } else checks += "页眉未标注贷方发生数，汇总校验跳过"
-        if (declared != null) {
-            if (declared != rows.size) {
-                errors += "页眉行数 $declared 与实际数据行 ${rows.size} 不符（可能缺页）"
-            } else checks += "行数校验通过"
-        } else checks += "页眉未标注行数，行数校验跳过"
-        checks += "起点反推：首行交易前余额 ${yuan(opening)} 元"
-
-        if (errors.isNotEmpty()) {
-            return BocParseResult(null, errors, notices)
-        }
-
-        val earliest = rows.minOf { it.date.replace("-", "").toInt() }
-        val statement = BocStatement(
-            rows = rows,
-            amountCents = amounts,
-            balanceCents = balances,
-            deltaCents = incomeTotal - expenseTotal,
-            openingBeforeFirstCents = opening,
-            earliestLocalDate = earliest,
-            expenseTotalCents = expenseTotal,
-            incomeTotalCents = incomeTotal,
-            checks = checks,
-            debitTotalCents = debit,
-            creditTotalCents = credit,
-            declaredRows = declared,
-            sourceKeys = keys
+        val tradeName = get(iName)
+        val note = listOf(get(iChannel), get(iBranch), get(iMemo))
+            .filter { it.isNotBlank() && it != "----" }.joinToString(" · ")
+        val party = listOf(get(iParty), get(iPartyCard), get(iPartyBank))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        val dateCompact = date.replace("-", "")
+        raws += RawLine(
+            lineNo = lineNo,
+            date = date,
+            time = time,
+            amount = amount,
+            balance = balance,
+            tradeName = tradeName,
+            note = note,
+            party = party,
+            key = "$dateCompact$time|$amount|$balance|$tradeName"
         )
-        return BocParseResult(statement, emptyList(), notices)
+    }
+
+    if (raws.isEmpty()) {
+        errors += "没有可导入的中行流水数据行"
+    }
+    if (errors.isNotEmpty()) {
+        return BocParseResult(null, errors, notices)
+    }
+
+    // 第 2 行起：正序后 diff = balance_i − balance_(i−1) 即本行变动。
+    val types = MutableList(raws.size) { "" }
+    for (i in 1 until raws.size) {
+        val diff = raws[i].balance - raws[i - 1].balance
+        val absDiff = if (diff < 0) -diff else diff
+        if (diff == 0L || absDiff != raws[i].amount) {
+            errors += "第 ${raws[i].lineNo} 行余额链不自洽（相邻余额差 $diff 分，" +
+                "金额 ${raws[i].amount} 分）"
+            continue
+        }
+        types[i] = if (diff < 0) "EXPENSE" else "INCOME"
+    }
+    if (errors.isNotEmpty()) {
+        return BocParseResult(null, errors, notices)
+    }
+
+    // 逐页页眉求和（15 + 1 = 16 行这类两页文件必须能过）。
+    val debit = sumMoneyPages(text, DEBIT_RE, "借方发生数", notices)
+    val credit = sumMoneyPages(text, CREDIT_RE, "贷方发生数", notices)
+    val declared = sumIntPages(text, ROWS_RE, "行数", notices)
+
+    // 修正 1：首行方向优先用「逐页汇总 − 第 2 行起的合计」反推，词表仅兜底。
+    // 注意：b_n − b_1 = Σ_{i=2..n} diff_i 是望远镜恒等式，与首行方向无关，
+    // 所以「第二行余额差反推首行方向」不成立；能定首行的只有借贷汇总。
+    var expRest = 0L
+    var incRest = 0L
+    for (i in 1 until raws.size) {
+        if (types[i] == "EXPENSE") expRest += raws[i].amount
+        else if (types[i] == "INCOME") incRest += raws[i].amount
+    }
+    val firstAmount = raws[0].amount
+    val byDebit = debit != null && debit - expRest == firstAmount
+    val byCredit = credit != null && credit - incRest == firstAmount
+    types[0] = when {
+        byDebit && !byCredit -> "EXPENSE"
+        byCredit && !byDebit -> "INCOME"
+        else -> directionFromName(raws[0].tradeName)
+    }
+    if (types[0].isEmpty()) {
+        errors += "第 ${raws[0].lineNo} 行首行无法判定方向" +
+            "（借贷汇总反推与交易名称均未命中）：${raws[0].tradeName}"
+        return BocParseResult(null, errors, notices)
+    }
+    val firstSigned = if (types[0] == "EXPENSE") -firstAmount else firstAmount
+    val opening = raws[0].balance - firstSigned
+
+    val rows = raws.mapIndexed { i, r ->
+        CsvRow(
+            date = r.date,
+            type = types[i],
+            amountYuan = yuan(r.amount),
+            accountName = "",
+            categoryRoot = if (types[i] == "EXPENSE") "其他" else "其他收入",
+            category = "",
+            note = r.note,
+            currencyCode = "CNY",
+            counterparty = r.party,
+            importSource = "BOC",
+            sourceId = r.key,
+            description = r.tradeName,
+            cardLast4 = "",
+            discountYuan = "",
+            feeYuan = "",
+            tags = ""
+        )
+    }
+    val amounts = raws.map { it.amount }
+    val balances = raws.map { it.balance }
+    val keys = raws.map { it.key }
+
+    var expenseTotal = 0L
+    var incomeTotal = 0L
+    rows.forEachIndexed { i, r ->
+        if (r.type == "EXPENSE") expenseTotal += amounts[i]
+        else incomeTotal += amounts[i]
+    }
+
+    val checks = mutableListOf<String>()
+    checks += "余额链：${rows.size} 行逐行自洽（多页倒序已稳定反转）"
+    if (debit != null) {
+        if (debit != expenseTotal) {
+            errors += "借方发生数（逐页求和）${yuan(debit)} 元与支出合计 " +
+                "${yuan(expenseTotal)} 元不符"
+        } else checks += "借方发生数（逐页求和）校验通过"
+    } else checks += "页眉未标注借方发生数，汇总校验跳过"
+    if (credit != null) {
+        if (credit != incomeTotal) {
+            errors += "贷方发生数（逐页求和）${yuan(credit)} 元与收入合计 " +
+                "${yuan(incomeTotal)} 元不符"
+        } else checks += "贷方发生数（逐页求和）校验通过"
+    } else checks += "页眉未标注贷方发生数，汇总校验跳过"
+    if (declared != null) {
+        if (declared != rows.size) {
+            errors += "页眉行数（逐页求和）$declared 与实际数据行 ${rows.size} 不符（可能缺页）"
+        } else checks += "行数（逐页求和）校验通过"
+    } else checks += "页眉未标注行数，行数校验跳过"
+    checks += "起点反推：首行交易前余额 ${yuan(opening)} 元"
+
+    if (errors.isNotEmpty()) {
+        return BocParseResult(null, errors, notices)
+    }
+
+    val earliest = rows.minOf { it.date.replace("-", "").toInt() }
+    val statement = BocStatement(
+        rows = rows,
+        amountCents = amounts,
+        balanceCents = balances,
+        deltaCents = incomeTotal - expenseTotal,
+        openingBeforeFirstCents = opening,
+        earliestLocalDate = earliest,
+        expenseTotalCents = expenseTotal,
+        incomeTotalCents = incomeTotal,
+        checks = checks,
+        debitTotalCents = debit,
+        creditTotalCents = credit,
+        declaredRows = declared,
+        sourceKeys = keys
+    )
+    return BocParseResult(statement, emptyList(), notices)
     }
 }

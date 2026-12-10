@@ -19,3 +19,20 @@
 - **GIVEN** 实施前使用者未另行拍板
 - **WHEN** 多次导入不同批次中行流水
 - **THEN** 每次都按「覆盖」口径执行并给同样的预览提示，MUST NOT 某次自动改成差额调整
+
+
+## ADDED Requirements
+
+### Requirement: 配对不触碰对账锚点
+
+内部转账配对 SHALL NOT 改写 `lastReconciledBalanceCents` / `lastReconciledAt`，
+SHALL NOT 生成 `BalanceAdjustment`，SHALL NOT 改 `initialBalanceCents` / `initialBalanceDate`。
+配对前后两账户账面余额 SHALL 逐分相等（净变动等价），对账锚点后的账面值 MUST NOT 漂移。
+
+**理由**：FF3 迁移已登记「覆盖期初会让锚点后账面变化」；配对不是期初操作，
+若顺带重算期初会凭空制造锚点漂移与双算。
+
+#### Scenario: 带锚点账户配对
+- **GIVEN** A 账户已有对账锚点，A→B 一对互转完成配对
+- **WHEN** 查看对账与资产页
+- **THEN** 锚点值不变、锚点后账面余额不变、无新增校准记录，余额逐分不变

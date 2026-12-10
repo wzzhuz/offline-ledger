@@ -71,3 +71,76 @@
 - **GIVEN** 本机已有一笔 2016-05-05 支出 9999.99 元
 - **WHEN** 导入含同额同日流水的中行文件
 - **THEN** 预览列出疑似匹配并默认勾选跳过，使用者可逐笔改为「仍导入」
+
+
+## ADDED Requirements
+
+### Requirement: 中行内部转账导入后扫描配对
+
+系统 SHALL 在设置页提供独立于导入的「识别内部转账」入口：扫描**全库**
+`importSource = 'BOC'` 且 `type ∈ {EXPENSE, INCOME}` 的 active 记录，
+可重跑、可跨文件跨年份找对；MUST NOT 按导入批次或文件名匹配。
+`importBocStatement` SHALL 仍只写 `EXPENSE/INCOME`，配对 MUST NOT 混进导入事务。
+
+**强命中** SHALL 同时满足四条才自动配：
+
+1. 库中**确实存在**另一笔 BOC 流水：金额分相同、方向相反、`|localDate 差| ≤ 1` 天、
+   两笔落在不同账户、币种一致；
+2. 支出侧「对方卡号/账号」尾 4 位命中**收入侧账户**的 `cardLast4`（或反向命中）；
+   `----` / `**` 等脱敏占位 SHALL 视为未命中；
+3. 该「金额 + 日期窗口」内唯一（无第二笔同向候选）；
+4. 两笔均不带 `linkedRecordId` / 分期 / 结算关联 / 校准标记。
+
+卡号命中但库中**缺少对手流水**时 SHALL 只提示「缺对手流水」，MUST NOT 补造对手侧记录：
+对手账户期初余额已含该笔，补造即双算。冲突组（同金额同日多笔 / 卡号对不上 / 跨币种 /
+带关联列）SHALL 只进人工确认列表，MUST NOT 按分数自动挑一个。
+
+**理由**：真实输入是 M 账户 × N 年份逐份导入，A 侧转出与 B 侧转入可能在不同年份的不同文件里；
+「导入时识别」在单份导入时看不到对手流水，且只导一张卡会凭卡号误配成双算。
+
+#### Scenario: 两个账户都导入，强命中自动配
+- **GIVEN** A6222 的 `EXPENSE 500.00 / 2018-12-30 / 对方卡号尾 4 = 1888`，
+  与 B1888 的 `INCOME 500.00 / 2018-12-31` 均已在库，窗口内唯一，币种同为 CNY
+- **WHEN** 运行「识别内部转账」并确认
+- **THEN** 两笔收敛为**单条** `TRANSFER(from=A6222, to=B1888, 50000 分)`，另一笔移入回收站；
+  两账户余额逐分不变；期初 / 起算日 / 对账锚点零改动
+
+#### Scenario: 只导出一个账户的流水
+- **GIVEN** 仅 A6222 的 M 份 CSV 已导入，B1888 流水未导；A 侧有 3 笔疑似互转，
+  对方卡号尾 4 均能命中已登记账户 B1888
+- **WHEN** 运行「识别内部转账」
+- **THEN** 预览显示「自动 0 对 / 待确认 0 对 / 缺对手流水 3 笔」；
+  **不配、不改写、不删**，3 笔保持 `EXPENSE`；A、B 两账户余额逐分正确；账本零改动
+
+#### Scenario: 单账户下禁止手工改成转账
+- **GIVEN** 仅 A 卡流水在库，使用者想把那笔 `EXPENSE` 手工改成 `TRANSFER(from=A,to=B)`
+- **WHEN** 系统给出提示
+- **THEN** SHALL 提示「对手账户流水未导入，改成转账会使 B 账户余额多算一笔」；
+  B 的期初 MUST NOT 被绕过（该操作在配对入口 MUST NOT 提供）
+
+### Requirement: 配对写库事务与终值守恒
+
+配对确认 SHALL 在单事务内：保留侧以 `existing.copy(...)` 改 `type=TRANSFER`、
+设好 `from/toAccountId`、`categoryId/rootCategoryId=null`、清 `discountCents/feeCents`，
+其余字段（含 `importSource/sourceId` 与 8 列关联）原样带入 → 另一侧
+`toTrash()` + `deleteById()`（标签快照随行）→ 末尾一次 `rebuildAllBalancesInternal()`。
+MUST NOT 全新构造 `RecordEntity`。
+
+配对 SHALL 满足 `EXPENSE(A,−X) + INCOME(B,+X) ≡ TRANSFER(A→B, X)` 净变动等价；
+MUST NOT 触碰 `initialBalanceCents` / `initialBalanceDate` / `balanceCents` 直接写 /
+`lastReconciledBalanceCents`，MUST NOT 生成 `BalanceAdjustment` 或虚拟支出。
+各账户后续按「从近到远」继续导入更早年份 SHALL 不受影响（`B₀` 来自账户级期初字段，与流水无关）。
+
+**理由**：引擎只按 `from/toAccountId` 累加、不按 `type` 分支；改期初反而双算。
+第 164 批已证「编辑态全新构造实体会抹掉 8 列关联」。
+
+#### Scenario: 配对后重复扫描
+- **GIVEN** 上一步配对已完成
+- **WHEN** 再次运行「识别内部转账」
+- **THEN** 只挑 `EXPENSE/INCOME`，已是 `TRANSFER` 的自然跳过，trash 里的不参与；
+  写入 0 条、账本零改动
+
+#### Scenario: 配对不影响后续链式前移
+- **GIVEN** A 卡已配完 2025 年份的一对互转，当前起算日已前移
+- **WHEN** 继续导入 `A6222_2024.csv`
+- **THEN** `B₀ = 当前期初 − Δ_2024` 与前移链自洽，三道自检全绿，余额逐分不变

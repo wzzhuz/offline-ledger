@@ -51,6 +51,7 @@ import com.zwz.offlineledger.backup.csv.AccountRef
 import com.zwz.offlineledger.backup.csv.parseAccountCell
 import com.zwz.offlineledger.backup.csv.resolveAccount
 import com.zwz.offlineledger.backup.csv.CsvRow
+import com.zwz.offlineledger.backup.csv.BocTransferPair
 import com.zwz.offlineledger.backup.csv.FireflyKind
 import com.zwz.offlineledger.backup.csv.FireflyAccountName
 import com.zwz.offlineledger.backup.csv.FireflyMapping
@@ -1501,7 +1502,7 @@ class LedgerRepository @Inject constructor(
      */
     suspend fun bocDuplicateCount(cardLast4: String, sourceKeys: List<String>): Int =
         sourceKeys.count {
-            recordDao.countByImportSource("BOC", "BOC|$cardLast4|$it") > 0
+            recordDao.countByImportSourceAnywhere("BOC", "BOC|$cardLast4|$it") > 0
         }
 
     /**
@@ -1546,7 +1547,7 @@ class LedgerRepository @Inject constructor(
                 ?: throw IllegalArgumentException("日期非法：" + row.date)
             val amountCents = Cents.fromYuan(row.amountYuan).value
             val sourceId = "BOC|$cardLast4|" + row.sourceId
-            val already = recordDao.countByImportSource("BOC", sourceId) > 0 ||
+            val already = recordDao.countByImportSourceAnywhere("BOC", sourceId) > 0 ||
                 recordDao.countDuplicate(accountId, amountCents, ld, row.note) > 0
             if (already) {
                 skipped++
@@ -1574,6 +1575,48 @@ class LedgerRepository @Inject constructor(
         }
         rebuildAllBalancesInternal()
         CsvImportOutcome(written, skipped)
+    }
+
+    /**
+     * 修正 1 / 对齐 A：内部转账配对收敛。
+     *
+     * 单事务：保留侧以 existing.copy 改 TRANSFER → 另一侧 toTrash + deleteById
+     * → 末尾一次 rebuildAllBalancesInternal()。
+     * MUST NOT 触碰 initialBalanceCents / initialBalanceDate / lastReconciledBalanceCents，
+     * MUST NOT 生成校准记录；EXPENSE(A,-X)+INCOME(B,+X) 与 TRANSFER(A→B,X) 净变动等价。
+     * used 集合防止人工确认时同一 id 被两对复用。
+     */
+    suspend fun pairBocTransfers(pairs: List<BocTransferPair>): Int = db.withTransaction {
+        val used = mutableSetOf<Long>()
+        var done = 0
+        pairs.forEach { p ->
+            if (p.keepId in used || p.removeId in used) return@forEach
+            val keep = recordDao.byId(p.keepId) ?: return@forEach
+            val remove = recordDao.byId(p.removeId) ?: return@forEach
+            if (keep.type != RecordType.EXPENSE && keep.type != RecordType.INCOME) return@forEach
+            if (remove.type != RecordType.EXPENSE && remove.type != RecordType.INCOME) return@forEach
+            if (keep.importSource != "BOC" || remove.importSource != "BOC") return@forEach
+            if (keep.amountCents != remove.amountCents) return@forEach
+
+            val updated = keep.copy(
+                type = RecordType.TRANSFER,
+                fromAccountId = p.fromAccountId,
+                toAccountId = p.toAccountId,
+                categoryId = null,
+                rootCategoryId = null,
+                discountCents = null,
+                feeCents = null
+            )
+            val snapshot = joinTagNames(db.tagDao().namesForRecord(remove.id))
+            trashDao.insert(remove.toTrash(System.currentTimeMillis(), snapshot))
+            recordDao.deleteById(remove.id)
+            recordDao.update(withResolvedRoot(updated))
+            used += keep.id
+            used += remove.id
+            done++
+        }
+        rebuildAllBalancesInternal()
+        done
     }
 
     /**

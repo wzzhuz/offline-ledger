@@ -33,3 +33,32 @@
 - **GIVEN** 无中行导入历史的旧加密备份 / 旧全量 CSV 包
 - **WHEN** 恢复
 - **THEN** 成功且 `initialBalanceDate` 按既有 `null` 兼容规则处理，MUST NOT 抛缺列异常
+
+
+## ADDED Requirements
+
+### Requirement: 中行 BOC 去重跨 records 与 trash
+
+BOC 导入的重复检测（`bocDuplicateCount` 与 `importBocStatement` 的逐行查重）SHALL 改为在
+`records UNION ALL trash` 上按 `(importSource, sourceId)` 计数，MUST NOT 只查 `records`。
+配对移入回收站的那笔 SHALL 仍能被识别为「已导入」；彻底清除回收站后该键方才失效，
+此边界 SHALL 写入 `docs/中行流水转CSV操作说明.md`。
+
+本 Requirement SHALL 零改表实现：DB 仍 17、`Migrations.ALL` 仍空，
+`BackupPayload` / `FullCsvCodec` 表头 / 加密备份信封语义 MUST NOT 改动。
+
+**理由**： pairing 把其中一笔从 `records` 物理移入 `trash`，旧的
+`countByImportSource` 只查 `records` 会让被删侧 CSV 被误判「未导入」；
+多数情况第三道起点自检仍会整批拒（`b₀ ≠ opening`），但在「该文件净变动恰为 0」边界下
+会重插被删那一笔。改为跨表计数消除误判与边界重插。
+
+#### Scenario: 配对后重复导入被删侧 CSV
+- **GIVEN** A→B 已配成 `TRANSFER`，B 侧原 `INCOME` 在 trash 中
+- **WHEN** 再次选择 `B1888_2025.csv` 导入
+- **THEN** 跨表去重计数 = 行数 → 直接提示「这份中行流水已全部导入过」，账本零改动，
+  MUST NOT 重插、MUST NOT 二次改写期初
+
+#### Scenario: 彻底清除回收站后
+- **GIVEN** 使用者对 B 侧那条执行「彻底清除」
+- **WHEN** 再次导入同一份 CSV
+- **THEN** 去重键失效，按新数据处理；操作说明 SHALL 已提示该边界

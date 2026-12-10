@@ -252,6 +252,12 @@ fun BackupSettingsScreen(
         ) {
             if (!state.busy) bocImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
         }
+        SettingGroupCard(
+            "识别内部转账",
+            "两卡流水都导完后扫描 · 强命中自动配 · 配对不改期初与余额"
+        ) {
+            if (!state.busy) vm.scanBocTransfers()
+        }
         SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射") {
             onOpenFirefly()
         }
@@ -548,6 +554,70 @@ fun BackupSettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { vm.cancelBocImport() }) { Text("取消") }
+            }
+        )
+    }
+
+    state.bocTransfer?.let { plan ->
+        val scan = plan.scan
+        val all = scan.auto + scan.manual
+        AlertDialog(
+            onDismissRequest = { vm.cancelBocTransfers() },
+            title = { Text("识别内部转账") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "自动 " + scan.auto.size + " 对 · 待确认 " + scan.manual.size +
+                            " 对 · 缺对手流水 " + scan.missingCounterpart + " 笔"
+                    )
+                    Text(
+                        text = "已扫描 BOC 普通收支 " + scan.scanned +
+                            " 条（跨文件、跨年份、可重跑，不按导入批次）",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    if (scan.missingCounterpart > 0 && scan.auto.isEmpty() && scan.manual.isEmpty()) {
+                        Text(
+                            text = "对手账户流水尚未导入：当前不配、不改写、不删。" +
+                                "只导一个账户时把单侧改成转账会让对手账户余额多算一笔。" +
+                                "导入对手卡流水后可重跑本入口。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LedgerColors.Neutral,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    Text(
+                        text = "配对不改期初、不改余额、不动对账锚点，只把两笔收敛成一笔" +
+                            "（另一笔进回收站，可恢复）。",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    all.forEach { pair ->
+                        val key = "${pair.keepId}|${pair.removeId}"
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = key in plan.checked,
+                                onCheckedChange = { vm.toggleBocTransfer(key) }
+                            )
+                            Text(
+                                text = formatCents(pair.amountCents) + " 元 · " +
+                                    (plan.accountNames[pair.fromAccountId] ?: "?") + " → " +
+                                    (plan.accountNames[pair.toAccountId] ?: "?") +
+                                    " · " + pair.expenseDate + "/" + pair.incomeDate +
+                                    " · 卡尾4 " + (pair.cardTail4.ifBlank { "未命中" }) +
+                                    " · " + (if (pair.strong) "自动" else "待确认"),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmBocTransfers() }) {
+                    Text("确认配对(" + plan.checked.size + ")")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.cancelBocTransfers() }) { Text("取消") }
             }
         )
     }

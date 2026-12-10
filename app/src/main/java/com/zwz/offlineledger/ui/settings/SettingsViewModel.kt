@@ -12,6 +12,9 @@ import com.zwz.offlineledger.backup.csv.CsvRow
 import com.zwz.offlineledger.backup.csv.BocParseResult
 import com.zwz.offlineledger.backup.csv.BocStatement
 import com.zwz.offlineledger.backup.csv.BocStatementCodec
+import com.zwz.offlineledger.backup.csv.BocTransferMatcher
+import com.zwz.offlineledger.backup.csv.BocTransferPair
+import com.zwz.offlineledger.backup.csv.BocTransferScan
 import com.zwz.offlineledger.backup.csv.FullCsvCodec
 import com.zwz.offlineledger.backup.icons.IconPackCodec
 import com.zwz.offlineledger.backup.csv.ImportCandidate
@@ -93,6 +96,17 @@ data class BocImportPlan(
     val incomeRoot: String
 )
 
+/**
+ * 修正 1 / 对齐 A：「识别内部转账」预览状态。
+ * 进入此状态时账本 SHALL 零改动；确认后才在单事务内收敛成对记录。
+ * [checked] 用 "$keepId|$removeId" 作稳定键，避免索引随重扫漂移。
+ */
+data class BocTransferPlan(
+    val scan: BocTransferScan,
+    val accountNames: Map<Long, String>,
+    val checked: Set<String>
+)
+
 /** 第 22 批：Firefly III 导入预览状态，进入此状态时不写任何数据。 */
 data class FireflyImportState(
     val plan: FireflyPlan,
@@ -118,6 +132,8 @@ data class SettingsState(
     val csvPlan: CsvImportPlan? = null,
     /** 第 170 批：中行流水导入预览，非 null 时账本未改动。 */
     val boc: BocImportPlan? = null,
+    /** 修正 1 / 对齐 A：内部转账扫描预览，非 null 时账本未改动。 */
+    val bocTransfer: BocTransferPlan? = null,
     val firefly: FireflyImportState? = null,
     /** 第 23 批：导入完成后的结果摘要，独立于 message，页面内常驻可见。 */
     val fireflyResult: FireflyImportOutcome? = null,
@@ -1049,6 +1065,17 @@ class SettingsViewModel(
             ) }
             return
         }
+        val earliest = st.earliestLocalDate
+        val latest = st.rows.maxOf { it.date.replace("-", "").toInt() }
+        val curDate = acc.initialBalanceDate
+        val overlap = BocStatementCodec.overlapsInitialDate(latest, curDate)
+        val rangeChecks = st.checks + listOf(
+            "本批区间：$earliest ~ $latest",
+            "账户当前起算日：${curDate ?: "未指定"}",
+            if (overlap) "⚠️ 区间与起算日重叠：请在本机用 --until 裁剪后重试，App 不自动截断"
+            else "区间早于起算日，无重叠"
+        )
+
         val b0 = BocStatementCodec.newInitialBalanceCents(
             acc.initialBalanceCents, st.deltaCents
         )
@@ -1058,7 +1085,8 @@ class SettingsViewModel(
                 error = "起点校验不通过，整批未导入：当前期初 − 本批净变动 = " +
                     Cents(b0).toYuanString() + " 元，流水首行反推为 " +
                     Cents(st.openingBeforeFirstCents).toYuanString() +
-                    " 元。可能选错账户、文件缺页，或起算日填的不是银行当日快照。"
+                    " 元。可能选错账户、文件缺页、起算日填的不是银行当日快照，" +
+                    "或导出区间跨过了当前起算日（请在本机用 --until 裁剪）。"
             ) }
             return
         }
@@ -1102,7 +1130,7 @@ class SettingsViewModel(
                 hasAnchor = acc.lastReconciledAt != null,
                 candidates = candidates,
                 skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
-                checks = st.checks,
+                checks = rangeChecks,
                 notices = notices,
                 expenseRoots = expenseRoots,
                 incomeRoots = incomeRoots,
@@ -1114,6 +1142,75 @@ class SettingsViewModel(
 
     fun cancelBocImport() {
         _state.update { st -> st.copy(boc = null) }
+    }
+
+    /**
+     * 修正 1 / 对齐 A：扫描全库 BOC 的 EXPENSE/INCOME，找内部转账对。
+     * 只读、可重跑、不按导入批次；单账户导入只会得到「缺对手流水」提示。
+     */
+    fun scanBocTransfers() {
+        if (_state.value.busy) return
+        _state.update { st -> st.copy(busy = true, message = "", error = "") }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val records = recordDao.all()
+                val accounts = accountDao.all()
+                val scan = BocTransferMatcher.scan(records, accounts)
+                scan to accounts.associate { it.id to it.name }
+            }
+            val (scan, names) = result
+            val autoKeys = scan.auto.map { "${it.keepId}|${it.removeId}" }.toSet()
+            _state.update { st -> st.copy(
+                busy = false,
+                bocTransfer = BocTransferPlan(scan, names, autoKeys),
+                message = if (scan.auto.isEmpty() && scan.manual.isEmpty() && scan.missingCounterpart > 0)
+                    "检测到 " + scan.missingCounterpart +
+                        " 笔疑似内部转账，对手账户流水尚未导入；账本零改动。"
+                else ""
+            ) }
+        }
+    }
+
+    fun toggleBocTransfer(key: String) {
+        val plan = _state.value.bocTransfer ?: return
+        val next = if (key in plan.checked) plan.checked - key else plan.checked + key
+        _state.update { st -> st.copy(bocTransfer = plan.copy(checked = next)) }
+    }
+
+    fun cancelBocTransfers() {
+        _state.update { st -> st.copy(bocTransfer = null) }
+    }
+
+    /** 确认后才写库；单事务，取消与失败均账本零改动。 */
+    fun confirmBocTransfers() {
+        val plan = _state.value.bocTransfer ?: return
+        val all = plan.scan.auto + plan.scan.manual
+        val pairs: List<BocTransferPair> = all.filter {
+            "${it.keepId}|${it.removeId}" in plan.checked
+        }
+        if (pairs.isEmpty()) {
+            cancelBocTransfers()
+            return
+        }
+        _state.update { st -> st.copy(busy = true, error = "") }
+        viewModelScope.launch {
+            try {
+                val done = withContext(Dispatchers.IO) {
+                    repository.pairBocTransfers(pairs)
+                }
+                DataRefreshBus.notifyChanged()
+                _state.update { st -> st.copy(
+                    busy = false, bocTransfer = null,
+                    message = "内部转账配对完成：收敛 " + done +
+                        " 对、移入回收站 " + done +
+                        " 条；配对不改期初、不改余额，余额逐分不变。"
+                ) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false, error = e.message ?: "配对失败，账本未改动"
+                ) }
+            }
+        }
     }
 
     /** 切换目标账户后 MUST 重算新期初与疑似匹配，MUST NOT 沿用旧账户的 B₀。 */
