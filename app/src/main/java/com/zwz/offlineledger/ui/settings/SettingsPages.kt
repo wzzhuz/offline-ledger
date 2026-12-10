@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.components.formatCents
@@ -165,6 +166,8 @@ fun BackupSettingsScreen(
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var passwordMode by remember { mutableStateOf<PasswordMode?>(null) }
     var showCsvHelp by remember { mutableStateOf(false) }
+    // 第 170 批：中行流水导入预览的分类下拉开关（0 关 / 1 支出 / 2 收入）。
+    var bocCatMenu by remember { mutableStateOf(0) }
 
     // 第 143 批：导出 / 恢复回到单文件容器，CreateDocument / OpenDocument
     // 不再进系统目录树，逐层退摩擦与「目录里多份选哪份」一并消失。
@@ -187,6 +190,10 @@ fun BackupSettingsScreen(
     val csvImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.readCsvPlan(context, uri) }
+    // 第 170 批：只吃使用者本机离线转出的 UTF-8 文本，不读加密 PDF。
+    val bocImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.readBocPlan(context, uri) }
     // 第 142 批：全量 CSV 包也是单文件 ZIP，同样不进目录树。
     val fullCsvExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -239,6 +246,12 @@ fun BackupSettingsScreen(
         SettingGroupCard("导入账单", "支付宝 / 微信 / 银行等第三方账单") {
             if (!state.busy) csvImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
         }
+        SettingGroupCard(
+            "导入中行流水",
+            "本机转出的 UTF-8 文本 · 自动前移期初余额与起算日"
+        ) {
+            if (!state.busy) bocImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
+        }
         SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射") {
             onOpenFirefly()
         }
@@ -265,6 +278,7 @@ fun BackupSettingsScreen(
                 "· 全量 CSV 包可清库重建：不带 id，新库主表 id 从 1 连续\n" +
                 "· 全量包不含规则 / 回收站 / 分期计划 / 偏好\n" +
                 "· 导入账单仅吃第三方账单；旧 16 列 CSV 不再提供回灌\n" +
+                "· 中行流水：先在本机离线转成文本，App 不读加密 PDF、不收查看密码\n" +
                 "· 三类导出都受上方图标开关控制，文件均不上传",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral
@@ -378,6 +392,162 @@ fun BackupSettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { vm.cancelCsvImport() }) { Text("取消") }
+            }
+        )
+    }
+
+    state.boc?.let { plan ->
+        val willWrite = plan.rows.size - plan.skipRowIndexes.size
+        AlertDialog(
+            onDismissRequest = { vm.cancelBocImport() },
+            title = { Text("导入中行流水") },
+            text = {
+                Column {
+                    Text("共 " + plan.rows.size + " 行，确认写入 " + willWrite + " 行。")
+                    Text(
+                        text = "当前期初 " + formatCents(plan.currentInitialCents) +
+                            " 元 · 起算日 " + (plan.currentInitialDate ?: "未指定") +
+                            " · 净变动 Δ " + formatCents(plan.deltaCents) + " 元",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        text = "新期初 B₀ " + formatCents(plan.b0Cents) +
+                            " 元 · 新起算日 " + plan.d0,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "三道自检（任一失败整批拒绝）：",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    plan.checks.forEach { c ->
+                        Text(
+                            text = "· " + c,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
+                    Text(
+                        text = "· 起点：B₀ 与首行反推的交易前余额一致",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral
+                    )
+                    if (plan.hasAnchor) {
+                        Text(
+                            text = "⚠ 该账户有对账锚点：已对账余额将随起点前移变化，" +
+                                "不自动生成校准记录。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.ExpenseRed,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Text(
+                        text = "目标账户（点选后重算 B₀）：" + plan.accountLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Column {
+                        plan.accounts.forEach { a ->
+                            TextButton(onClick = { vm.selectBocAccount(a.id) }) {
+                                Text(
+                                    text = (if (a.id == plan.accountId) "● " else "○ ") +
+                                        a.name +
+                                        (a.cardLast4?.takeIf { it.isNotBlank() }
+                                            ?.let { "(" + it + ")" } ?: ""),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("分类：", style = MaterialTheme.typography.labelSmall)
+                        Box {
+                            TextButton(onClick = { bocCatMenu = 1 }) {
+                                Text("支出→" + plan.expenseRoot, maxLines = 1)
+                            }
+                            DropdownMenu(
+                                expanded = bocCatMenu == 1,
+                                onDismissRequest = { bocCatMenu = 0 }
+                            ) {
+                                plan.expenseRoots.forEach { n ->
+                                    DropdownMenuItem(
+                                        text = { Text(n) },
+                                        onClick = {
+                                            vm.setBocRoot(RecordType.EXPENSE, n)
+                                            bocCatMenu = 0
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            TextButton(onClick = { bocCatMenu = 2 }) {
+                                Text("收入→" + plan.incomeRoot, maxLines = 1)
+                            }
+                            DropdownMenu(
+                                expanded = bocCatMenu == 2,
+                                onDismissRequest = { bocCatMenu = 0 }
+                            ) {
+                                plan.incomeRoots.forEach { n ->
+                                    DropdownMenuItem(
+                                        text = { Text(n) },
+                                        onClick = {
+                                            vm.setBocRoot(RecordType.INCOME, n)
+                                            bocCatMenu = 0
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (plan.candidates.isNotEmpty()) {
+                        Text(
+                            text = "疑似匹配 " + plan.candidates.size +
+                                " 项（金额 + 账户 + ±1 天）。默认勾选＝跳过该行，" +
+                                "取消勾选＝仍导入；不会自动合并或删除已有流水。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        LazyColumn(modifier = Modifier.heightIn(max = 160.dp)) {
+                            items(plan.candidates) { c ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = c.rowIndex in plan.skipRowIndexes,
+                                        onCheckedChange = { vm.toggleBocCandidate(c.rowIndex) }
+                                    )
+                                    Text(
+                                        text = "第 " + (c.rowIndex + 2) + " 行 → 已有 " +
+                                            formatCents(c.amountCents) + " 元 · " +
+                                            c.localDate + " · " + c.existingNote.take(14),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (plan.notices.isNotEmpty()) {
+                        Text(
+                            text = "已跳过 " + plan.notices.size + " 行非数据内容（页眉 / 重复表头 / END）。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
+                    Text(
+                        text = "确认后单事务写入：期初、起算日与流水同时提交，" +
+                            "失败整体回滚；取消则账本零改动。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmBocImport() }) { Text("确认导入") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.cancelBocImport() }) { Text("取消") }
             }
         )
     }

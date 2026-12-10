@@ -9,6 +9,9 @@ import com.zwz.offlineledger.backup.csv.CsvCodec
 import com.zwz.offlineledger.backup.csv.CsvFormat
 import com.zwz.offlineledger.backup.csv.CsvParseResult
 import com.zwz.offlineledger.backup.csv.CsvRow
+import com.zwz.offlineledger.backup.csv.BocParseResult
+import com.zwz.offlineledger.backup.csv.BocStatement
+import com.zwz.offlineledger.backup.csv.BocStatementCodec
 import com.zwz.offlineledger.backup.csv.FullCsvCodec
 import com.zwz.offlineledger.backup.icons.IconPackCodec
 import com.zwz.offlineledger.backup.csv.ImportCandidate
@@ -63,6 +66,33 @@ data class CsvImportPlan(
     val notices: List<String> = emptyList()
 )
 
+/**
+ * 第 170 批：中行流水导入预览。进入此状态时账本 SHALL 零改动；
+ * 二次确认后才在单事务内前移期初 / 起算日并写入流水。
+ */
+data class BocImportPlan(
+    val statement: BocStatement,
+    val rows: List<CsvRow>,
+    val accounts: List<AccountEntity>,
+    val accountId: Long,
+    val accountLabel: String,
+    val cardLast4: String,
+    val currentInitialCents: Long,
+    val currentInitialDate: Int?,
+    val b0Cents: Long,
+    val d0: Int,
+    val deltaCents: Long,
+    val hasAnchor: Boolean,
+    val candidates: List<ImportCandidate>,
+    val skipRowIndexes: Set<Int>,
+    val checks: List<String>,
+    val notices: List<String>,
+    val expenseRoots: List<String>,
+    val incomeRoots: List<String>,
+    val expenseRoot: String,
+    val incomeRoot: String
+)
+
 /** 第 22 批：Firefly III 导入预览状态，进入此状态时不写任何数据。 */
 data class FireflyImportState(
     val plan: FireflyPlan,
@@ -86,6 +116,8 @@ data class SettingsState(
     val appLockEnabled: Boolean = false,
     val hasPin: Boolean = false,
     val csvPlan: CsvImportPlan? = null,
+    /** 第 170 批：中行流水导入预览，非 null 时账本未改动。 */
+    val boc: BocImportPlan? = null,
     val firefly: FireflyImportState? = null,
     /** 第 23 批：导入完成后的结果摘要，独立于 message，页面内常驻可见。 */
     val fireflyResult: FireflyImportOutcome? = null,
@@ -943,6 +975,212 @@ class SettingsViewModel(
                 _state.update { st -> st.copy(
                     busy = false,
                     error = "导入失败：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // 第 170 批：「导入中行流水」。
+    // 本机转出的 UTF-8 文本 -> 纯 JVM 解析与三道自检 -> 预览二次确认
+    // -> 单事务内前移期初 / 起算日并写流水。取消 / 失败账本零改动。
+    // ---------------------------------------------------------------
+    fun readBocPlan(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _state.update { st -> st.copy(
+                busy = true, message = "", error = "", boc = null
+            ) }
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes()
+                    } ?: throw IllegalStateException("无法打开所选文件")
+                }
+                val parsed: BocParseResult = withContext(Dispatchers.IO) {
+                    BocStatementCodec.parse(bytes)
+                }
+                if (!parsed.ok || parsed.statement == null) {
+                    _state.update { st -> st.copy(
+                        busy = false,
+                        error = "中行流水文件有问题，账本未改动：\n" +
+                            parsed.errors.joinToString("\n")
+                    ) }
+                    return@launch
+                }
+                val accounts = _state.value.accounts.filter { !it.isArchived }
+                if (accounts.isEmpty()) {
+                    _state.update { st -> st.copy(
+                        busy = false, error = "请先在资产页创建一个账户，再导入中行流水"
+                    ) }
+                    return@launch
+                }
+                buildBocPlan(parsed.statement, accounts.first().id, null, parsed.notices)
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "读取失败，账本未改动：" + (e.message ?: e.javaClass.simpleName)
+                ) }
+            }
+        }
+    }
+
+    /** 第三道自检在预览侧做：B₀ MUST 等于首行反推的交易前余额。 */
+    private suspend fun buildBocPlan(
+        st: BocStatement,
+        accountId: Long,
+        prev: BocImportPlan?,
+        notices: List<String>
+    ) {
+        val all = _state.value.accounts.filter { !it.isArchived }
+        val acc = all.firstOrNull { it.id == accountId }
+        if (acc == null) {
+            _state.update { s -> s.copy(busy = false, boc = null, error = "目标账户不存在") }
+            return
+        }
+        val cardLast4 = acc.cardLast4 ?: ""
+        val dup = withContext(Dispatchers.IO) {
+            repository.bocDuplicateCount(cardLast4, st.sourceKeys)
+        }
+        if (st.sourceKeys.isNotEmpty() && dup == st.sourceKeys.size) {
+            _state.update { s -> s.copy(
+                busy = false, boc = null,
+                message = "这份中行流水已全部导入过（" + dup +
+                    " 行），账本未改动，期初余额未再次改写。"
+            ) }
+            return
+        }
+        val b0 = BocStatementCodec.newInitialBalanceCents(
+            acc.initialBalanceCents, st.deltaCents
+        )
+        if (b0 != st.openingBeforeFirstCents) {
+            _state.update { s -> s.copy(
+                busy = false, boc = null,
+                error = "起点校验不通过，整批未导入：当前期初 − 本批净变动 = " +
+                    Cents(b0).toYuanString() + " 元，流水首行反推为 " +
+                    Cents(st.openingBeforeFirstCents).toYuanString() +
+                    " 元。可能选错账户、文件缺页，或起算日填的不是银行当日快照。"
+            ) }
+            return
+        }
+        val categories = _state.value.categories
+        val expenseRoots = categories.filter {
+            it.level == 0 && !it.isArchived && it.type == RecordType.EXPENSE
+        }.map { it.name }
+        val incomeRoots = categories.filter {
+            it.level == 0 && !it.isArchived && it.type == RecordType.INCOME
+        }.map { it.name }
+        val expenseRoot = prev?.expenseRoot
+            ?: (expenseRoots.firstOrNull { it == "其他" } ?: expenseRoots.firstOrNull() ?: "其他")
+        val incomeRoot = prev?.incomeRoot
+            ?: (incomeRoots.firstOrNull { it == "其他收入" }
+                ?: incomeRoots.firstOrNull() ?: "其他收入")
+        val rows = st.rows.map { r ->
+            r.copy(
+                accountName = acc.name,
+                cardLast4 = cardLast4,
+                categoryRoot = if (r.type == "EXPENSE") expenseRoot else incomeRoot
+            )
+        }
+        val candidates = withContext(Dispatchers.IO) {
+            repository.findImportCandidates(rows)
+        }
+        _state.update { s -> s.copy(
+            busy = false,
+            boc = BocImportPlan(
+                statement = st,
+                rows = rows,
+                accounts = all,
+                accountId = acc.id,
+                accountLabel = acc.name +
+                    (if (cardLast4.isBlank()) "" else "(" + cardLast4 + ")"),
+                cardLast4 = cardLast4,
+                currentInitialCents = acc.initialBalanceCents,
+                currentInitialDate = acc.initialBalanceDate,
+                b0Cents = b0,
+                d0 = st.earliestLocalDate,
+                deltaCents = st.deltaCents,
+                hasAnchor = acc.lastReconciledAt != null,
+                candidates = candidates,
+                skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
+                checks = st.checks,
+                notices = notices,
+                expenseRoots = expenseRoots,
+                incomeRoots = incomeRoots,
+                expenseRoot = expenseRoot,
+                incomeRoot = incomeRoot
+            )
+        ) }
+    }
+
+    fun cancelBocImport() {
+        _state.update { st -> st.copy(boc = null) }
+    }
+
+    /** 切换目标账户后 MUST 重算新期初与疑似匹配，MUST NOT 沿用旧账户的 B₀。 */
+    fun selectBocAccount(id: Long) {
+        val plan = _state.value.boc ?: return
+        if (plan.accountId == id) return
+        viewModelScope.launch {
+            buildBocPlan(plan.statement, id, plan, plan.notices)
+        }
+    }
+
+    /** 预览可改一级分类：按收支类型分别套用，MUST NOT 把收入挂到支出一级。 */
+    fun setBocRoot(type: RecordType, name: String) {
+        val plan = _state.value.boc ?: return
+        val next = plan.copy(
+            expenseRoot = if (type == RecordType.EXPENSE) name else plan.expenseRoot,
+            incomeRoot = if (type == RecordType.INCOME) name else plan.incomeRoot
+        )
+        val rows = next.rows.map { r ->
+            r.copy(
+                categoryRoot = if (r.type == "EXPENSE") next.expenseRoot else next.incomeRoot
+            )
+        }
+        _state.update { st -> st.copy(boc = next.copy(rows = rows)) }
+    }
+
+    fun toggleBocCandidate(rowIndex: Int) {
+        val plan = _state.value.boc ?: return
+        val next = plan.skipRowIndexes.toMutableSet()
+        if (!next.add(rowIndex)) next.remove(rowIndex)
+        _state.update { st -> st.copy(
+            boc = plan.copy(skipRowIndexes = next)
+        ) }
+    }
+
+    fun confirmBocImport() {
+        val plan = _state.value.boc ?: return
+        val rows = plan.rows.filterIndexed { i, _ -> i !in plan.skipRowIndexes }
+        val skippedByUser = plan.rows.size - rows.size
+        viewModelScope.launch {
+            if (rows.isEmpty()) {
+                _state.update { st -> st.copy(
+                    busy = false, boc = null, message = "全部行已跳过，账本未改动。"
+                ) }
+                return@launch
+            }
+            _state.update { st -> st.copy(busy = true, message = "", error = "") }
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repository.importBocStatement(
+                        plan.accountId, rows, plan.b0Cents, plan.d0, plan.cardLast4
+                    )
+                }
+                DataRefreshBus.notifyChanged()
+                _state.update { st -> st.copy(
+                    busy = false, boc = null,
+                    message = "中行流水导入完成：写入 " + outcome.written +
+                        " 条、跳过 " + (outcome.skipped + skippedByUser) +
+                        " 条；新期初 " + Cents(plan.b0Cents).toYuanString() +
+                        " 元，新起算日 " + plan.d0 +
+                        "；余额已重算，终值逐分不变。"
+                ) }
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(
+                    busy = false,
+                    error = "导入失败（整体回滚，账本未改动）：" +
+                        (e.message ?: e.javaClass.simpleName)
                 ) }
             }
         }

@@ -1496,6 +1496,87 @@ class LedgerRepository @Inject constructor(
     }
 
     /**
+     * 第 170 批：中行流水导入前的只读重复检测。
+     * 全部命中说明同一份文件已导入过，预览 MUST NOT 再次改写期初。
+     */
+    suspend fun bocDuplicateCount(cardLast4: String, sourceKeys: List<String>): Int =
+        sourceKeys.count {
+            recordDao.countByImportSource("BOC", "BOC|$cardLast4|$it") > 0
+        }
+
+    /**
+     * 第 170 批：中行流水导入 + 期初余额/起算日自动前移。
+     *
+     * 单事务顺序：更新 accounts.initialBalanceCents / initialBalanceDate
+     * → 逐行写流水 → 末尾一次 rebuildAllBalancesInternal()。
+     * MUST NOT 拆事务、MUST NOT 直接写 balanceCents、MUST NOT 生成 BalanceAdjustment。
+     * 任一行非法 / 账户无效 / 写入异常 → 整体回滚，账本零改动。
+     */
+    suspend fun importBocStatement(
+        accountId: Long,
+        rows: List<CsvRow>,
+        newInitialBalanceCents: Long,
+        newInitialBalanceDate: Int?,
+        cardLast4: String
+    ): CsvImportOutcome = db.withTransaction {
+        if (rows.isEmpty()) return@withTransaction CsvImportOutcome(0, 0)
+        val account = accountDao.byId(accountId)
+            ?: throw IllegalArgumentException("目标账户不存在")
+        if (account.isArchived) throw IllegalArgumentException("目标账户已归档")
+        val categories = categoryDao.all()
+        val aliases = aliasDao.all()
+        var written = 0
+        var skipped = 0
+
+        // 真相源前移：与流水写入同事务，中途失败会一起回滚。
+        accountDao.updateInitialBalance(
+            accountId, newInitialBalanceCents, newInitialBalanceDate
+        )
+
+        rows.forEach { row ->
+            val type = RecordType.valueOf(row.type)
+            if (type != RecordType.EXPENSE && type != RecordType.INCOME) {
+                throw IllegalArgumentException("中行导入只支持 EXPENSE / INCOME")
+            }
+            val root = categories.firstOrNull {
+                it.level == 0 && !it.isArchived && it.name == row.categoryRoot &&
+                    it.type == type
+            } ?: throw IllegalArgumentException("一级分类不存在：" + row.categoryRoot)
+            val ld = row.date.replace("-", "").toIntOrNull()
+                ?: throw IllegalArgumentException("日期非法：" + row.date)
+            val amountCents = Cents.fromYuan(row.amountYuan).value
+            val sourceId = "BOC|$cardLast4|" + row.sourceId
+            val already = recordDao.countByImportSource("BOC", sourceId) > 0 ||
+                recordDao.countDuplicate(accountId, amountCents, ld, row.note) > 0
+            if (already) {
+                skipped++
+                return@forEach
+            }
+            val entity = RecordEntity(
+                type = type,
+                amountCents = amountCents,
+                categoryId = root.id,
+                rootCategoryId = root.id,
+                fromAccountId = if (type == RecordType.EXPENSE) accountId else null,
+                toAccountId = if (type == RecordType.INCOME) accountId else null,
+                timestamp = RecurringSchedule.toEpochMilli(ld),
+                localDate = ld,
+                yearMonth = ld / 100,
+                note = row.note,
+                description = row.description,
+                excludeFromStats = false,
+                counterparty = CounterpartyNormalizer.normalize(row.counterparty, aliases),
+                importSource = "BOC",
+                sourceId = sourceId
+            )
+            recordDao.insert(withResolvedRoot(entity))
+            written++
+        }
+        rebuildAllBalancesInternal()
+        CsvImportOutcome(written, skipped)
+    }
+
+    /**
      * 第 22 批：Firefly III 6.6.x transactions.csv 迁移。
      * 单事务：按需新建账户 / 两级分类 -> 批量写流水 -> 末尾重算余额。
      * 第 23 批：幂等改由 records(importSource, sourceId) 复合唯一索引保证，

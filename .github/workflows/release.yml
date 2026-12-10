@@ -94,6 +94,7 @@ jobs:
           python3 scripts/check_stat_rules.py
           python3 scripts/check_record_list_pages.py
           python3 scripts/check_initial_balance_date.py
+          python3 scripts/check_boc_import.py
           python3 scripts/check_workflow_syntax.py
           python3 scripts/check_installment.py
           python3 scripts/check_account_detail_ia.py
@@ -444,6 +445,10 @@ jobs:
               echo "- 覆盖安装会开库失败，需卸载重装后再导入备份恢复"
               echo "- 与历次包同签名，卸载前的数据由备份带走，不会凭空丢失"
               echo "- 从 v0.2.134（DB 14）跳装同样会开库失败，需先装 v0.2.135+"
+            elif [ "$TAG" = "v0.2.149" ]; then
+              # 第 170 批：中行流水导入与期初余额自动前移，零改表。
+              echo "- 本批零改表（DB 17）：从 v0.2.147 及之后可直接覆盖安装，数据不丢"
+              echo "- 导入中行流水前建议先导出一份加密备份"
             else
               echo "- 本批零改表：可直接覆盖安装，与历次包同签名、数据不丢"
               echo "- ⚠️ 若仍停留在 v0.2.134（DB 14）请勿直接跳装：会开库失败"

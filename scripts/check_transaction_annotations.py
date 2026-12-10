@@ -30,6 +30,8 @@ WRITE_METHODS = [
     'createBudget', 'updateBudget', 'archiveBudget', 'recordSettlement',
     # 阶段 6c-2
     'importRecords',
+    # 第 170 批：中行流水导入 + 期初前移（单事务）
+    'importBocStatement',
     # 第 22 批 Firefly III 迁移
     'importFirefly',
     # 阶段 7

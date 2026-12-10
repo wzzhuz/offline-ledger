@@ -70,6 +70,18 @@ interface AccountDao {
     @Query("UPDATE accounts SET billingCycleTimelineRaw = :raw WHERE id = :id")
     suspend fun updateBillingTimeline(id: Long, raw: String?)
 
+    /**
+     * 第 170 批：中行流水导入前移起点专用写路径，只动两列真相源。
+     * 调用方 MUST 与流水写入同处一个 db.withTransaction，末尾统一重算。
+     * MUST NOT 写 balanceCents（那是可重建缓存）。
+     */
+    @Query("UPDATE accounts SET initialBalanceCents = :initialBalanceCents, initialBalanceDate = :initialBalanceDate WHERE id = :id")
+    suspend fun updateInitialBalance(
+        id: Long,
+        initialBalanceCents: Long,
+        initialBalanceDate: Int?
+    )
+
     /** 显式批量统一币种：只改标签，不改金额。 */
     @Query("UPDATE accounts SET currencyCode = :code")
     suspend fun updateAllCurrency(code: String)

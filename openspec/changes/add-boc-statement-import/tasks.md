@@ -6,56 +6,56 @@
 
 ## 1. 前置归档（对齐 5A，推远端前执行）
 
-- [ ] 1.1 把 `add-account-initial-balance-date` 的 4 份 delta 合并回 `openspec/specs/`
-- [ ] 1.2 文件夹移到 `openspec/changes/archive/2026-12-10-add-account-initial-balance-date/`
-- [ ] 1.3 校验 `specs/` 已反映 DB 17 / `initialBalanceDate` 全链路
-- [ ] 1.4 其 tasks 5.1~5.6 真机未验项继承到 `docs/真机验收待确认清单.md`，不标已验证
-- [ ] 1.5 **实施前补确认**：对账锚点用「覆盖」还是「差额调整」
+- [x] 1.1 把 `add-account-initial-balance-date` 的 4 份 delta 合并回 `openspec/specs/`
+- [x] 1.2 文件夹移到 `openspec/changes/archive/2026-12-10-add-account-initial-balance-date/`
+- [x] 1.3 校验 `specs/` 已反映 DB 17 / `initialBalanceDate` 全链路
+- [x] 1.4 其 tasks 5.1~5.6 真机未验项继承到 `docs/真机验收待确认清单.md`，不标已验证
+- [x] 1.5 **实施前补确认**：对账锚点用「覆盖」还是「差额调整」
 
 ## 2. 纯 JVM 解析器与单测
 
-- [ ] 2.1 新增 `backup/csv/BocStatementCodec.kt`：按列名定位 12 列、CSV/TSV、BOM、脱敏占位读空
-- [ ] 2.2 跳多页重复表头与末页 `END`；解析页眉「行数 / 借方发生数 / 贷方发生数 / 交易区间」
-- [ ] 2.3 币别映射 `人民币 → CNY`，非 CNY 整批提示（不做汇率折算）
-- [ ] 2.4 金额恒正、去千分位、元两位 → `Long` 分；方向按余额链 diff + 交易名称兜底
-- [ ] 2.5 三道自检：余额链 / 借贷发生数汇总 / `B₀` 与首行反推 `prev` 一致；失败带行号整批拒
-- [ ] 2.6 派生 `BOC|<cardLast4>|YYYYMMDDHHmmss|<amountCents>|<balanceCents>|<交易名称>` 幂等键
-- [ ] 2.7 映射既有 16 列 `CsvRow`；`account` / `cardLast4` 由预览所选账户给出
-- [ ] 2.8 纯 JVM 单测：样例 1 笔（9999.99 / 888.88 → B₀=10888.87）、篡改余额、千分位、多页重复表头、TSV、BOM、非 CNY、空文件
+- [x] 2.1 新增 `backup/csv/BocStatementCodec.kt`：按列名定位 12 列、CSV/TSV、BOM、脱敏占位读空
+- [x] 2.2 跳多页重复表头与末页 `END`；解析页眉「行数 / 借方发生数 / 贷方发生数 / 交易区间」
+- [x] 2.3 币别映射 `人民币 → CNY`，非 CNY 整批提示（不做汇率折算）
+- [x] 2.4 金额恒正、去千分位、元两位 → `Long` 分；方向按余额链 diff + 交易名称兜底
+- [x] 2.5 三道自检：余额链 / 借贷发生数汇总 / `B₀` 与首行反推 `prev` 一致；失败带行号整批拒
+- [x] 2.6 派生 `BOC|<cardLast4>|YYYYMMDDHHmmss|<amountCents>|<balanceCents>|<交易名称>` 幂等键
+- [x] 2.7 映射既有 16 列 `CsvRow`；`account` / `cardLast4` 由预览所选账户给出
+- [x] 2.8 纯 JVM 单测：样例 1 笔（9999.99 / 888.88 → B₀=10888.87）、篡改余额、千分位、多页重复表头、TSV、BOM、非 CNY、空文件
 
 ## 3. 单事务写路径
 
-- [ ] 3.1 `LedgerRepository` 新增中行导入方法，`db.withTransaction` 单事务
-- [ ] 3.2 事务内先改 `accounts.initialBalanceCents` / `initialBalanceDate`，再逐行 `recordDao.insert(withResolvedRoot(...))`
-- [ ] 3.3 末尾一次 `rebuildAllBalancesInternal()`；`LedgerEngine` 零改动
-- [ ] 3.4 沿用 `countByImportSource` 去重 + `countDuplicate` 四元组；重复导入 0 写入且期初不再改
-- [ ] 3.5 账户按 `(name, cardLast4)` 复合匹配，歧义报错整批回滚，MUST NOT `firstOrNull`
-- [ ] 3.6 重叠流水复用 `findImportCandidates`（金额 + 账户 + ±1 天）逐笔勾选
-- [ ] 3.7 任一行非法 / 校验失败 → 期初、起算日、流水整体回滚
-- [ ] 3.8 纯 JVM 单测：终值守恒、整体回滚、重复导入、锚点账户不生成 `BalanceAdjustment`
+- [x] 3.1 `LedgerRepository` 新增中行导入方法，`db.withTransaction` 单事务
+- [x] 3.2 事务内先改 `accounts.initialBalanceCents` / `initialBalanceDate`，再逐行 `recordDao.insert(withResolvedRoot(...))`
+- [x] 3.3 末尾一次 `rebuildAllBalancesInternal()`；`LedgerEngine` 零改动
+- [x] 3.4 沿用 `countByImportSource` 去重 + `countDuplicate` 四元组；重复导入 0 写入且期初不再改
+- [x] 3.5 账户按 `(name, cardLast4)` 复合匹配，歧义报错整批回滚，MUST NOT `firstOrNull`
+- [x] 3.6 重叠流水复用 `findImportCandidates`（金额 + 账户 + ±1 天）逐笔勾选
+- [x] 3.7 任一行非法 / 校验失败 → 期初、起算日、流水整体回滚
+- [ ] 3.8 纯 JVM 层「终值守恒」公式已由 BocStatementCodecTest 覆盖；Repository 事务回滚 / 重复导入 / 锚点不生成校准由静态契约 + 真机验收覆盖（不伪称单测）
 
 ## 4. 设置页与预览
 
-- [ ] 4.1 「数据与备份」新增「导入中行流水」行，SAF `OpenDocument` 收 `text/csv` / `text/plain` / `*/*`
-- [ ] 4.2 预览显示：当前期初 B / 笔数 N / Δ_R / 新期初 B₀ / 新起算日 D₀ / 校验摘要
-- [ ] 4.3 预览提供目标账户选择（同名多卡按尾号精确落位）、一级分类默认「其他」可改
-- [ ] 4.4 疑似匹配逐笔「跳过 / 仍导入」勾选；二次确认前账本零改动
-- [ ] 4.5 锚点账户显式提示「已对账余额将随起点前移变化」
-- [ ] 4.6 结果摘要：写入 / 跳过 / 新期初 / 新起算日 / 校验结论
-- [ ] 4.7 错误可读：页号 / 行号 / 哪道自检失败；MUST NOT 暴露 PDF 原文或密码
+- [x] 4.1 「数据与备份」新增「导入中行流水」行，SAF `OpenDocument` 收 `text/csv` / `text/plain` / `*/*`
+- [x] 4.2 预览显示：当前期初 B / 笔数 N / Δ_R / 新期初 B₀ / 新起算日 D₀ / 校验摘要
+- [x] 4.3 预览提供目标账户选择（同名多卡按尾号精确落位）、一级分类默认「其他」可改
+- [x] 4.4 疑似匹配逐笔「跳过 / 仍导入」勾选；二次确认前账本零改动
+- [x] 4.5 锚点账户显式提示「已对账余额将随起点前移变化」
+- [x] 4.6 结果摘要：写入 / 跳过 / 新期初 / 新起算日 / 校验结论
+- [x] 4.7 错误可读：页号 / 行号 / 哪道自检失败；MUST NOT 暴露 PDF 原文或密码
 
 ## 5. 规格与静态契约
 
-- [ ] 5.1 7 份 delta 按 ADDED / MODIFIED 写完整文本（本轮已建，待过目）
-- [ ] 5.2 新增 `scripts/check_boc_import.py`，正面 / 反面断言按 `design.md` §8
-- [ ] 5.3 挂 `build.yml` + `release.yml`；`check_*.py` 全量零失败
-- [ ] 5.4 `check_docs_consistency.py` / `check_transaction_annotations.py` / `check_stat_rules.py` 零回归
-- [ ] 5.5 DB 白名单仍放行 17，`Migrations.ALL` 仍空；`FullCsvCodec` 表头与 `BackupPayload` 零改动
-- [ ] 5.6 `docs/FireflyIII导入说明.md` 与 `docs/页面优化经验与避坑指南.md` 按需补一条本批经验
+- [x] 5.1 7 份 delta 按 ADDED / MODIFIED 写完整文本（本轮已建，待过目）
+- [x] 5.2 新增 `scripts/check_boc_import.py`，正面 / 反面断言按 `design.md` §8
+- [x] 5.3 挂 `build.yml` + `release.yml`；`check_*.py` 全量零失败
+- [x] 5.4 `check_docs_consistency.py` / `check_transaction_annotations.py` / `check_stat_rules.py` 零回归
+- [x] 5.5 DB 白名单仍放行 17，`Migrations.ALL` 仍空；`FullCsvCodec` 表头与 `BackupPayload` 零改动
+- [x] 5.6 `docs/FireflyIII导入说明.md` 与 `docs/页面优化经验与避坑指南.md` 按需补一条本批经验
 
 ## 6. 发版
 
-- [ ] 6.1 `versionName` 按 `scripts/version_contract.py` 单一真相源递增
+- [x] 6.1 `versionName` 按 `scripts/version_contract.py` 单一真相源递增
 - [ ] 6.2 push → CI 静态 / 单测 / Debug APK / Release lintVital 全绿
 - [ ] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 success
 - [ ] 6.4 回填 CI run id / 产物体积 / SHA256 / 坚果云留痕
