@@ -4909,3 +4909,13 @@ SHA256 `ed8486d5ce20a5e4db273d092715b5cba073a128710d2ce9726cceb8cf992b4d`。
 - 归档：本批实施前先归档 `add-account-initial-balance-date`（4 份 delta 合并回 specs），
   change `add-boc-statement-import` 仍进行中。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 170 批 6 项；CI 全绿不替代真机观感。
+
+### 第 170 批实测（v0.2.149）
+
+代码 `2581fa1433cae26ab25aedfb80b29f3680a6034c` / push CI `48480217200` success /
+release `48484868632` success（R8 / 签名核对 / tag `v0.2.149` / 坚果云 `nsfalse`）。
+包 `offline-ledger-v0.2.149-release-2581fa14.apk` 3,854,560 B，
+SHA256 `e6b55bda7b0fd676c9c6c39e97a2766b223fbbd9ea3b2f73ba7dac8084a1b84b`。
+按该 commit sha 逐文件比对 tree `3546189fd83cbe31d24a9af3f5558e8c243050e9`、
+1081 个 blob 全部一致。零改表，从 `v0.2.147` 及之后可覆盖安装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 170 批 6 项仍留 `[ ]`，CI 全绿不替代。

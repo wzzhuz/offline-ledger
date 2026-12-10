@@ -56,10 +56,10 @@
 ## 6. 发版
 
 - [x] 6.1 `versionName` 按 `scripts/version_contract.py` 单一真相源递增
-- [ ] 6.2 push → CI 静态 / 单测 / Debug APK / Release lintVital 全绿
-- [ ] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 success
-- [ ] 6.4 回填 CI run id / 产物体积 / SHA256 / 坚果云留痕
-- [ ] 6.5 交付前给出真实 commit sha + run id，按该 sha 逐文件比对 blob sha
+- [x] 6.2 push → CI 静态 / 单测 / Debug APK / Release lintVital 全绿
+- [x] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 success
+- [x] 6.4 回填 CI run id / 产物体积 / SHA256 / 坚果云留痕
+- [x] 6.5 交付前给出真实 commit sha + run id，按该 sha 逐文件比对 blob sha
 
 ## 7. 真机（留白，组级确认由使用者给）
 
