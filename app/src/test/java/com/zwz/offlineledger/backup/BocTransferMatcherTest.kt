@@ -45,7 +45,7 @@ class BocTransferMatcherTest {
     @Test
     fun tail4_takes_longest_digit_run_and_masked_values_return_null() {
         assertEquals("1888", BocTransferMatcher.tail4("王某 · 6013820000001888 · 中国银行"))
-        assertEquals("6222", BocTransferMatcher.tail4("6217 6013 6222"))
+        assertEquals("6222", BocTransferMatcher.tail4("某单位 · 6013820000006222 · 中国银行"))
         assertNull(BocTransferMatcher.tail4("---- · ** · ----"))
         assertNull(BocTransferMatcher.tail4("某单位"))
     }

@@ -385,18 +385,18 @@ object BocStatementCodec {
         if (debit != expenseTotal) {
             errors += "借方发生数（逐页求和）${yuan(debit)} 元与支出合计 " +
                 "${yuan(expenseTotal)} 元不符"
-        } else checks += "借方发生数（逐页求和）校验通过"
+        } else checks += "借方发生数校验通过（逐页求和）"
     } else checks += "页眉未标注借方发生数，汇总校验跳过"
     if (credit != null) {
         if (credit != incomeTotal) {
             errors += "贷方发生数（逐页求和）${yuan(credit)} 元与收入合计 " +
                 "${yuan(incomeTotal)} 元不符"
-        } else checks += "贷方发生数（逐页求和）校验通过"
+        } else checks += "贷方发生数校验通过（逐页求和）"
     } else checks += "页眉未标注贷方发生数，汇总校验跳过"
     if (declared != null) {
         if (declared != rows.size) {
             errors += "页眉行数（逐页求和）$declared 与实际数据行 ${rows.size} 不符（可能缺页）"
-        } else checks += "行数（逐页求和）校验通过"
+        } else checks += "行数校验通过（逐页求和）"
     } else checks += "页眉未标注行数，行数校验跳过"
     checks += "起点反推：首行交易前余额 ${yuan(opening)} 元"
 
