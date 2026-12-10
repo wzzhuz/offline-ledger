@@ -47,15 +47,17 @@ def main():
     # 第 154/155/156 批 add-screenshot-ocr-draft 亦已归档（真机验证后主线封存）。
     # 第 157/158/161 批三批已于 2026-12-07 归档，白名单移除。
     # 第 163/164 / 165 / 166 / 167 批均已于 2026-12-07 归档，白名单移除；
-    # 第 168/169 批为当期新建（两批四件套同轮写好，先零改表后改表）。
+    # 第 168 批仍进行中；第 169 批 add-account-initial-balance-date
+    # 已于 2026-12-10 归档（4 份 delta 合并回 specs，DB 17 生效）。
+    # 第 170 批 add-boc-statement-import 为当期新建。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
         "unify-settlement-net-display": "第 148 批当期",
         "unify-record-list-pages":
             "第 168 批当期（流水列表公共化 + 分页 + 账户/账单周期独立页，零改表）",
-        "add-account-initial-balance-date":
-            "第 169 批当期（账户期初余额起算日，改表 16→17）",
+        "add-boc-statement-import":
+            "第 170 批当期（中行流水导入与期初余额自动前移，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
