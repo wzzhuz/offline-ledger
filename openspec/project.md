@@ -4990,3 +4990,34 @@ SHA256 `0eb47fd7e87fc87b74a48eae23a107554831c30d1db6f46e879dbea2610ccc3f`；
 零改表，从 `v0.2.150` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
 **真机未验**：`docs/真机验收待确认清单.md` 第 172 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `add-billing-amount-breakdown` 仍进行中，真机组级确认后才归档。
+
+
+## 第 173 批（v0.2.152）：按账单周期查看导出本期核对 CSV（零改表）
+
+- 起因：使用者进一步收紧症状边界——**资产页全额余额与信用卡欠款对得上、
+  逐笔流水也与银行对得上**，银行的「按账单周期查看」给的是**实际对应期应还**，
+  只有 App 的「按账单周期查看」对不上。第 172 批的分解+归因只把数字摊开，
+  没把 App 侧判定依据带出手机，沙盒侧无法用真实数据复算。
+- 范围：新增纯 JVM `core/billing/BillingPeriodExportCodec.kt`（唯一编码出口，
+  UTF-8 BOM / 元两位小数 / `currencyCode` 列 / 4 类 section）；
+  `BillingPeriodRecordsScreen` 诊断卡内加「导出本期核对 CSV」，
+  `CreateDocument("text/csv")` + SAF 写使用者自选位置，ASCII 名
+  `offline-ledger-billing-<YYYYMM>.csv`，只导当前查看的这一期；
+  `BillingBreakdown` 增带 `currencyByRecordId`（纯数据字段）；
+  `BillingHistoryState` 增带 `accountId` / `installmentPlans`（load 已按账户过滤）；
+  新增 `BillingPeriodExportCodecTest` 与 `scripts/check_billing_period_export.py`
+  （挂双 workflow、白名单登记第 173 批）。
+- 导出内容：本期元信息（区间/粗筛起点/日切/规则/还款日/过渡期，每行重复）、
+  逐笔全字段 + `rowKind` 四集合归期标记（IN_PERIOD / SHIFTED_NEXT /
+  EXCLUDED_INSTALLMENT / TRANSFER_EXCLUDED）、分期摊入逐期、金额构成分解行、
+  汇总（¥X / 分期 / 银行应还额与 Δ 若填 / 分解恒等式 / 币种构成 / 导出时刻）。
+- 硬边界：不改 `Σ amountCents + 分期摊入` 与唯一统计口径 / 24 期卡片 /
+  `BillingCycle` 周期生成与时间线 / 第 172 批诊断卡行为 / 公共列表组件 /
+  明细 Tab / 表结构（DB 17）/ 加密备份 / 全量 CSV 包 8 表口径 /
+  `CsvCodec.HEADER` 16 列；导出只读、MUST NOT 写账本；
+  银行应还额仅主动导出时随文件带出，仍不落盘；零新增依赖 / 权限 / `INTERNET`。
+- 归属：新开 change `add-billing-period-export`（第 172 批已发版收口、
+  产物独立），不并入。
+- **本批不改口径、不预设结论**：真实数据到手后由会话侧对照银行账单复算，
+  再判定是「修 bug 恢复原本行为」还是「应显示实际对应期应还，需另建 change」。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 173 批 6 项；CI 全绿不替代真机观感。

@@ -1,5 +1,7 @@
 package com.zwz.offlineledger.ui.assets
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +31,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.zwz.offlineledger.core.billing.BillingAmountBreakdown
+import com.zwz.offlineledger.core.billing.BillingBreakdown
+import com.zwz.offlineledger.core.billing.BillingExportInstallment
+import com.zwz.offlineledger.core.billing.BillingExportModel
+import com.zwz.offlineledger.core.billing.BillingExportRecord
 import com.zwz.offlineledger.core.billing.BillingGapAttributor
+import com.zwz.offlineledger.core.billing.BillingPeriod
+import com.zwz.offlineledger.core.billing.BillingPeriodExportCodec
+import com.zwz.offlineledger.core.billing.BillingRowKind
+import com.zwz.offlineledger.core.currency.LedgerCurrency
+import com.zwz.offlineledger.core.installment.InstallmentMath
+import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.data.local.dao.RecordRow
 import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.components.RecordListRowCard
@@ -48,6 +61,10 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  * 第 172 批：顶部加「金额构成」只读诊断卡（分解行可点开看对应 id），
  * 以及「填入银行本期应还额」临时输入与 Δ 成因候选。
  * 输入只存在页面内 `remember` 状态，MUST NOT 落盘、MUST NOT 写账本。
+ *
+ * 第 173 批：诊断卡内加「导出本期核对 CSV」——看着哪一期就导哪一期，
+ * 把区间 / 日切 / 规则 / 归期标记 / 分期摊入 / 分解一次带全，交给会话侧用真实
+ * 银行账单复算。SAF 写使用者自选位置，导出只读，MUST NOT 写账本。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +99,38 @@ fun BillingPeriodRecordsScreen(
         value = if (focusIds.isEmpty()) emptyList() else dao.recordRowsByIds(focusIds)
     }
     val shown = if (focusKey == null) details else focusDetails
+
+    // 第 173 批：四集合按 id 取行，不重算区间、不全表加载。
+    val exportIds = remember(ids, breakdown) {
+        (ids + (breakdown?.shiftedIds ?: emptyList()) +
+            (breakdown?.excludedIds ?: emptyList()) +
+            (breakdown?.line(BillingAmountBreakdown.KEY_TRANSFER)?.ids ?: emptyList()))
+            .distinct()
+    }
+    val exportRows by produceState(initialValue = emptyList<RecordRow>(), yearMonth, exportIds) {
+        value = if (exportIds.isEmpty()) emptyList() else dao.recordRowsByIds(exportIds)
+    }
+    var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val bytes = pendingBytes
+        pendingBytes = null
+        when {
+            uri == null -> exportMessage = "已取消导出"
+            bytes == null -> exportMessage = "导出失败：待导出内容已失效，请重试"
+            else -> try {
+                context.contentResolver.openOutputStream(uri!!)?.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                } ?: throw IllegalStateException("无法打开所选位置的输出流")
+                exportMessage = "已导出本期核对 CSV（" + bytes.size + " 字节）"
+            } catch (e: Exception) {
+                exportMessage = "导出失败：" + (e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -189,6 +238,45 @@ fun BillingPeriodRecordsScreen(
                                     )
                                 }
                             }
+                            // 第 173 批：导出当前查看的这一期，SAF 由使用者自选位置。
+                            Text(
+                                text = "▸ 导出本期核对 CSV（供会话侧复算）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = row != null && breakdown != null) {
+                                        val r = row ?: return@clickable
+                                        val b = breakdown ?: return@clickable
+                                        val bytes = BillingPeriodExportCodec.encode(
+                                            buildExportModel(
+                                                accountId = state.accountId,
+                                                accountName = state.accountName,
+                                                period = r.period,
+                                                breakdown = b,
+                                                appAmountCents = appCents,
+                                                recordCount = details.size,
+                                                installmentCents = r.installmentCents,
+                                                bankDueCents = bankCents,
+                                                exportRows = exportRows,
+                                                inPeriodIds = ids,
+                                                plans = state.installmentPlans
+                                            )
+                                        )
+                                        pendingBytes = bytes
+                                        exportLauncher.launch(
+                                            "offline-ledger-billing-" + r.period.yearMonth + ".csv"
+                                        )
+                                    }
+                                    .padding(vertical = 6.dp)
+                            )
+                            exportMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            }
                         }
                     }
                 }
@@ -222,6 +310,72 @@ fun BillingPeriodRecordsScreen(
             }
         }
     }
+}
+
+/** 第 173 批：把当前一屏的内存数据组装成导出模型，MUST NOT 重算区间或写库。 */
+private fun buildExportModel(
+    accountId: Long,
+    accountName: String,
+    period: BillingPeriod,
+    breakdown: BillingBreakdown,
+    appAmountCents: Long,
+    recordCount: Int,
+    installmentCents: Long,
+    bankDueCents: Long?,
+    exportRows: List<RecordRow>,
+    inPeriodIds: List<Long>,
+    plans: List<InstallmentPlan>
+): BillingExportModel {
+    val inPeriod = inPeriodIds.toSet()
+    val shifted = breakdown.shiftedIds.toSet()
+    val excluded = breakdown.excludedIds.toSet()
+    val records = exportRows.map { r ->
+        val kind = if (r.id in inPeriod) BillingRowKind.IN_PERIOD
+        else if (r.id in shifted) BillingRowKind.SHIFTED_NEXT
+        else if (r.id in excluded) BillingRowKind.EXCLUDED_INSTALLMENT
+        else BillingRowKind.TRANSFER_EXCLUDED
+        BillingExportRecord(
+            id = r.id,
+            localDate = r.localDate,
+            timestamp = r.timestamp,
+            type = r.type,
+            amountCents = r.amountCents,
+            currencyCode = breakdown.currencyByRecordId[r.id] ?: LedgerCurrency.DEFAULT,
+            discountCents = r.discountCents,
+            feeCents = r.feeCents,
+            fromAccount = r.fromAccountName ?: "",
+            toAccount = r.toAccountName ?: "",
+            counterparty = r.counterparty,
+            description = r.description,
+            note = r.note,
+            excludeFromStats = r.excludeFromStats,
+            rowKind = kind
+        )
+    }
+    // 与 BillingCycle.installmentCentsInRange 同口径：!settled + 出账日落在区间内。
+    val installments = plans.filter { !it.settled }.flatMap { plan ->
+        (1..plan.totalPeriods).mapNotNull { k ->
+            val d = InstallmentMath.periodBillingDate(plan, k)
+            if (d in period.fromLocalDate..period.toLocalDate)
+                BillingExportInstallment(
+                    plan.id, plan.recordId, k, d, plan.perPeriodCents, plan.settled
+                )
+            else null
+        }
+    }
+    return BillingExportModel(
+        accountId = accountId,
+        accountName = accountName,
+        period = period,
+        breakdown = breakdown,
+        appAmountCents = appAmountCents,
+        recordCount = recordCount,
+        installmentCents = installmentCents,
+        bankDueCents = bankDueCents,
+        records = records,
+        installments = installments,
+        exportedAtEpochMilli = System.currentTimeMillis()
+    )
 }
 
 /** 元 → 分，页面内纯解析；MUST NOT 落盘、MUST NOT 参与余额与统计。 */

@@ -72,6 +72,7 @@ jobs:
           python3 scripts/check_billing_cutoff.py
           python3 scripts/check_billing_timeline.py
           python3 scripts/check_billing_breakdown.py
+          python3 scripts/check_billing_period_export.py
           python3 scripts/check_detail_time_mode.py
           python3 scripts/check_detail_top_ia.py
           python3 scripts/check_detail_overview_compact.py

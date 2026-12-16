@@ -43,6 +43,7 @@ import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.billing.BillingPeriod
 import com.zwz.offlineledger.core.billing.BillingTimelineCodec
 import com.zwz.offlineledger.core.installment.InstallmentCodec
+import com.zwz.offlineledger.core.installment.InstallmentPlan
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.data.local.dao.AccountDao
@@ -91,7 +92,10 @@ data class BillingHistoryState(
     val accountName: String = "",
     val config: BillingCycleConfig? = null,
     val rows: List<BillingHistoryRow> = emptyList(),
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    /** 第 173 批：逐笔页导出核对 CSV 用，load 已按账户过滤，纯只读数据。 */
+    val accountId: Long = 0L,
+    val installmentPlans: List<InstallmentPlan> = emptyList()
 )
 
 class BillingHistoryViewModel(
@@ -178,7 +182,7 @@ class BillingHistoryViewModel(
                     breakdown = breakdown
                 )
             }.filter { it.amountCents > 0L || it.recordCount > 0 || it.shiftedToNext.isNotEmpty() }
-            _state.value = BillingHistoryState(name, cfg, rows, true)
+            _state.value = BillingHistoryState(name, cfg, rows, true, accountId, plans)
         }
     }
 }

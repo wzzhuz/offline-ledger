@@ -54,7 +54,9 @@ data class BillingBreakdown(
     val statExcludedCount: Int,
     val currencyCounts: Map<String, Int>,
     val discountSumCents: Long,
-    val lines: List<BillingBreakdownLine>
+    val lines: List<BillingBreakdownLine>,
+    /** 第 173 批：按 id 补币种（RecordRow 投影不带此列），纯数据字段、不改任何金额语义。 */
+    val currencyByRecordId: Map<Long, String> = emptyMap()
 ) {
     /** 必须恒等于 `BillingHistoryRow.amountCents`，单测与 UI 都拿它校验。 */
     val totalCents: Long
@@ -143,7 +145,8 @@ object BillingAmountBreakdown {
             statExcludedCount = records.count { it.excludeFromStats },
             currencyCounts = records.groupingBy { it.currencyCode }.eachCount(),
             discountSumCents = records.sumOf { it.discountCents ?: 0L },
-            lines = lines
+            lines = lines,
+            currencyByRecordId = coarse.associate { it.id to it.currencyCode }
         )
     }
 }
