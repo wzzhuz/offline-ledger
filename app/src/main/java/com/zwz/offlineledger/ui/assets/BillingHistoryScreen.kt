@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zwz.offlineledger.core.billing.BillingAmountBreakdown
+import com.zwz.offlineledger.core.billing.BillingBreakdown
+import com.zwz.offlineledger.core.billing.BillingBreakdownRecord
 import com.zwz.offlineledger.core.billing.BillingCycle
 import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.billing.BillingPeriod
@@ -79,7 +82,9 @@ data class BillingHistoryRow(
     val installmentCents: Long,
     val shiftedToNext: List<BillingShifted> = emptyList(),
     /** 第 168 批：该期已按 `period.contains` 精筛的逐笔 id，供独立明细页取行。 */
-    val detailIds: List<Long> = emptyList()
+    val detailIds: List<Long> = emptyList(),
+    /** 第 172 批：只读金额构成分解，逐笔页展开核对用，MUST NOT 改 amountCents 口径。 */
+    val breakdown: BillingBreakdown? = null
 )
 
 data class BillingHistoryState(
@@ -150,13 +155,27 @@ class BillingHistoryViewModel(
                 val installment = BillingCycle.installmentCentsInRange(
                     plans, accountId, period.fromLocalDate, period.toLocalDate
                 )
+                // 第 172 批：只读分解。复用同一份 coarse / period / plans，
+                // 由纯 JVM 分解器按 period.contains 精筛，恒等式 = 下方 amountCents。
+                val breakdown = BillingAmountBreakdown.build(
+                    coarse.map {
+                        BillingBreakdownRecord(
+                            id = it.id, type = it.type.name, amountCents = it.amountCents,
+                            localDate = it.localDate, timestamp = it.timestamp,
+                            excludeFromStats = it.excludeFromStats,
+                            currencyCode = it.currencyCode, discountCents = it.discountCents
+                        )
+                    },
+                    period, plans, accountId
+                )
                 BillingHistoryRow(
                     period = period,
                     amountCents = records.sumOf { it.amountCents } + installment,
                     recordCount = records.size,
                     installmentCents = installment,
                     shiftedToNext = shifted,
-                    detailIds = records.map { it.id }
+                    detailIds = records.map { it.id },
+                    breakdown = breakdown
                 )
             }.filter { it.amountCents > 0L || it.recordCount > 0 || it.shiftedToNext.isNotEmpty() }
             _state.value = BillingHistoryState(name, cfg, rows, true)

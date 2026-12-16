@@ -2,7 +2,7 @@
 
 > 使用者拍板：① 自动归因做；② 新开 change `add-billing-amount-breakdown`；
 > ③ 银行应还额输入不落盘。
-> **本轮停在过目门禁**：四件套写完待确认，业务代码一行没动、没推远端、没出包。
+> 四件套已推送（`1996f71`）；实施轮已落地，发版与真机项按实际结果勾选。
 
 ## 1. 四件套（本轮）
 
@@ -12,35 +12,35 @@
 
 ## 2. 纯 JVM 分解器与归因器（实施轮）
 
-- [ ] 2.1 新建 `core/billing/BillingAmountBreakdown.kt`：`BillingBreakdown` + 唯一入口组装
-- [ ] 2.2 复用 `coarse` / `period.contains` / `excluded` / `installmentCentsInRange`，
+- [x] 2.1 新建 `core/billing/BillingAmountBreakdown.kt`：`BillingBreakdown` + 唯一入口组装
+- [x] 2.2 复用 `coarse` / `period.contains` / `excluded` / `installmentCentsInRange`，
       MUST NOT 另写区间判定、MUST NOT 改 `sumOf`、MUST NOT 全表加载
-- [ ] 2.3 `BillingGapAttributor.attribute()`：Δ 与只读候选，措辞用「可能」，零写路径
-- [ ] 2.4 `BillingHistoryRow` 增带 `breakdown`；`amountCents` / `detailIds` 语义零改动
-- [ ] 2.5 已结清分期剔除行显式标注「已结清，不摊入」，不改 `excludedRecordIds` 行为
+- [x] 2.3 `BillingGapAttributor.attribute()`：Δ 与只读候选，措辞用「可能」，零写路径
+- [x] 2.4 `BillingHistoryRow` 增带 `breakdown`；`amountCents` / `detailIds` 语义零改动
+- [x] 2.5 已结清分期剔除行显式标注「已结清，不摊入」，不改 `excludedRecordIds` 行为
 
 ## 3. 逐笔页诊断 UI（实施轮）
 
-- [ ] 3.1 `BillingPeriodRecordsScreen` 顶部升级为可展开「金额构成」卡
-- [ ] 3.2 分解行可点开看 id 列表，复用 `recordRowsByIds`，MUST NOT 按 yearMonth 重算
-- [ ] 3.3 「填入银行本期应还额」输入为页面内 `remember` 临时状态，不落盘
-- [ ] 3.4 只读展示 Δ 与候选成因，首屏文案明说「本页只读，不改账本 / 两个量不是同一个量」
-- [ ] 3.5 沿用 `RecordListRowCard` / `detailIds` / `LazyColumn(weight(1f))`，公共组件与分页零改动
-- [ ] 3.6 文案区分第 129 批「账单金额（原价）」与银行「本期应还金额」
+- [x] 3.1 `BillingPeriodRecordsScreen` 顶部升级为可展开「金额构成」卡
+- [x] 3.2 分解行可点开看 id 列表，复用 `recordRowsByIds`，MUST NOT 按 yearMonth 重算
+- [x] 3.3 「填入银行本期应还额」输入为页面内 `remember` 临时状态，不落盘
+- [x] 3.4 只读展示 Δ 与候选成因，首屏文案明说「本页只读，不改账本 / 两个量不是同一个量」
+- [x] 3.5 沿用 `RecordListRowCard` / `detailIds` / `LazyColumn(weight(1f))`，公共组件与分页零改动
+- [x] 3.6 文案区分第 129 批「账单金额（原价）」与银行「本期应还金额」
 
 ## 4. 静态契约与单测（实施轮）
 
-- [ ] 4.1 新增 `scripts/check_billing_breakdown.py` 挂 `build.yml` / `release.yml`
-- [ ] 4.2 正面锁纯 JVM / 恒等式 / 候选只读 / 分解行不进统计；反面拦
+- [x] 4.1 新增 `scripts/check_billing_breakdown.py` 挂 `build.yml` / `release.yml`
+- [x] 4.2 正面锁纯 JVM / 恒等式 / 候选只读 / 分解行不进统计；反面拦
       「TRANSFER 加回金额」「改 amountCents 语义」「银行额写进 Preferences / 备份」
       「按 yearMonth 重算」「自动改账」
-- [ ] 4.3 新增纯 JVM `BillingBreakdownTest`：恒等式、各 Δ 形态、已结清分期、退款/优惠/
+- [x] 4.3 新增纯 JVM `BillingBreakdownTest`：恒等式、各 Δ 形态、已结清分期、退款/优惠/
       临界/转账各落独立行、空态、币种标签不参与运算
-- [ ] 4.4 本地全量 `check_*.py` 零失败；既有 3 个 billing 脚本与 `check_billing_cycle.py` 零改动
+- [x] 4.4 本地全量 `check_*.py` 零失败；既有 3 个 billing 脚本与 `check_billing_cycle.py` 零改动
 
 ## 5. 发版（实施轮）
 
-- [ ] 5.1 `defaultVersionName` → `0.2.151`（`check_version_single_source.py` 单一真相）
+- [x] 5.1 `defaultVersionName` → `0.2.151`（`check_version_single_source.py` 单一真相）
 - [ ] 5.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
 - [ ] 5.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
 - [ ] 5.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」

@@ -1,27 +1,35 @@
 package com.zwz.offlineledger.ui.assets
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.zwz.offlineledger.core.billing.BillingGapAttributor
 import com.zwz.offlineledger.data.local.dao.RecordRow
 import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.components.RecordListRowCard
@@ -36,6 +44,10 @@ import com.zwz.offlineledger.ui.theme.LedgerColors
  * `period.contains(localDate, timestamp)` 精筛过的 `detailIds`，
  * MUST NOT 按自然月区间重算，MUST NOT 丢掉 `billingCutoffHour` 日切。
  * 分期摊入单独一行显示，不混进逐笔流水。
+ *
+ * 第 172 批：顶部加「金额构成」只读诊断卡（分解行可点开看对应 id），
+ * 以及「填入银行本期应还额」临时输入与 Δ 成因候选。
+ * 输入只存在页面内 `remember` 状态，MUST NOT 落盘、MUST NOT 写账本。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +65,23 @@ fun BillingPeriodRecordsScreen(
     val details by produceState(initialValue = emptyList<RecordRow>(), yearMonth, ids) {
         value = if (ids.isEmpty()) emptyList() else dao.recordRowsByIds(ids)
     }
+    var expanded by remember { mutableStateOf(false) }
+    var bankText by remember { mutableStateOf("") }
+    var focusKey by remember { mutableStateOf<String?>(null) }
+    val breakdown = row?.breakdown
+    val appCents = row?.amountCents ?: 0L
+    val bankCents = remember(bankText) { parseYuanToCents(bankText) }
+    val candidates = remember(breakdown, bankCents, appCents) {
+        if (breakdown == null || bankCents == null) emptyList()
+        else BillingGapAttributor.attribute(breakdown, appCents, bankCents)
+    }
+    val focusIds = remember(focusKey, breakdown) {
+        breakdown?.lines?.firstOrNull { it.key == focusKey }?.ids ?: emptyList()
+    }
+    val focusDetails by produceState(initialValue = emptyList<RecordRow>(), focusKey, focusIds) {
+        value = if (focusIds.isEmpty()) emptyList() else dao.recordRowsByIds(focusIds)
+    }
+    val shown = if (focusKey == null) details else focusDetails
 
     Scaffold(
         topBar = {
@@ -72,17 +101,111 @@ fun BillingPeriodRecordsScreen(
                 .padding(pad)
                 .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "本期合计 ¥" + formatCents(row?.amountCents ?: 0L) +
-                    " · " + details.size + " 笔" +
-                    (if ((row?.installmentCents ?: 0L) > 0L)
-                        " · 含分期 ¥" + formatCents(row!!.installmentCents) else ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = LedgerColors.Neutral,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
             LazyColumn(modifier = Modifier.weight(1f)) {
-                items(details, key = { it.id }) { r ->
+                item {
+                    Text(
+                        text = "本期合计 ¥" + formatCents(row?.amountCents ?: 0L) +
+                            " · " + details.size + " 笔" +
+                            (if ((row?.installmentCents ?: 0L) > 0L)
+                                " · 含分期 ¥" + formatCents(row!!.installmentCents) else ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+                item {
+                    Text(
+                        text = if (expanded) "▾ 金额构成（收起）" else "▸ 金额构成（点开核对）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(vertical = 6.dp)
+                    )
+                }
+                if (expanded && breakdown != null) {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            Text(
+                                text = "本页只读，不改账本；银行本期应还额与账单周期消费合计不是同一个量。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                            val equal = breakdown.totalCents == appCents
+                            Text(
+                                text = (if (equal) "✓ 分解恒等式成立：" else "⚠ 分解与卡片不一致：") +
+                                    "分解合计 ¥" + formatCents(breakdown.totalCents) +
+                                    " / 卡片 ¥" + formatCents(appCents),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (equal) LedgerColors.Neutral else LedgerColors.ExpenseRed
+                            )
+                            breakdown.lines.forEach { line ->
+                                Text(
+                                    text = line.label + " ¥" + formatCents(line.amountCents) +
+                                        " · " + line.ids.size + " 笔" +
+                                        (if (line.countsInTotal) "" else "（仅诊断，不计入金额）"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (line.countsInTotal)
+                                        LedgerColors.OnSurface else LedgerColors.Neutral,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = line.ids.isNotEmpty()) {
+                                            focusKey = line.key
+                                        }
+                                        .padding(vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = "台账标记 " + breakdown.statExcludedCount + " 笔 · 币种构成 " +
+                                    breakdown.currencyCounts.entries.joinToString { it.key + "×" + it.value },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                            OutlinedTextField(
+                                value = bankText,
+                                onValueChange = { bankText = it },
+                                label = { Text("填入银行本期应还额（元）") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            )
+                            if (bankCents != null) {
+                                val delta = bankCents - appCents
+                                Text(
+                                    text = "Δ 银行 − App = " + (if (delta < 0) "−" else "") +
+                                        formatCents(Math.abs(delta)) + " 元（只读，不改账本）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LedgerColors.OnSurface
+                                )
+                                candidates.forEach { c ->
+                                    Text(
+                                        text = c.reason +
+                                            (if (c.magnitudeCents > 0L)
+                                                "（约 ¥" + formatCents(c.magnitudeCents) + "）" else ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LedgerColors.Neutral,
+                                        modifier = Modifier.padding(vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (focusKey != null) {
+                    item {
+                        Text(
+                            text = "← 返回全部逐笔（当前只看该构成行）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { focusKey = null }
+                                .padding(vertical = 6.dp)
+                        )
+                    }
+                }
+                items(shown, key = { it.id }) { r ->
                     RecordListRowCard(
                         row = r.toListRow(),
                         showDate = true,
@@ -99,4 +222,17 @@ fun BillingPeriodRecordsScreen(
             }
         }
     }
+}
+
+/** 元 → 分，页面内纯解析；MUST NOT 落盘、MUST NOT 参与余额与统计。 */
+private fun parseYuanToCents(text: String): Long? {
+    val t = text.trim()
+    if (t.isEmpty()) return null
+    val parts = t.split(".")
+    if (parts.size > 2) return null
+    val yuan = parts[0].toLongOrNull() ?: return null
+    if (parts[0].any { !it.isDigit() }) return null
+    val frac = if (parts.size == 2) parts[1] else ""
+    if (frac.length > 2 || frac.any { !it.isDigit() }) return null
+    return yuan * 100L + (frac.padEnd(2, '0').toLongOrNull() ?: 0L)
 }

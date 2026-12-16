@@ -4951,3 +4951,27 @@ SHA256 `bcdc81ae0c31cadee936e6bb76902366b04823ea56b43e040753188652a00783`。
 1084 个 blob 全部一致。零改表，与历次包同签名可覆盖安装。
 **真机未验**：`docs/真机验收待确认清单.md` 第 171 批 7 项仍留 `[ ]`，CI 全绿不替代。
 change `add-boc-statement-import` 仍进行中，真机组级确认后才归档。
+
+
+## 第 172 批（v0.2.151）：账单周期金额构成分解与银行应还额差额归因（零改表）
+
+- 起因：使用者发现信用卡按账单周期查看的金额与银行「本期应还金额」对不上，
+  逐笔比对却不缺流水，且记录太多无法手工一笔笔加总。
+- 核查结论：不是缺记录，是两个量本就不同 + App 只给了一个压扁的 `¥X`。
+  银行应还额是账户结算量（含上期结转 / 还款 / 利息年费手续费），
+  App 账单周期金额是 `Σ amountCents + 分期摊入` 的本期消费合计；
+  静态契约此前只锁「排除 TRANSFER」「不过滤 excludeFromStats」「分期摊入/剔除」，
+  没有一条守卫符号方向或分解可核对，差额在 CI 里永远不会暴露。
+- 范围：新增纯 JVM `core/billing/BillingAmountBreakdown.kt`（分解器 + 差额归因器）；
+  `BillingHistoryRow` 增带只读 `breakdown`；`BillingPeriodRecordsScreen` 顶部
+  可展开「金额构成」诊断卡（分解行可点开看 id）、「填入银行本期应还额」临时输入、
+  Δ 与「可能」成因候选；新增 `BillingBreakdownTest` 与
+  `scripts/check_billing_breakdown.py`（挂双 workflow、白名单登记第 172 批）。
+- 硬边界：不改 `sumOf` 金额口径 / 唯一统计口径 / 24 期卡片 / 公共列表组件 / 分页 /
+  明细 Tab / 周期生成 / 日切 / 时间线 / 表结构（DB 17）/ 备份与 CSV / 余额算法；
+  银行应还额只存页面内 `remember` 临时状态，MUST NOT 落盘、MUST NOT 写账本；
+  候选措辞恒为「可能」，首屏明说「本页只读，不改账本；银行应还额与账单周期消费合计不是同一个量」；
+  零新增依赖、零 `INTERNET`。
+- 归属：新开 change `add-billing-amount-breakdown`（第 168 批已发版收口、
+  主题不同、产物独立），不并入任何活跃 change。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 172 批 6 项；CI 全绿不替代真机观感。
