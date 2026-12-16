@@ -51,6 +51,7 @@ def main():
     # 已于 2026-12-10 归档（4 份 delta 合并回 specs，DB 17 生效）。
     # 第 170 批 add-boc-statement-import 为当期新建。
     # 第 172 批 add-billing-amount-breakdown 为当期新建（账单周期金额构成分解与差额归因，零改表）。
+    # 第 173 批 add-billing-period-export 为当期新建（按账单周期查看导出本期核对 CSV，零改表）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
@@ -61,6 +62,8 @@ def main():
             "第 170 批当期（中行流水导入与期初余额自动前移，零改表）",
         "add-billing-amount-breakdown":
             "第 172 批当期（账单周期金额构成分解与银行应还额差额归因，零改表）",
+        "add-billing-period-export":
+            "第 173 批当期（按账单周期查看导出本期核对 CSV，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
