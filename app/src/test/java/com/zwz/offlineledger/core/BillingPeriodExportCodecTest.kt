@@ -239,7 +239,9 @@ class BillingPeriodExportCodecTest {
         )
         val all = parseCsv(bytes)
         assertEquals(BillingPeriodExportCodec.HEADER, all.first())
-        assertTrue(all.drop(1).all { it[0] == "META" })
+        // 空 breakdown 仍会输出 8 条零金额分解行，这是第 172 批既有结构。
+        assertTrue(all.drop(1).none { it[0] == "RECORD" || it[0] == "INSTALLMENT" })
+        assertTrue(rows(bytes, "BREAKDOWN").all { it["amountYuan"] == "0.00" })
         assertEquals("true", meta(bytes, "identityOk"))
     }
 
