@@ -62,7 +62,7 @@ data class BillingBreakdown(
 
     /** 与 `BillingHistoryRow.detailIds` 同集合（分期行无 id）。 */
     val detailIds: List<Long>
-        get() = lines.filter { it.countsInTotal && it.key != KEY_INSTALLMENT }
+        get() = lines.filter { it.countsInTotal && it.key != BillingAmountBreakdown.KEY_INSTALLMENT }
             .flatMap { it.ids }
 
     fun line(key: String): BillingBreakdownLine? = lines.firstOrNull { it.key == key }
