@@ -2,7 +2,9 @@
 
 > 使用者拍板：① 自动归因做；② 新开 change `add-billing-amount-breakdown`；
 > ③ 银行应还额输入不落盘。
-> 四件套已推送（`1996f71`）；实施轮已落地，发版与真机项按实际结果勾选。
+> 四件套已推送（`1996f71`）；实施轮 `5c02c6c` + 编译修正 `2f468d5`，
+> push CI `49830586206` / release `49831881574` 均 success，坚果云已上传。
+> 真机 6 项仍留 `[ ]`，归档待使用者明确告知。
 
 ## 1. 四件套（本轮）
 
@@ -41,10 +43,10 @@
 ## 5. 发版（实施轮）
 
 - [x] 5.1 `defaultVersionName` → `0.2.151`（`check_version_single_source.py` 单一真相）
-- [ ] 5.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
-- [ ] 5.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
-- [ ] 5.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
-- [ ] 5.5 活文档回填本批经验，`openspec/project.md` 发版留痕
+- [x] 5.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
+- [x] 5.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
+- [x] 5.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
+- [x] 5.5 活文档回填本批经验，`openspec/project.md` 发版留痕
 
 ## 6. 真机（留白，组级确认由使用者给）
 

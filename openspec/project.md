@@ -4975,3 +4975,18 @@ change `add-boc-statement-import` 仍进行中，真机组级确认后才归档�
 - 归属：新开 change `add-billing-amount-breakdown`（第 168 批已发版收口、
   主题不同、产物独立），不并入任何活跃 change。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 172 批 6 项；CI 全绿不替代真机观感。
+
+### 第 172 批实测（v0.2.151）
+
+代码 `2f468d5d1bcdcecc04069b15f42c475fadf4cad9` / push CI `49830586206` success /
+release `49831881574` success（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.151` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+首个实现 commit `5c02c6c` 的 CI `49829874579` 因 Kotlin 编译错误
+（`BillingBreakdown.detailIds` 里未加限定地引用 `KEY_INSTALLMENT`）失败，
+改为 `BillingAmountBreakdown.KEY_INSTALLMENT` 后转绿，无业务口径改动。
+包 `offline-ledger-v0.2.151-release-2f468d5d.apk` **3,870,940 B**，
+SHA256 `0eb47fd7e87fc87b74a48eae23a107554831c30d1db6f46e879dbea2610ccc3f`；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表，从 `v0.2.150` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 172 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `add-billing-amount-breakdown` 仍进行中，真机组级确认后才归档。
