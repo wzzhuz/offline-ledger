@@ -5045,3 +5045,15 @@ change `add-billing-amount-breakdown` 仍进行中，真机组级确认后才归
   诊断行 Neutral 色 +「仅诊断」、行点击沿用 `focusKey`；DB 仍 17、同签名可直接覆盖安装。
 - 归属：新开 change `add-billing-net-summary`（第 172/173 批均已发版收口）。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 174 批 4 项；CI 全绿不替代真机观感。
+
+### 第 174 批实测（v0.2.153）
+
+代码 `a767412b88127d2176792fe1507d34f78e17b28f` / push CI `49968837678` success /
+release `49969803616` success（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.153` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。本批一次转绿，无修正 commit。
+包 `offline-ledger-v0.2.153-release-a767412b.apk` **3,870,940 B**，
+SHA256 `e197db9eeca09db1527a236e296959752ef85503d3424e66b36ef91579086276`；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表，从 `v0.2.152` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 174 批 4 项仍留 `[ ]`，CI 全绿不替代。
+change `add-billing-net-summary` 仍进行中，真机组级确认后才归档。

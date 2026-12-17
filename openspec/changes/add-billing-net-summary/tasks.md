@@ -4,7 +4,8 @@
 > （含 INCOME 一起减）、导出功能保留、新开 change。
 > 使用者手工核算已查明根因：还上期账单转入多了，银行把多出部分在转入当天
 > 直接归还本期已出账单，属银行侧结算行为；**复杂场景暂不考虑，口径不动**。
-> 四件套已推送（`57ec3e4`）；实施轮已落地，发版与真机项按实际结果勾选。
+> 四件套 `57ec3e4` / 实施 `a767412`；push CI `49968837678`、release `49969803616`
+> 均 success，坚果云已上传。真机 4 项仍留 `[ ]`，归档待使用者明确告知。
 
 ## 1. 四件套（本轮）
 
@@ -42,15 +43,15 @@
 ## 5. 文档留痕（实施轮）
 
 - [x] 5.1 活文档 §7.165 回填根因结论 + 命名坑 + 表格化取舍
-- [ ] 5.2 `openspec/project.md` 第 174 批概要与发版实测
+- [x] 5.2 `openspec/project.md` 第 174 批概要与发版实测
 - [x] 5.3 `docs/真机验收待确认清单.md` 第 174 批真机项
 
 ## 6. 发版（实施轮）
 
 - [x] 6.1 `defaultVersionName` → `0.2.153`（`check_version_single_source.py` 单一真相）
-- [ ] 6.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
-- [ ] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
-- [ ] 6.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
+- [x] 6.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
+- [x] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
+- [x] 6.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
 
 ## 7. 真机（留白，组级确认由使用者给）
 
