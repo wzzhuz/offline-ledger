@@ -4,7 +4,7 @@
 > （含 INCOME 一起减）、导出功能保留、新开 change。
 > 使用者手工核算已查明根因：还上期账单转入多了，银行把多出部分在转入当天
 > 直接归还本期已出账单，属银行侧结算行为；**复杂场景暂不考虑，口径不动**。
-> **本轮停在过目门禁**：四件套写完待确认，业务代码一行没动、没推远端、没出包。
+> 四件套已推送（`57ec3e4`）；实施轮已落地，发版与真机项按实际结果勾选。
 
 ## 1. 四件套（本轮）
 
@@ -14,40 +14,40 @@
 
 ## 2. 纯 JVM 派生字段（实施轮）
 
-- [ ] 2.1 `BillingBreakdown` 增带 `netConsumptionCents` 只读 getter
+- [x] 2.1 `BillingBreakdown` 增带 `netConsumptionCents` 只读 getter
       （`expense − income − settlement + installment`）
-- [ ] 2.2 单测验证等价式 `¥X − 2×(收入+退款) − 其它`、空态、`other` 不进净额
-- [ ] 2.3 不改 `lines` / `totalCents` / `detailIds` / `build()` 分区判定 / 归因器 / 导出结构
+- [x] 2.2 单测验证等价式 `¥X − 2×(收入+退款) − 其它`、空态、`other` 不进净额
+- [x] 2.3 不改 `lines` / `totalCents` / `detailIds` / `build()` 分区判定 / 归因器 / 导出结构
 
 ## 3. 诊断卡表格化与新行（实施轮）
 
-- [ ] 3.1 `breakdown.lines.forEach { Text }` 改为 `Row` + `weight` 自绘 4 列表格
+- [x] 3.1 `breakdown.lines.forEach { Text }` 改为 `Row` + `weight` 自绘 4 列表格
       （项目 / 金额 / 笔数 / 计入），表头 + 行，诊断行 Neutral 色 +「仅诊断」
-- [ ] 3.2 行点击沿用 `focusKey` 筛 id 列表；金额沿用 `formatCents` 单一出口
-- [ ] 3.3 新增「本期消费净额（含分期摊入）」行与简化口径说明
+- [x] 3.2 行点击沿用 `focusKey` 筛 id 列表；金额沿用 `formatCents` 单一出口
+- [x] 3.3 新增「本期消费净额（含分期摊入）」行与简化口径说明
       （不含上期应还 / 已还 / 利息年费手续费；不是银行本期应还额）
-- [ ] 3.4 恒等式行、台账/币种行、银行应还额输入、Δ 候选、导出入口全部保留原位置
-- [ ] 3.5 项目名 `maxLines = 2`；不动 `LazyColumn(weight(1f))` / 路由 / 公共组件
-- [ ] 3.6 零新增依赖、零权限、零 `INTERNET`
+- [x] 3.4 恒等式行、台账/币种行、银行应还额输入、Δ 候选、导出入口全部保留原位置
+- [x] 3.5 项目名 `maxLines = 2`；不动 `LazyColumn(weight(1f))` / 路由 / 公共组件
+- [x] 3.6 零新增依赖、零权限、零 `INTERNET`
 
 ## 4. 静态契约与单测（实施轮）
 
-- [ ] 4.1 新增 `scripts/check_billing_net_summary.py` 挂 `build.yml` / `release.yml`
-- [ ] 4.2 正面锁派生公式 / 命名文案 / 4 列表头 / 诊断行 / `focusKey` / 单测 / 2 份 delta；
+- [x] 4.1 新增 `scripts/check_billing_net_summary.py` 挂 `build.yml` / `release.yml`
+- [x] 4.2 正面锁派生公式 / 命名文案 / 4 列表头 / 诊断行 / `focusKey` / 单测 / 2 份 delta；
       反面拦「改 `¥X` 口径」「新数字进统计/余额/备份/CSV」「用『本期应还金额』指代」
       「引 DataTable」「动导出 4 类 section」
-- [ ] 4.3 新增纯 JVM `BillingNetSummaryTest`
-- [ ] 4.4 本地全量 `check_*.py` 零失败；既有 3 个 billing 脚本与导出契约零改动
+- [x] 4.3 新增纯 JVM `BillingNetSummaryTest`
+- [x] 4.4 本地全量 `check_*.py` 零失败；既有 3 个 billing 脚本与导出契约零改动
 
 ## 5. 文档留痕（实施轮）
 
-- [ ] 5.1 活文档 §7.165 回填根因结论 + 命名坑 + 表格化取舍
+- [x] 5.1 活文档 §7.165 回填根因结论 + 命名坑 + 表格化取舍
 - [ ] 5.2 `openspec/project.md` 第 174 批概要与发版实测
-- [ ] 5.3 `docs/真机验收待确认清单.md` 第 174 批真机项
+- [x] 5.3 `docs/真机验收待确认清单.md` 第 174 批真机项
 
 ## 6. 发版（实施轮）
 
-- [ ] 6.1 `defaultVersionName` → `0.2.153`（`check_version_single_source.py` 单一真相）
+- [x] 6.1 `defaultVersionName` → `0.2.153`（`check_version_single_source.py` 单一真相）
 - [ ] 6.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
 - [ ] 6.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
 - [ ] 6.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」

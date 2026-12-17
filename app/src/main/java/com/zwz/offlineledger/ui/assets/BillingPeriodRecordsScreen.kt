@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -189,21 +192,75 @@ fun BillingPeriodRecordsScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (equal) LedgerColors.Neutral else LedgerColors.ExpenseRed
                             )
+                            // 第 174 批：简化口径只读派生，命名 MUST 避开银行「本期应还金额」。
+                            Text(
+                                text = "本期消费净额（含分期摊入） ¥" +
+                                    formatCents(breakdown.netConsumptionCents),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LedgerColors.OnSurface,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                            Text(
+                                text = "不含上期应还 / 已还 / 利息年费手续费；" +
+                                    "与银行「本期应还金额」不是同一个量",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                            // 第 174 批：分解行由一大坨连续文本改为自绘 4 列表格（零新增依赖）。
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("项目", style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral, modifier = Modifier.weight(0.42f))
+                                Text("金额", style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral, modifier = Modifier.weight(0.26f))
+                                Text("笔数", style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral, modifier = Modifier.weight(0.14f))
+                                Text("计入", style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral, modifier = Modifier.weight(0.18f))
+                            }
+                            HorizontalDivider()
                             breakdown.lines.forEach { line ->
-                                Text(
-                                    text = line.label + " ¥" + formatCents(line.amountCents) +
-                                        " · " + line.ids.size + " 笔" +
-                                        (if (line.countsInTotal) "" else "（仅诊断，不计入金额）"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (line.countsInTotal)
-                                        LedgerColors.OnSurface else LedgerColors.Neutral,
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = line.ids.isNotEmpty()) {
                                             focusKey = line.key
                                         }
-                                        .padding(vertical = 4.dp)
-                                )
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = line.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (line.countsInTotal)
+                                            LedgerColors.OnSurface else LedgerColors.Neutral,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(0.42f)
+                                    )
+                                    Text(
+                                        text = "¥" + formatCents(line.amountCents),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (line.countsInTotal)
+                                            LedgerColors.OnSurface else LedgerColors.Neutral,
+                                        modifier = Modifier.weight(0.26f)
+                                    )
+                                    Text(
+                                        text = line.ids.size.toString() + " 笔",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (line.countsInTotal)
+                                            LedgerColors.OnSurface else LedgerColors.Neutral,
+                                        modifier = Modifier.weight(0.14f)
+                                    )
+                                    Text(
+                                        text = if (line.countsInTotal) "计入" else "仅诊断",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (line.countsInTotal)
+                                            LedgerColors.OnSurface else LedgerColors.Neutral,
+                                        modifier = Modifier.weight(0.18f)
+                                    )
+                                }
                             }
                             Text(
                                 text = "台账标记 " + breakdown.statExcludedCount + " 笔 · 币种构成 " +

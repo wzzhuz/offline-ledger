@@ -62,6 +62,16 @@ data class BillingBreakdown(
     val totalCents: Long
         get() = lines.filter { it.countsInTotal }.sumOf { it.amountCents }
 
+    /**
+     * 第 174 批：本期消费净额（含分期摊入），简化口径只读派生，
+     * 不含上期应还 / 已还 / 利息年费手续费，MUST NOT 与银行「本期应还金额」混同。
+     * = 支出实付 − (收入 + 退款) + 分期摊入
+     * ≡ totalCents − 2×(收入+退款) − 其它
+     * 展示用第三个只读量，MUST NOT 进统计 / 余额 / 备份 / CSV / 导出结构。
+     */
+    val netConsumptionCents: Long
+        get() = expenseCents - incomeCents - settlementCents + installmentCents
+
     /** 与 `BillingHistoryRow.detailIds` 同集合（分期行无 id）。 */
     val detailIds: List<Long>
         get() = lines.filter { it.countsInTotal && it.key != BillingAmountBreakdown.KEY_INSTALLMENT }
