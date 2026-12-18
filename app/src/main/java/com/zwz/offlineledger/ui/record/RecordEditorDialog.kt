@@ -3,6 +3,7 @@ package com.zwz.offlineledger.ui.record
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -126,6 +128,9 @@ fun RecordEditorDialog(
     val categories by vm.categories.collectAsState()
     val counterparties by vm.counterparties.collectAsState()
     val suggestions by vm.counterpartySuggestions.collectAsState()
+    val hidden by vm.hiddenCounterparties.collectAsState()
+    /** 第 175 批：长按候选项后待确认隐藏的名字；同一对话框兼作恢复入口。 */
+    var hideTarget by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var activeSheet by remember { mutableStateOf<EntrySheet?>(null) }
     var accountTarget by remember { mutableStateOf(0) }
@@ -276,7 +281,11 @@ fun RecordEditorDialog(
                             counterparties.take(QUICK_COUNT)
                         else suggestions.take(QUICK_COUNT)
                         if (quick.isNotEmpty()) {
-                            CounterpartySuggestionRow(quick) { vm.setCounterparty(it) }
+                            CounterpartySuggestionRow(
+                                quick = quick,
+                                onPick = { vm.setCounterparty(it) },
+                                onLongPress = { hideTarget = it }
+                            )
                         }
                     }
 
@@ -337,6 +346,57 @@ fun RecordEditorDialog(
                 ) { Text("保存") }
             }
         }
+    }
+
+    // 第 175 批：隐藏确认与「已隐藏名单恢复」同框，不新增设置页 / 路由。
+    hideTarget?.let { name ->
+        AlertDialog(
+            onDismissRequest = { hideTarget = null },
+            title = { Text("不再推荐「" + name + "」？") },
+            text = {
+                Column {
+                    Text(
+                        text = "只从记一笔的联想条里隐藏，不改任何历史流水；仍可手动输入。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (hidden.isEmpty()) {
+                        Text(
+                            text = "已隐藏：无",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "已隐藏（点名字恢复）：",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        hidden.sorted().forEach { h ->
+                            Text(
+                                text = "· " + h,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { vm.unhideCounterparty(h) }
+                                    .padding(vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.hideCounterparty(name)
+                    hideTarget = null
+                }) { Text("不再推荐") }
+            },
+            dismissButton = {
+                TextButton(onClick = { hideTarget = null }) { Text("取消") }
+            }
+        )
     }
 
     if (showDatePicker) {
@@ -1275,7 +1335,8 @@ private fun NoteSheet(
 @Composable
 private fun CounterpartySuggestionRow(
     quick: List<String>,
-    onPick: (String) -> Unit
+    onPick: (String) -> Unit,
+    onLongPress: (String) -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -1288,7 +1349,11 @@ private fun CounterpartySuggestionRow(
             Box(
                 modifier = Modifier
                     .heightIn(min = 40.dp)
-                    .clickable { onPick(name) }
+                    // 第 175 批：点击填入、长按弹「不再推荐」，两者互不误触。
+                    .combinedClickable(
+                        onClick = { onPick(name) },
+                        onLongClick = { onLongPress(name) }
+                    )
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {

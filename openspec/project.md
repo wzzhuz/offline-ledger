@@ -5057,3 +5057,33 @@ SHA256 `e197db9eeca09db1527a236e296959752ef85503d3424e66b36ef91579086276`；
 零改表，从 `v0.2.152` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
 **真机未验**：`docs/真机验收待确认清单.md` 第 174 批 4 项仍留 `[ ]`，CI 全绿不替代。
 change `add-billing-net-summary` 仍进行中，真机组级确认后才归档。
+
+
+## 第 175 批（v0.2.154）：收款方候选最近使用倒序 + 可手工隐藏（零改表）
+
+- **反馈与根因**：记一笔收款方下面默认出来的「记忆信息」有些是很久之前的、甚至商家关门了。
+  核查：候选 = 全历史 `DISTINCT counterparty` + `ORDER BY counterparty ASC LIMIT 20`
+  → UI `take(QUICK_COUNT=4)`；联想同样按名称字母序。无时间条件、无频次/最近使用排序、
+  无淘汰/归档/停用概念、无账户/类型范围。`_counterparties` 名叫「常用」，实为字母序前 20。
+  第 60 批撤掉的 30 天频次排序只管账户 quickOrder，收款方没有对应显式排序页。
+- 使用者「按推荐来」= **按最近一次使用时间倒序 + 可手工隐藏、不做时间窗**。
+- 范围：两条 DAO 候选改 `GROUP BY counterparty ORDER BY MAX(timestamp) DESC, counterparty ASC`
+  （保留 `LIMIT 20`/`LIMIT 10` 与 `LIKE`，**无新增 DAO 方法**）；
+  新增纯 JVM `core/CounterpartyCandidates.applyHidden` 唯一保序过滤出口；
+  `LedgerPrefs.hiddenCounterparties: Set<String>`（getStringSet + copy）；
+  ViewModel 增隐藏/恢复/刷新、`load`/`setCounterparty` 两条流都过滤、`save()` 成功后刷新常用；
+  `CounterpartySuggestionRow` 改 `combinedClickable`（点击填入 / 长按弹 `AlertDialog`
+  确认隐藏并同框列出已隐藏名单可点恢复）。
+- **硬边界**：隐藏名单只存 SharedPreferences，MUST NOT 进 Room / 备份 DTO / CSV / Migration、
+  MUST NOT 触发余额重算、MUST NOT 删改任何历史流水（仍可手动完整输入并保存）；
+  不做时间窗淘汰（会让「偶尔一年去一次的店」也消失）；不改 `CounterpartyNormalizer` /
+  别名表 /「收款方清理」/ `inferCategoryId` 分类推断 / 筛选面板 `observeAllCounterparties`；
+  联想条 40dp / 聚焦或有内容才出现 / `QUICK_COUNT = 4` / 转账态隐藏对方行 / 编辑态置顶零回归；
+  DB 仍 17、零新增依赖 / 权限 / `INTERNET`、同签名可直接覆盖安装。
+- **spec 同步**：`reporting-ui`「记一笔提供收款方与常用收款方补全」与
+  `privacy-security`「交易对方字段不扩大数据外泄面」两条 MODIFIED
+  （后者只把 `DISTINCT ... LIKE` 扩为 `GROUP BY / DISTINCT ... LIKE` 的本地去重聚合表述，
+  零网络红线一字不放宽）；`build-and-ci` ADDED 静态契约 Requirement。
+- 新脚本 `scripts/check_recent_counterparties.py` 挂双 workflow、纯 JVM 单测
+  `CounterpartyCandidatesTest`、白名单登记第 175 批。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 175 批 4 项；CI 全绿不替代真机观感。

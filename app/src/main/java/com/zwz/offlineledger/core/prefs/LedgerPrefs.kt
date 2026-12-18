@@ -50,6 +50,19 @@ class LedgerPrefs(context: Context) {
         get() = sp.getBoolean(KEY_HIDE_AMOUNTS, false)
         set(value) = sp.edit().putBoolean(KEY_HIDE_AMOUNTS, value).apply()
 
+    /**
+     * 第 175 批：长按候选「不再推荐」的收款方名字集合。
+     * 只存 SharedPreferences，不进 Room / 备份 DTO / CSV / Migration；
+     * 换设备不迁移，重新设置即可。getStringSet 返回值 MUST copy 后再写回，
+     * MUST NOT 直接修改 SharedPreferences 返回的 Set 实例。
+     */
+    var hiddenCounterparties: Set<String>
+        get() = sp.getStringSet(KEY_HIDDEN_COUNTERPARTIES, null)?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet(
+            KEY_HIDDEN_COUNTERPARTIES,
+            value.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        ).apply()
+
     /** 第 6 批：默认账户，记一笔与模板填充的账户兜底；0 = 未设置。只存 id，不进备份。 */
     var defaultAccountId: Long
         get() = sp.getLong(KEY_DEFAULT_ACCOUNT_ID, 0L)
@@ -161,6 +174,7 @@ var textIntakeAutoCommitEnabled: Boolean
         private const val KEY_HIDE_AMOUNTS = "hide_amounts"
         private const val KEY_INCLUDE_ICONS = "include_icons_in_export"
         private const val KEY_ACCOUNT_PICKER_LAYOUT = "account_picker_layout"
+        private const val KEY_HIDDEN_COUNTERPARTIES = "hidden_counterparties"
     private const val KEY_TEXT_INTAKE_RULE_PATCH = "text_intake_rule_patch"
     private const val KEY_TEXT_INTAKE_TEXT_CATEGORY_RULES = "text_intake_text_category_rules"
     private const val KEY_TEXT_INTAKE_AUTO_COMMIT = "text_intake_auto_commit"

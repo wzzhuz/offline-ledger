@@ -3,6 +3,7 @@ package com.zwz.offlineledger.ui.record
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.core.AccountQuickCandidates
+import com.zwz.offlineledger.core.CounterpartyCandidates
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.installment.InstallmentMath
 import com.zwz.offlineledger.core.installment.InstallmentPlan
@@ -89,6 +90,45 @@ class RecordEditorViewModel(
     val counterparties: StateFlow<List<String>> = _counterparties.asStateFlow()
     private val _counterpartySuggestions = MutableStateFlow<List<String>>(emptyList())
     val counterpartySuggestions: StateFlow<List<String>> = _counterpartySuggestions.asStateFlow()
+    /** 第 175 批：「不再推荐」名单，只存 LedgerPrefs，不进 Room / 备份 / CSV。 */
+    private val _hiddenCounterparties = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenCounterparties: StateFlow<Set<String>> = _hiddenCounterparties.asStateFlow()
+
+    /**
+     * 第 175 批：两条候选流统一重算，隐藏/恢复/保存后都走这里。
+     * DAO 已按最近使用倒序 + 去重，MUST NOT 在这里二次排序或加时间窗。
+     */
+    private fun refreshCandidates() {
+        viewModelScope.launch {
+            val hidden = _hiddenCounterparties.value
+            _counterparties.value = CounterpartyCandidates.applyHidden(
+                runCatching { recordDao.distinctCounterparties() }.getOrDefault(emptyList()),
+                hidden
+            )
+            val q = _state.value.counterparty.trim()
+            _counterpartySuggestions.value = if (q.isBlank()) emptyList()
+            else CounterpartyCandidates.applyHidden(
+                runCatching { recordDao.searchCounterparties(q) }.getOrDefault(emptyList()),
+                hidden
+            )
+        }
+    }
+
+    /** 第 175 批：长按候选确认隐藏。只写偏好，MUST NOT 删流水或触发余额重算。 */
+    fun hideCounterparty(name: String) {
+        val next = _hiddenCounterparties.value + name.trim()
+        prefs.hiddenCounterparties = next
+        _hiddenCounterparties.value = next
+        refreshCandidates()
+    }
+
+    /** 第 175 批：对话框里点已隐藏名字恢复。 */
+    fun unhideCounterparty(name: String) {
+        val next = _hiddenCounterparties.value - name.trim()
+        prefs.hiddenCounterparties = next
+        _hiddenCounterparties.value = next
+        refreshCandidates()
+    }
 
     /** 进程内记忆：下次打开直接预填，跨进程持久化留到阶段 5 偏好设置。 */
     private var lastAccountId: Long? = null
@@ -163,7 +203,13 @@ class RecordEditorViewModel(
             val c = categoryDao.all()
             _accounts.value = a
             _categories.value = c
-            _counterparties.value = runCatching { recordDao.distinctCounterparties() }.getOrDefault(emptyList())
+            // 第 175 批：候选按最近使用倒序（DAO），再过隐藏名单唯一出口。
+            _hiddenCounterparties.value = runCatching { prefs.hiddenCounterparties }
+                .getOrDefault(emptySet())
+            _counterparties.value = CounterpartyCandidates.applyHidden(
+                runCatching { recordDao.distinctCounterparties() }.getOrDefault(emptyList()),
+                _hiddenCounterparties.value
+            )
             // 第 60 批：30 天流水频次排序会盖掉使用者在独立页排好的常用顺序，
             // 故撤掉。主排序键改为 quickOrder（全部账户、不分类型），归档沉底。
             // 「常用」由使用者在「全部账户排序」页显式定义，不再由频次隐式推断。
@@ -248,8 +294,11 @@ class RecordEditorViewModel(
                     _accounts.value = AccountQuickCandidates.promoteById(
                         sorted, listOfNotNull(r.fromAccountId, r.toAccountId)
                     ) { it.id }
-                    _counterparties.value = AccountQuickCandidates.promoteText(
-                        _counterparties.value, r.counterparty
+                    _counterparties.value = CounterpartyCandidates.applyHidden(
+                        AccountQuickCandidates.promoteText(
+                            _counterparties.value, r.counterparty
+                        ),
+                        _hiddenCounterparties.value
                     )
                 }
             }
@@ -413,8 +462,11 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(counterparty = v)
         viewModelScope.launch {
             _counterpartySuggestions.value = if (v.isBlank()) emptyList()
-            else runCatching { recordDao.searchCounterparties(v.trim()) }
-                .getOrDefault(emptyList())
+            else CounterpartyCandidates.applyHidden(
+                runCatching { recordDao.searchCounterparties(v.trim()) }
+                    .getOrDefault(emptyList()),
+                _hiddenCounterparties.value
+            )
         }
         v.trim().takeIf { it.isNotBlank() }?.let { inferCategoryFor(it) }
     }
@@ -728,6 +780,8 @@ class RecordEditorViewModel(
                 } else keep
                 prefs.installmentPlansRaw = InstallmentCodec.encode(next)
             }
+            // 第 175 批：保存成功后刷新常用，让新对方按最近使用进入前列。
+            refreshCandidates()
             null
         } catch (e: Exception) {
             e.message ?: "保存失败"

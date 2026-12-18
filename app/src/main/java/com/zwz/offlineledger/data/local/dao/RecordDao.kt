@@ -848,8 +848,13 @@ interface RecordDao {
         accountId: Long, amountCents: Long, fromDate: Int, toDate: Int
     ): List<ImportCandidateRow>
 
-    /** 阶段 7：常用收款方自动补全，纯本地 DISTINCT，最多 20 个。 */
-    @Query("SELECT DISTINCT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' ORDER BY counterparty ASC LIMIT 20")
+    /**
+     * 第 175 批：常用收款方自动补全，按**最近一次使用时间倒序**，最多 20 个。
+     * GROUP BY + MAX(timestamp) 与 DISTINCT 语义等价，一次表扫描 + 排序；
+     * counterparty ASC 仅作同刻稳定兜底，MUST NOT 退回名称字母序主排序。
+     * 纯本地去重聚合，零网络、零新增 DAO 方法、零改表。
+     */
+    @Query("SELECT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' GROUP BY counterparty ORDER BY MAX(timestamp) DESC, counterparty ASC LIMIT 20")
     suspend fun distinctCounterparties(): List<String>
 
     /**
@@ -867,8 +872,11 @@ interface RecordDao {
     @Query("UPDATE records SET currencyCode = :code")
     suspend fun updateAllCurrency(code: String)
 
-    /** 阶段 8：输入联想，按历史交易对方模糊匹配，纯本地 DISTINCT。 */
-    @Query("SELECT DISTINCT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' AND counterparty LIKE '%' || :q || '%' ORDER BY counterparty ASC LIMIT 10")
+    /**
+     * 第 175 批：输入联想按历史交易对方模糊匹配（LIKE），同样按最近使用倒序；
+     * 与 distinctCounterparties 同一口径。纯本地去重聚合，零网络、零新增 DAO 方法。
+     */
+    @Query("SELECT counterparty FROM records WHERE counterparty IS NOT NULL AND counterparty <> '' AND counterparty LIKE '%' || :q || '%' GROUP BY counterparty ORDER BY MAX(timestamp) DESC, counterparty ASC LIMIT 10")
     suspend fun searchCounterparties(q: String): List<String>
 
     /** 第 37 批：规则编辑器备注联想，纯本地 DISTINCT、限量 10 条，不把全历史灌进内存。 */
