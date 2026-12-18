@@ -3,7 +3,8 @@
 > 使用者拍板「按推荐来」= 收款方候选按最近使用倒序 + 长按可手工隐藏（LedgerPrefs），
 > **不做时间窗**。反馈：默认出来的有些是很久之前的、甚至商家都关门了。
 > 根因：候选是「全历史去重 + 名称字母序前 20 → UI 取 4」，无时间条件、无淘汰。
-> 四件套已推送（`fdfda3e`）；实施轮已落地，发版与真机项按实际结果勾选。
+> 四件套 `fdfda3e` / 实施 `030f558`；push CI `50323807273`、release `50325205231`
+> 均 success，坚果云已上传，一次转绿无修正 commit。真机 4 项仍留 `[ ]`，归档待使用者明确告知。
 
 ## 1. 四件套（本轮）
 
@@ -49,15 +50,15 @@
 
 - [x] 6.1 活文档 §7.166 回填「候选项 = 全历史字母序」根因、最近使用倒序取舍、
       偏好不进备份、「长按隐藏 ≠ 删流水」边界
-- [ ] 6.2 `openspec/project.md` 第 175 批概要与发版实测
+- [x] 6.2 `openspec/project.md` 第 175 批概要与发版实测
 - [x] 6.3 `docs/真机验收待确认清单.md` 第 175 批真机项
 
 ## 7. 发版（实施轮）
 
 - [x] 7.1 `defaultVersionName` → `0.2.154`（`check_version_single_source.py` 单一真相）
-- [ ] 7.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
-- [ ] 7.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
-- [ ] 7.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
+- [x] 7.2 push CI 静态 / 单测 / Debug APK / Release lintVital 四步全绿
+- [x] 7.3 release R8 / 签名核对 / 建 tag / 坚果云上传 全 success
+- [x] 7.4 回填 CI / release / 包体 / SHA256 / 坚果云留痕；Release body 写「零改表可直接覆盖安装」
 
 ## 8. 真机（留白，组级确认由使用者给）
 

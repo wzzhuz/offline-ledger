@@ -5087,3 +5087,16 @@ change `add-billing-net-summary` 仍进行中，真机组级确认后才归档�
 - 新脚本 `scripts/check_recent_counterparties.py` 挂双 workflow、纯 JVM 单测
   `CounterpartyCandidatesTest`、白名单登记第 175 批。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 175 批 4 项；CI 全绿不替代真机观感。
+
+### 第 175 批实测（v0.2.154）
+
+代码 `030f5589552cfa14b4f89fb5dd688b24a0600dc1` / push CI `50323807273` success /
+release `50325205231` success（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.154` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。**一次转绿，无修正 commit**
+（`combinedClickable` 在当前 Compose BOM 下为稳定 API，无需 OptIn）。
+包 `offline-ledger-v0.2.154-release-030f5589.apk` **3,870,940 B**，
+SHA256 `d00c311f2597b24223ce5cf10c0b4e04552b4a95e8de0dfc0bf73f14a3372722`；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表，从 `v0.2.153` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 175 批 4 项仍留 `[ ]`，CI 全绿不替代。
+change `add-recent-counterparty-candidates` 仍进行中，真机组级确认后才归档。
