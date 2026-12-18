@@ -53,6 +53,7 @@ def main():
     # 第 172 批 add-billing-amount-breakdown 为当期新建（账单周期金额构成分解与差额归因，零改表）。
     # 第 173 批 add-billing-period-export 为当期新建（按账单周期查看导出本期核对 CSV，零改表）。
     # 第 174 批 add-billing-net-summary 为当期新建（诊断卡表格化 + 本期消费净额简化口径，零改表）。
+    # 第 175 批 add-recent-counterparty-candidates 为当期新建（收款方候选最近使用倒序 + 可隐藏，零改表）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
@@ -67,6 +68,8 @@ def main():
             "第 173 批当期（按账单周期查看导出本期核对 CSV，零改表）",
         "add-billing-net-summary":
             "第 174 批当期（诊断卡表格化 + 本期消费净额简化口径，零改表）",
+        "add-recent-counterparty-candidates":
+            "第 175 批当期（收款方候选最近使用倒序 + 可手工隐藏，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
