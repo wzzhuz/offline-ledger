@@ -93,6 +93,7 @@ jobs:
           python3 scripts/check_boc_duplicate_direction.py
           python3 scripts/check_boc_accounts_refresh.py
           python3 scripts/check_detail_scroll_on_write.py
+          python3 scripts/check_boc_import_time.py
           python3 scripts/check_archive_state.py
           python3 scripts/check_auto_snapshot_schedule.py
           python3 scripts/check_stats_period_picker.py

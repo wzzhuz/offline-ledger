@@ -5277,3 +5277,24 @@ mapping 制品 4,721,131 B、release 制品 3,313,478 B（actions zip 压缩后�
 **真机未验**：`docs/真机验收待确认清单.md` 第 180 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `fix-detail-list-scroll-on-write` 仍进行中，真机组级确认后才归档。
 
+## 第 181 批（v0.2.160）：中行导入写入真实交易时间（零改表）
+
+- **反馈与根因**：导入后时间全部变 12:00。CSV 与解析器都没丢时间——
+  `BocStatementCodec` 已把 `HHmmss` 拼进 `sourceId` 供去重，但 `time` 未传到写库实体；
+  `importBocStatement` 固定用 `RecurringSchedule.toEpochMilli(ld)`（`atTime(12, 0)`）。
+  同日多笔排序退化为 `id DESC`，与第 99 批「按 timestamp 严格倒序」冲突。
+- 范围（**使用者已恢复到导入前备份，明确不做存量补正**）：
+  `BocStatement` 增与 rows 同序的 `timestamps: List<Long>`（`LocalDate.atTime` +
+  `LedgerClock.zoneId`）；`BocImportPlan` 同序携带、`confirmBocImport` 用同一组
+  `kept` 下标过滤；`importBocStatement` 写 `timestamps[index]` 并校验 size 一致否则整批拒；
+  缺列给 notices 按 00:00、非法整批拒，MUST NOT 静默回落 12:00。
+  **不动** 16 列 `CsvRow` 模板、`CsvCodec.HEADER`、`RecurringSchedule.toEpochMilli`、
+  `pagedFiltered` 排序、`RecordRowCard` 渲染、`sourceId` 格式与去重口径、
+  编辑器与详情页事务、CSV / 备份格式、4 Tab 与主导航。
+- `check_boc_import_time.py` 挂双 workflow，静态锁「写入用 timestamps[index] /
+  有 size 硬校验 / 无 toEpochMilli(ld)」及通用模板不动；`BocStatementCodecTest`
+  补同日两笔时间还原 / 缺列 notices / 非法整批拒三个纯 JVM 用例。
+  新 change `fix-boc-import-time-of-day`。
+- 活文档 §7.172 记通用教训：**解析读了字段 ≠ 写库用了字段**；
+  同序列表 MUST 同组下标过滤、时区走单一出口。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 181 批 6 项；CI 全绿不替代真机观感。

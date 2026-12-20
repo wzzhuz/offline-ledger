@@ -1519,10 +1519,15 @@ class LedgerRepository @Inject constructor(
     suspend fun importBocStatement(
         accountId: Long,
         rows: List<CsvRow>,
+        timestamps: List<Long>,
         newInitialBalanceCents: Long,
         newInitialBalanceDate: Int?,
         cardLast4: String
     ): CsvImportOutcome = db.withTransaction {
+        // 第 181 批：时间列表 MUST 与行列表严格同序等长，错位会让整批时间串到别的记录上。
+        if (timestamps.size != rows.size) {
+            throw IllegalArgumentException("中行导入时间列与数据行数不一致，整批未导入")
+        }
         if (rows.isEmpty()) return@withTransaction CsvImportOutcome(0, 0)
         val account = accountDao.byId(accountId)
             ?: throw IllegalArgumentException("目标账户不存在")
@@ -1537,7 +1542,7 @@ class LedgerRepository @Inject constructor(
             accountId, newInitialBalanceCents, newInitialBalanceDate
         )
 
-        rows.forEach { row ->
+        rows.forEachIndexed { index, row ->
             val type = RecordType.valueOf(row.type)
             if (type != RecordType.EXPENSE && type != RecordType.INCOME) {
                 throw IllegalArgumentException("中行导入只支持 EXPENSE / INCOME")
@@ -1558,7 +1563,7 @@ class LedgerRepository @Inject constructor(
             val already = recordDao.countByImportSourceAnywhere("BOC", sourceId) > 0
             if (already) {
                 skipped++
-                return@forEach
+                return@forEachIndexed
             }
             val entity = RecordEntity(
                 type = type,
@@ -1567,7 +1572,9 @@ class LedgerRepository @Inject constructor(
                 rootCategoryId = root.id,
                 fromAccountId = if (type == RecordType.EXPENSE) accountId else null,
                 toAccountId = if (type == RecordType.INCOME) accountId else null,
-                timestamp = RecurringSchedule.toEpochMilli(ld),
+                // 第 181 批：写 CSV 的真实交易时间，MUST NOT 固定 12:00
+                // （RecurringSchedule.toEpochMilli 仍供周期补记 / 模板作 12:00 兜底）。
+                timestamp = timestamps[index],
                 localDate = ld,
                 yearMonth = ld / 100,
                 note = row.note,

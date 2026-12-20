@@ -76,6 +76,8 @@ data class CsvImportPlan(
 data class BocImportPlan(
     val statement: BocStatement,
     val rows: List<CsvRow>,
+    /** 第 181 批：与 rows 同序的真实交易时刻，过滤跳过行时 MUST 同步过滤。 */
+    val timestamps: List<Long>,
     val accounts: List<AccountEntity>,
     val accountId: Long,
     val accountLabel: String,
@@ -1137,6 +1139,7 @@ class SettingsViewModel(
             boc = BocImportPlan(
                 statement = st,
                 rows = rows,
+                timestamps = st.timestamps,
                 accounts = all,
                 accountId = acc.id,
                 accountLabel = acc.name +
@@ -1268,7 +1271,10 @@ class SettingsViewModel(
 
     fun confirmBocImport() {
         val plan = _state.value.boc ?: return
-        val rows = plan.rows.filterIndexed { i, _ -> i !in plan.skipRowIndexes }
+        // 第 181 批：行与时间 MUST 用同一组保留下标过滤，避免错位写到别的记录上。
+        val kept = plan.rows.indices.filter { it !in plan.skipRowIndexes }
+        val rows = kept.map { plan.rows[it] }
+        val timestamps = kept.map { plan.timestamps[it] }
         val skippedByUser = plan.rows.size - rows.size
         viewModelScope.launch {
             if (rows.isEmpty()) {
@@ -1281,7 +1287,8 @@ class SettingsViewModel(
             try {
                 val outcome = withContext(Dispatchers.IO) {
                     repository.importBocStatement(
-                        plan.accountId, rows, plan.b0Cents, plan.d0, plan.cardLast4
+                        plan.accountId, rows, timestamps,
+                        plan.b0Cents, plan.d0, plan.cardLast4
                     )
                 }
                 DataRefreshBus.notifyChanged()

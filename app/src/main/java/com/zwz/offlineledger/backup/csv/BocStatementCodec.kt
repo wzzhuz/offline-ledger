@@ -1,5 +1,6 @@
 package com.zwz.offlineledger.backup.csv
 
+import com.zwz.offlineledger.core.time.LedgerClock
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -15,6 +16,8 @@ import java.time.format.DateTimeParseException
  * 以「交易后余额」链 diff = balance_i - balance_(i-1) 为主判据（第 2 行起）。
  * 修正 1：真实文件为多页倒序，先按原行序稳定反转；页眉是本页汇总，逐页 findAll 求和。
  * 首行方向由「借贷汇总 − 第 2 行起合计」反推，交易名称词表仅兜底，再反推交易前余额。
+ * 第 181 批：把「记账时间」从 sourceId 的字符串证据升级为与 rows 同序的 timestamps，
+ * 供写入 RecordEntity.timestamp，MUST NOT 再固定 12:00。
  */
 data class BocStatement(
     /** 映射成既有 16 列模板；accountName / cardLast4 由预览所选账户补全。 */
@@ -35,7 +38,9 @@ data class BocStatement(
     val creditTotalCents: Long?,
     val declaredRows: Int?,
     /** 不含 BOC / 卡号前缀的稳定后缀，Repository 组合成完整 sourceId。 */
-    val sourceKeys: List<String>
+    val sourceKeys: List<String>,
+    /** 第 181 批：与 rows 同序的真实交易时刻（epoch 毫秒，Asia/Shanghai）。 */
+    val timestamps: List<Long>
 )
 
 data class BocParseResult(
@@ -119,6 +124,35 @@ object BocStatementCodec {
         if (EXPENSE_WORDS.any { name.contains(it) }) return "EXPENSE"
         if (INCOME_WORDS.any { name.contains(it) }) return "INCOME"
         return ""
+    }
+
+    /**
+     * 第 181 批：HHmmss + CSV 日期 → 当天该时刻的 epoch 毫秒。
+     * 时区 MUST 复用 LedgerClock.zoneId，与 LedgerClock.fromEpochMilli /
+     * RecordRowCard / RecordTimeText 同一口径，避免串日。
+     * 非法 / 越界 MUST 进 errors 整批拒，MUST NOT 静默回落 12:00。
+     */
+    private fun toEpochMillis(
+        date: String, time: String, where: String, errors: MutableList<String>
+    ): Long? {
+        if (time.length != 6 || time.any { !it.isDigit() }) {
+            errors += "$where 记账时间格式非法：$time（应为 HH:mm:ss 或 HHmmss）"
+            return null
+        }
+        val h = time.substring(0, 2).toInt()
+        val m = time.substring(2, 4).toInt()
+        val s = time.substring(4, 6).toInt()
+        if (h > 23 || m > 59 || s > 59) {
+            errors += "$where 记账时间越界：$time"
+            return null
+        }
+        return try {
+            LocalDate.parse(date).atTime(h, m, s)
+                .atZone(LedgerClock.zoneId).toInstant().toEpochMilli()
+        } catch (e: Exception) {
+            errors += "$where 时间换算失败：$time"
+            null
+        }
     }
 
     /**
@@ -234,6 +268,11 @@ object BocStatementCodec {
         if (iAmount < 0 || iBalance < 0) {
             return BocParseResult(null, listOf("中行流水表头缺「金额」或「余额」列"))
         }
+        // 第 181 批：缺时间列给明确提示并按 00:00 处理，MUST NOT 谎报已带具体时间。
+        val hasTimeColumn = iTime >= 0
+        if (!hasTimeColumn) {
+            notices += "未找到「记账时间」列，本批按 00:00 处理（不会静默变 12:00）"
+        }
 
         // 修正 1：中行 PDF 为倒序（新→旧）。只看首末数据行日期判序，
     // 倒序则对数据行做「稳定反转」，MUST NOT 按 (日期, 时间) 重排：
@@ -293,6 +332,11 @@ object BocStatementCodec {
             party = party,
             key = "$dateCompact$time|$amount|$balance|$tradeName"
         )
+    }
+
+    // 第 181 批：与 raws（亦即 rows）严格同序；任一非法即 errors 非空 → 整批拒。
+    val timestamps = raws.map { r ->
+        toEpochMillis(r.date, r.time, "第 ${r.lineNo} 行", errors) ?: 0L
     }
 
     if (raws.isEmpty()) {
@@ -399,6 +443,8 @@ object BocStatementCodec {
         } else checks += "行数校验通过（逐页求和）"
     } else checks += "页眉未标注行数，行数校验跳过"
     checks += "起点反推：首行交易前余额 ${yuan(opening)} 元"
+    checks += if (hasTimeColumn) "时间列：${rows.size} 行已带具体时间"
+    else "时间列：未找到「记账时间」列，按 00:00 处理"
 
     if (errors.isNotEmpty()) {
         return BocParseResult(null, errors, notices)
@@ -418,7 +464,8 @@ object BocStatementCodec {
         debitTotalCents = debit,
         creditTotalCents = credit,
         declaredRows = declared,
-        sourceKeys = keys
+        sourceKeys = keys,
+        timestamps = timestamps
     )
     return BocParseResult(statement, emptyList(), notices)
     }

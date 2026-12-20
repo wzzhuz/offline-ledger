@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.backup
 
 import com.zwz.offlineledger.backup.csv.BocStatementCodec
+import com.zwz.offlineledger.core.time.LedgerClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,6 +134,57 @@ class BocStatementCodecTest {
         assertEquals(4749337L, s.openingBeforeFirstCents)
         assertEquals(18100L, s.expenseTotalCents)
         assertEquals(18100L, s.incomeTotalCents)
+    }
+
+    /**
+     * 第 181 批：CSV 的具体时间 MUST 变成 timestamp，不能全写 12:00。
+     * 真实故障：写入用 RecurringSchedule.toEpochMilli(ld)，同日多笔次序退化成 id 兜底。
+     */
+    @Test
+    fun same_day_two_times_are_restored_from_csv() {
+        val h = "记账日期,记账时间,币别,金额,余额,交易名称,渠道,网点名称,附言,对方账户名,对方卡号/账号,对方开户行"
+        val m = "交易区间: 2023-01-05 至 2023-01-05,页数: 1/1,行数: 2,借方发生数: 181.00,贷方发生数: 181.00"
+        val r1 = "2023-01-05,01:11:35,人民币,181.00,47312.37,网上支付,网上银行,,,广州唯品会电子商务有限公*,,"
+        val r2 = "2023-01-05,19:08:52,人民币,181.00,47493.37,POS退货,网上银行,,,广州唯品会电子商务有限公*,,"
+        val res = BocStatementCodec.parse(bytes(m + "\n" + h + "\n" + r1 + "\n" + r2 + "\nEND\n"))
+        assertTrue(res.errors.joinToString("\n"), res.ok)
+        val s = res.statement!!
+        assertEquals(2, s.timestamps.size)
+        val t1 = java.time.Instant.ofEpochMilli(s.timestamps[0]).atZone(LedgerClock.zoneId)
+        val t2 = java.time.Instant.ofEpochMilli(s.timestamps[1]).atZone(LedgerClock.zoneId)
+        assertEquals(java.time.LocalTime.of(1, 11, 35), t1.toLocalTime())
+        assertEquals(java.time.LocalTime.of(19, 8, 52), t2.toLocalTime())
+        assertEquals(20230105, t1.year * 10000 + t1.monthValue * 100 + t1.dayOfMonth)
+        assertTrue(s.timestamps[0] != s.timestamps[1])
+        assertTrue(s.checks.any { it.contains("2 行已带具体时间") })
+    }
+
+    /** 第 181 批：缺时间列给明确提示并按 00:00 处理，MUST NOT 谎报已带具体时间。 */
+    @Test
+    fun missing_time_column_gives_notice_and_uses_midnight() {
+        val h = "记账日期,币别,金额,余额,交易名称,渠道,网点名称,附言,对方账户名,对方卡号/账号,对方开户行"
+        val m = "交易区间: 2016-05-05至2016-06-05,页数: 1/1,行数: 1,借方发生数: 9999.99,贷方发生数: 0.00"
+        val r1 = "2016-05-05,人民币,9999.99,888.88,转账支出,手机银行,----,----,**,----,----"
+        val res = BocStatementCodec.parse(bytes(m + "\n" + h + "\n" + r1 + "\nEND\n"))
+        assertTrue(res.errors.joinToString("\n"), res.ok)
+        val s = res.statement!!
+        assertEquals(java.time.LocalTime.of(0, 0, 0),
+            java.time.Instant.ofEpochMilli(s.timestamps[0])
+                .atZone(LedgerClock.zoneId).toLocalTime())
+        assertTrue(res.notices.any { it.contains("未找到「记账时间」列") })
+        assertFalse(s.checks.any { it.contains("行已带具体时间") })
+        assertTrue(s.checks.any { it.contains("按 00:00 处理") })
+    }
+
+    /** 第 181 批：非法时间 MUST 整批拒，MUST NOT 静默回落 12:00。 */
+    @Test
+    fun invalid_time_rejects_whole_batch() {
+        val h = "记账日期,记账时间,币别,金额,余额,交易名称,渠道,网点名称,附言,对方账户名,对方卡号/账号,对方开户行"
+        val m = "交易区间: 2016-05-05至2016-06-05,页数: 1/1,行数: 1,借方发生数: 9999.99,贷方发生数: 0.00"
+        val r1 = "2016-05-05,25:61,人民币,9999.99,888.88,转账支出,手机银行,----,----,**,----,----"
+        val res = BocStatementCodec.parse(bytes(m + "\n" + h + "\n" + r1 + "\nEND\n"))
+        assertFalse(res.ok)
+        assertTrue(res.errors.any { it.contains("记账时间格式非法") || it.contains("记账时间越界") })
     }
 
     @Test
