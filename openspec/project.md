@@ -5158,3 +5158,16 @@ change `polish-import-result-feedback` 仍进行中，真机组级确认后才�
   旧 `LaunchedEffect(state.message, state.error)` 写法 MUST NOT 回归；全量 67 脚本零失败。
 - 活文档 §7.168 记通用规则：**同一句提示能否连续出现两次**，用来判断该用事件还是状态。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 177 批 6 项；CI 全绿不替代真机观感。
+### 第 177 批实测（v0.2.156）
+
+代码 `fca9d92` / push CI success（静态 67 个脚本 / 纯 JVM 单测 / Debug APK / Release lintVital）；
+release `50608718265` **success**（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.156` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`），一次转绿无修正 commit。
+包 `offline-ledger-v0.2.156-release-fca9d925.apk` **3,887,324 B**，
+SHA256 `30971d94164ee58b4921bf512e0ad7816eeae314c9cb89b778672ee75d7d62f4`；
+mapping 制品 4,720,305 B、release 制品 3,313,769 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表，从 `v0.2.155` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 177 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `polish-import-result-feedback` 仍进行中，真机组级确认后才归档。
+
