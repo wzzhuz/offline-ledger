@@ -5228,3 +5228,17 @@ change `polish-import-result-feedback` 仍进行中，真机组级确认后才�
 - 活文档 §7.170 记通用教训：**「退出重进就好」先怀疑只读快照与 DB 不一致**；
   **写库成功后本 ViewModel 自己的只读快照也要刷新**。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 179 批 6 项；CI 全绿不替代真机观感。
+### 第 179 批实测（v0.2.158）
+
+代码 `093b71959e072eea5cf03b2f2bdea03729022701` / push CI `50617291817` **success**
+（静态 69 个脚本 / 纯 JVM 单测 / Debug APK / Release lintVital），一次转绿无修正 commit；
+release `50617895458` **success**（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.158` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+包 `offline-ledger-v0.2.158-release-093b7195.apk` **3,887,328 B**，
+SHA256 `116075cdf75153839aacf25aa62450a5a151c7a4a88122d853d208cd6db00cd3`；
+mapping 制品 4,720,463 B、release 制品 3,313,656 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表（DB 仍 17），从 `v0.2.157` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 179 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `fix-boc-continuous-year-import` 仍进行中，真机组级确认后才归档。
+
