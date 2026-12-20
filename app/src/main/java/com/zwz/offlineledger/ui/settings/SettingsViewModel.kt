@@ -224,6 +224,15 @@ class SettingsViewModel(
         _state.update { st -> st.copy(error = text, message = "") }
     }
 
+    /**
+     * 第 177 批：UI 层已把结果收进对话框与「最近结果」摘要后调用。
+     * message / error 是**一次性事件**，消费即清，避免连续两次相同文案不弹、
+     * 或退出页面重进把旧结果重放一遍。只改两个展示字符串，MUST NOT 写库 / 刷新 / 落盘。
+     */
+    fun consumeFeedback() {
+        _state.update { st -> st.copy(message = "", error = "") }
+    }
+
     /** 只改默认值，绝不自动改已有账户与流水。 */
     /** 第 13 批：只改显示状态，不写数据、不进备份。 */
     fun setHideAmounts(hidden: Boolean) {

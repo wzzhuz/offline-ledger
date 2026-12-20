@@ -20,7 +20,7 @@ VM = BASE / "app/src/main/java/com/zwz/offlineledger/ui/settings/SettingsViewMod
 WF = BASE / ".github/workflows"
 
 
-def effect_block(text, keys="LaunchedEffect(state.message, state.error)"):
+def effect_block(text, keys="LaunchedEffect(state.busy, state.message, state.error)"):
     """取 LaunchedEffect 块正文（简单大括号配对），用于「块内零写库」断言。"""
     i = text.find(keys)
     if i < 0:
@@ -53,12 +53,21 @@ def main():
             e.append("结果对话框缺结构锚点：" + k)
 
     # ---- 2. 正面：单行摘要 + 结果态派生 ----
-    for k in ["LaunchedEffect(state.message, state.error)",
+    for k in ["LaunchedEffect(state.busy, state.message, state.error)",
               "settingsResultOf(state.message, state.error)",
               "!state.busy", '"最近结果："', "maxLines = 1",
-              "onDismiss = { showResult = false }"]:
+              "onDismiss = { showResult = false }",
+              "vm.consumeFeedback()"]:
         if k not in pages:
             e.append("结果反馈缺锚点：" + k)
+    # 第 177 批：结果 MUST 是「一次性事件」，消费即清，否则连续导入不弹
+    vm_keys = ["fun consumeFeedback()",
+               '_state.update { st -> st.copy(message = "", error = "") }']
+    for k in vm_keys:
+        if k not in vm:
+            e.append("ViewModel 缺一次性事件消费出口：" + k)
+    if "LaunchedEffect(state.message, state.error)" in pages:
+        e.append("结果态 MUST NOT 退回只以字符串为 key（相同文案不弹 / 退出重进重放）")
 
     # ---- 3. 反面：页尾长 Text 不再出现 ----
     for bad in ["Text(text = state.message", "text = state.error,",
@@ -75,9 +84,9 @@ def main():
                     "viewModelScope", "launch("]:
             if bad in block:
                 e.append("结果态块内出现写库 / 协程调用：" + bad)
-        for good in ["settingsResultOf(", "showResult = true"]:
+        for good in ["settingsResultOf(", "showResult = true", "vm.consumeFeedback()"]:
             if good not in block:
-                e.append("结果态块内缺只读派生：" + good)
+                e.append("结果态块内缺只读派生 / 一次性消费：" + good)
 
     # ---- 5. 反面：dismiss 不清状态、状态字段名与写入点不变 ----
     if re.search(r"onDismiss\s*=\s*\{[^}]*(message|error)\s*=", pages):

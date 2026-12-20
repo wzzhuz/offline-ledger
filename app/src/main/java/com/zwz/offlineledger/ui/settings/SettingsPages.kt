@@ -222,13 +222,21 @@ fun BackupSettingsScreen(
     // 第 170 批：中行流水导入预览的分类下拉开关（0 关 / 1 支出 / 2 收入）。
     var bocCatMenu by remember { mutableStateOf(0) }
     // 第 176 批：结果态只在 composition 里，关闭 / 重开 MUST NOT 触发写库。
+    // 第 177 批修正：message / error 是「一次性事件」而非粘性状态。
+    //   ① 把 state.busy 纳入 key —— busy 落 false 时必重启，兜住「busy=true 期间
+    //      结果已写入但被 !busy 守卫吃掉、之后 key 不再变」的死角；
+    //   ② 消费后调 vm.consumeFeedback() 清空事件 —— 连续两份结果文案完全相同时
+    //      也能各弹一次（上一版 key 相同就不重启，表现为「必须退出重进」）；
+    //      退出页面重进也不会把上次的旧结果重放一遍。
+    //   结果内容缓存在 result（composition 内），「最近结果」单行摘要照常回看。
     var result by remember { mutableStateOf<SettingsResult?>(null) }
     var showResult by remember { mutableStateOf(false) }
-    LaunchedEffect(state.message, state.error) {
+    LaunchedEffect(state.busy, state.message, state.error) {
         val next = settingsResultOf(state.message, state.error)
         if (next != null && !state.busy) {
             result = next
             showResult = true
+            vm.consumeFeedback()
         }
     }
 

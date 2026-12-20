@@ -5144,3 +5144,17 @@ mapping 制品 4,720,051 B、release 制品 3,312,103 B（actions zip 压缩后�
 零改表，从 `v0.2.154` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
 **真机未验**：`docs/真机验收待确认清单.md` 第 176 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `polish-import-result-feedback` 仍进行中，真机组级确认后才归档。
+
+## 第 177 批（v0.2.156）：结果态从「粘性状态」改为「一次性事件」（零改表）
+
+- **反馈与根因**：v0.2.155 真机「中行流水不能连续导入，必须退出去重新进数据与备份」。
+  `LaunchedEffect(state.message, state.error)` 以字符串为 key、弹窗不清 `message`/`error`：
+  连续两份同文案时第二次不重启（表现为无反应），而 `busy=true` 期间写入结果会被
+  `!state.busy` 守卫吃掉；退出重进只是 composition 重建后把 VM 里的旧结果重放一遍。
+- 范围：`state.busy` 纳入 key 兜住完成沿；`SettingsViewModel.consumeFeedback()` 唯一消费出口
+  只清两个展示字符串；UI 消费后结果缓存在 composition 的 `result` 供单行摘要回看。
+  **零改 20+ 个 message/error 写入点**、零改任何写库分支与解析 / 期初公式。
+- `check_import_result_feedback.py` 加断言：消费出口存在、结果态块内调用、
+  旧 `LaunchedEffect(state.message, state.error)` 写法 MUST NOT 回归；全量 67 脚本零失败。
+- 活文档 §7.168 记通用规则：**同一句提示能否连续出现两次**，用来判断该用事件还是状态。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 177 批 6 项；CI 全绿不替代真机观感。
