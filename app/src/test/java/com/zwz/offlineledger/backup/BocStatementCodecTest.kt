@@ -119,7 +119,8 @@ class BocStatementCodecTest {
         val r1 = "2023-01-05,01:11:35,人民币,181.00,47312.37,网上支付,网上银行,,,广州唯品会电子商务有限公*,,"
         val r2 = "2023-01-05,19:08:52,人民币,181.00,47493.37,POS退货,网上银行,,,广州唯品会电子商务有限公*,,"
         val res = BocStatementCodec.parse(bytes(m + "\n" + h + "\n" + r1 + "\n" + r2 + "\nEND\n"))
-        assertTrue(res.ok, res.errors.joinToString("\n"))
+        // JUnit4 签名是 assertTrue(String message, boolean condition)，别写反。
+        assertTrue(res.errors.joinToString("\n"), res.ok)
         val s = res.statement!!
         assertEquals(2, s.rows.size)
         assertEquals(listOf("EXPENSE", "INCOME"), s.rows.map { it.type })

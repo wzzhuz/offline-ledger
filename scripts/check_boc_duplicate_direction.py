@@ -85,6 +85,8 @@ def main():
     # 纯 JVM 单测覆盖
     if "same_day_same_amount_same_channel_expense_and_refund_keep_distinct_keys" not in test:
         e.append("缺同日同额同渠道一进一出单测")
+    if 'assertTrue(res.ok,' in test:
+        e.append("JUnit4 assertTrue MUST 为 (String message, boolean condition)，参数写反会编译失败")
     for k in ['assertEquals(2, s.sourceKeys.toSet().size)',
               'assertEquals(listOf("EXPENSE", "INCOME")',
               'assertEquals(4749337L, s.openingBeforeFirstCents)',
