@@ -1,0 +1,9 @@
+- [x] 1.1 `importBocStatement` 去掉四元组叠判，只以跨表 BOC 流水号判幂等
+- [x] 1.2 `RecordDao.importCandidates` 加 `type` 参数与 `AND type = :type`
+- [x] 1.3 `findImportCandidates` 传 `row.type`
+- [x] 2.1 新增 `check_boc_duplicate_direction.py` 挂双 workflow
+- [x] 2.2 `BocStatementCodecTest` 加同日同额同渠道一进一出用例
+- [x] 2.3 全量 68 静态脚本本地零失败
+- [x] 3.1 升 `0.2.157`，四件套与活文档 / 真机清单 / project.md 留痕
+- [ ] 4.1 push CI 全绿、按 commit sha 逐文件比对
+- [ ] 4.2 release 出包、发版留痕回填

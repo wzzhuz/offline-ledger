@@ -73,6 +73,8 @@ def main():
             "第 175 批当期（收款方候选最近使用倒序 + 可手工隐藏，零改表）",
         "polish-import-result-feedback":
             "第 176 批当期（设置页操作结果统一对话框，零改表）",
+        "fix-boc-import-duplicate-direction":
+            "第 178 批当期（中行导入判重只认流水号 + 疑似匹配同方向，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])

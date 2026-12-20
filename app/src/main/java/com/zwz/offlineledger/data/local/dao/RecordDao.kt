@@ -840,12 +840,15 @@ interface RecordDao {
            AND (fromAccountId = :accountId OR toAccountId = :accountId)
            AND localDate BETWEEN :fromDate AND :toDate
            AND type IN ('EXPENSE', 'INCOME')
+           AND type = :type
          ORDER BY localDate DESC
          LIMIT 5
         """
     )
+    /** 第 178 批：疑似匹配 MUST 同收支方向，否则同额退款会被已有支出误报候选。 */
     suspend fun importCandidates(
-        accountId: Long, amountCents: Long, fromDate: Int, toDate: Int
+        accountId: Long, amountCents: Long, fromDate: Int, toDate: Int,
+        type: String
     ): List<ImportCandidateRow>
 
     /**

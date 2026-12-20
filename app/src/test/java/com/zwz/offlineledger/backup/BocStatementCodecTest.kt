@@ -107,6 +107,31 @@ class BocStatementCodecTest {
         assertEquals(b + otherRecords, b0 + delta + otherRecords)
     }
 
+    /**
+     * 第 178 批：同日 / 同额 / 同渠道的「消费 + POS退货」两行 MUST 都保留。
+     * 真实缺陷：2023-01-05 唯品会 181.00 支出与 181.00 退款四元组完全相同，
+     * 写入时叠判四元组把退款静默跳过，B₀ 仍按整份 Δ 前移 → 账本少 181 元。
+     */
+    @Test
+    fun same_day_same_amount_same_channel_expense_and_refund_keep_distinct_keys() {
+        val h = "记账日期,记账时间,币别,金额,余额,交易名称,渠道,网点名称,附言,对方账户名,对方卡号/账号,对方开户行"
+        val m = "交易区间: 2023-01-05 至 2023-01-05,页数: 1/1,行数: 2,借方发生数: 181.00,贷方发生数: 181.00"
+        val r1 = "2023-01-05,01:11:35,人民币,181.00,47312.37,网上支付,网上银行,,,广州唯品会电子商务有限公*,,"
+        val r2 = "2023-01-05,19:08:52,人民币,181.00,47493.37,POS退货,网上银行,,,广州唯品会电子商务有限公*,,"
+        val res = BocStatementCodec.parse(bytes(m + "\n" + h + "\n" + r1 + "\n" + r2 + "\nEND\n"))
+        assertTrue(res.ok, res.errors.joinToString("\n"))
+        val s = res.statement!!
+        assertEquals(2, s.rows.size)
+        assertEquals(listOf("EXPENSE", "INCOME"), s.rows.map { it.type })
+        // 每行备注（渠道）完全相同，四元组去重无法区分；只有 BOC 流水号能区分。
+        assertEquals(s.rows[0].note, s.rows[1].note)
+        assertEquals(2, s.sourceKeys.toSet().size)
+        assertEquals(0L, s.deltaCents)                 // 一进一出净变动为 0
+        assertEquals(4749388L - 0L, s.openingBeforeFirstCents)
+        assertEquals(18100L, s.expenseTotalCents)
+        assertEquals(18100L, s.incomeTotalCents)
+    }
+
     @Test
     fun source_key_is_stable_and_contains_balance() {
         val res = BocStatementCodec.parse(bytes(meta + header + "\n" + row + "\n"))

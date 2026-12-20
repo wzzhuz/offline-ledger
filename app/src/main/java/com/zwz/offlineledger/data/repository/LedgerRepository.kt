@@ -1372,9 +1372,12 @@ class LedgerRepository @Inject constructor(
 
     /**
      * 第 23 批：跨来源对账的「疑似匹配」预览。只读、不写库、不自动合并。
-     * 口径：金额分完全相同 + 同一账户 + localDate ±1 天；
+     * 口径：金额分完全相同 + 同一账户 + localDate ±1 天 + **同收支方向**（第 178 批）；
      * 刻意不比较备注文本（商户全称与手工简写永远不相等）。
      * 返回候选由使用者逐笔决定「跳过 / 仍导入」，MUST NOT 静默丢弃。
+     *
+     * 第 178 批：不看方向时，补导 / 重导会把「已有支出」误报给「同额退款行」的候选，
+     * 预览默认勾选跳过 → 又静默少一笔。方向一致是疑似匹配的必要前提。
      */
     suspend fun findImportCandidates(rows: List<CsvRow>): List<ImportCandidate> {
         val accounts = accountDao.all().filter { !it.isArchived }
@@ -1393,7 +1396,7 @@ class LedgerRepository @Inject constructor(
             val ld = row.date.replace("-", "").toIntOrNull()
                 ?: return@forEachIndexed
             val hits = recordDao.importCandidates(
-                accId, cents, shiftLocalDate(ld, -1), shiftLocalDate(ld, 1)
+                accId, cents, shiftLocalDate(ld, -1), shiftLocalDate(ld, 1), row.type
             )
             hits.forEach { h ->
                 out += ImportCandidate(
@@ -1547,8 +1550,12 @@ class LedgerRepository @Inject constructor(
                 ?: throw IllegalArgumentException("日期非法：" + row.date)
             val amountCents = Cents.fromYuan(row.amountYuan).value
             val sourceId = "BOC|$cardLast4|" + row.sourceId
-            val already = recordDao.countByImportSourceAnywhere("BOC", sourceId) > 0 ||
-                recordDao.countDuplicate(accountId, amountCents, ld, row.note) > 0
+            // 第 178 批：BOC 每行自带稳定流水号（日期时间|金额|余额|交易名称），
+            // 只以它判幂等。MUST NOT 再叠「账户+金额+日期+备注」四元组：
+            // 同日同额同渠道的「消费 / POS退货」两行四元组完全相同、方向相反，
+            // 叠判会在同一事务内把后写的退款静默跳过，B₀ 却仍按整份 Δ 前移 →
+            // 账本少一笔钱且三道自检全过、无任何报错（2023 年 1/5 唯品会 181 元实例）。
+            val already = recordDao.countByImportSourceAnywhere("BOC", sourceId) > 0
             if (already) {
                 skipped++
                 return@forEach

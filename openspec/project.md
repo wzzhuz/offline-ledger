@@ -5171,3 +5171,22 @@ mapping 制品 4,720,305 B、release 制品 3,313,769 B（actions zip 压缩后�
 **真机未验**：`docs/真机验收待确认清单.md` 第 177 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `polish-import-result-feedback` 仍进行中，真机组级确认后才归档。
 
+## 第 178 批（v0.2.157）：中行导入判重只认稳定流水号 + 疑似匹配同方向（零改表）
+
+- **反馈与根因**：导入 `2023.csv`（66 行）后账面比银行少 **181.00 元**、无任何报错。
+  2023-01-05 01:11:35「网上支付」支出 181.00 与 19:08:52「POS退货」收入 181.00，
+  账户 / 金额 / 日期 / 备注（渠道均「网上银行」）四元组完全相同、方向相反；
+  `importBocStatement` 在同一事务内叠判 `countDuplicate`，把后写的退款静默 `skipped`。
+  B₀ 仍按整份 Δ（36,199.97）前移，实际写入净变动只有 36,018.97 → 差 181.00 元。
+  CSV（余额链 0 断点 / 逐页汇总一致）与解析器方向判定均正确，问题只在写入判重。
+- 范围：`importBocStatement` 只以 `countByImportSourceAnywhere("BOC", sourceId)` 判幂等
+  （`sourceId` 含日期时间 / 金额 / 余额 / 交易名称，天然区分一进一出）；
+  `RecordDao.importCandidates` 加 `type: String` 与 `AND type = :type`、
+  `findImportCandidates` 传 `row.type`，避免补导时同额反向记录误报候选、默认勾跳过；
+  **普通 CSV 导入的 `countDuplicate` 口径不动**。
+- `check_boc_duplicate_direction.py` 挂双 workflow，静态锁「BOC 写入体内无 countDuplicate /
+  DAO 签名与 SQL 带 type / 通用导入口径仍在」；`BocStatementCodecTest` 加
+  「同日同额同渠道一进一出」纯 JVM 用例；新 change `fix-boc-import-duplicate-direction`。
+- 活文档 §7.169 记通用教训：**带稳定流水号的来源别叠四元组判重**；
+  **自检算的是解析出的全部行、写入却按别的口径跳行时，自检全过也会账不平**。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 178 批 6 项；CI 全绿不替代真机观感。
