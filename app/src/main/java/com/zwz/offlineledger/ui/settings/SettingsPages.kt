@@ -56,6 +56,59 @@ import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.components.formatCents
 
+/**
+ * 第 176 批：设置页操作结果的**纯展示态**。
+ * 只由 SettingsState.message / error 单向派生，不进 ViewModel、不落盘、不进备份。
+ * 理由见 openspec/changes/polish-import-result-feedback/design.md。
+ */
+private data class SettingsResult(
+    val ok: Boolean,
+    val title: String,
+    val summary: String,
+    val details: List<String>
+)
+
+private fun settingsResultOf(message: String, error: String): SettingsResult? {
+    val raw = if (error.isNotBlank()) error else message
+    if (raw.isBlank()) return null
+    val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+    return SettingsResult(
+        ok = error.isBlank(),
+        title = if (error.isBlank()) "操作完成" else "账本未改动",
+        summary = lines.firstOrNull() ?: raw.trim(),
+        details = lines.drop(1)
+    )
+}
+
+@Composable
+private fun SettingsResultDialog(
+    result: SettingsResult,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(result.title) },
+        text = {
+            Column {
+                Text(result.summary, style = MaterialTheme.typography.bodySmall)
+                if (result.details.isNotEmpty()) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                        items(result.details) { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (result.ok) LedgerColors.Neutral else LedgerColors.ExpenseRed,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }
+    )
+}
+
 @Composable
 internal fun settingsVm(): SettingsViewModel {
     val context = LocalContext.current
@@ -168,6 +221,16 @@ fun BackupSettingsScreen(
     var showCsvHelp by remember { mutableStateOf(false) }
     // 第 170 批：中行流水导入预览的分类下拉开关（0 关 / 1 支出 / 2 收入）。
     var bocCatMenu by remember { mutableStateOf(0) }
+    // 第 176 批：结果态只在 composition 里，关闭 / 重开 MUST NOT 触发写库。
+    var result by remember { mutableStateOf<SettingsResult?>(null) }
+    var showResult by remember { mutableStateOf(false) }
+    LaunchedEffect(state.message, state.error) {
+        val next = settingsResultOf(state.message, state.error)
+        if (next != null && !state.busy) {
+            result = next
+            showResult = true
+        }
+    }
 
     // 第 143 批：导出 / 恢复回到单文件容器，CreateDocument / OpenDocument
     // 不再进系统目录树，逐层退摩擦与「目录里多份选哪份」一并消失。
@@ -307,16 +370,22 @@ fun BackupSettingsScreen(
                 color = LedgerColors.Neutral
             )
         }
-        if (state.message.isNotBlank()) {
-            Text(text = state.message, style = MaterialTheme.typography.bodySmall)
-        }
-        if (state.error.isNotBlank()) {
+        // 第 176 批：长结果改走统一对话框，页内只留一行回看入口，不撑高滚动列。
+        result?.let { r ->
             Text(
-                text = state.error,
-                color = LedgerColors.ExpenseRed,
-                style = MaterialTheme.typography.bodySmall
+                text = "最近结果：" + r.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (r.ok) LedgerColors.Neutral else LedgerColors.ExpenseRed,
+                maxLines = 1,
+                modifier = Modifier
+                    .clickable { showResult = true }
+                    .padding(top = 8.dp)
             )
         }
+    }
+
+    if (showResult) {
+        result?.let { r -> SettingsResultDialog(r, onDismiss = { showResult = false }) }
     }
 
     state.fullCsvPendingBytes?.let {

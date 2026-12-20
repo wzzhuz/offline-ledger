@@ -45,7 +45,12 @@ def main():
             e.append('数据页丢了第 96 批迁入项：' + k2)
     # 只看数据页主体（到结果提示前），后面的其它设置页不在本批范围；
     # TextButton 仍用于「查看导入字段说明」，用负向后视排除。
-    bkp_main = bkp[:bkp.find('if (state.message.isNotBlank())')]
+    # 第 176 批：页尾两个长 Text 收进统一结果对话框，旧锚点消失；
+    # 优先用新锚点截断，找不到才回退旧锚点（兼容历史 checkout）。
+    cut = bkp.find('// 第 176 批：长结果改走统一对话框')
+    if cut < 0:
+        cut = bkp.find('if (state.message.isNotBlank())')
+    bkp_main = bkp[:cut] if cut >= 0 else bkp
     if re.search(r'(?<!\w)Button\(', bkp_main):
         e.append('数据页仍有大 Button，MUST 全部改行式卡片')
     if '清库 / 换机后的完整重建（含转账、账户、模板、别名）' in bkp:
