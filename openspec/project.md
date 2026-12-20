@@ -5298,3 +5298,17 @@ change `fix-detail-list-scroll-on-write` 仍进行中，真机组级确认后才
 - 活文档 §7.172 记通用教训：**解析读了字段 ≠ 写库用了字段**；
   同序列表 MUST 同组下标过滤、时区走单一出口。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 181 批 6 项；CI 全绿不替代真机观感。
+### 第 181 批实测（v0.2.160）
+
+代码 `297f3f845a0708bf6fc202d891a75ea3c1d42972` / push CI `50635871685` **success**
+（静态 71 个脚本 / 纯 JVM 单测含三个新增时间用例 / Debug APK / Release lintVital），
+一次转绿无修正 commit；release `50636522918` **success**（静态 / 单测 / R8 /
+签名核对 / 建 tag `v0.2.160` / Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+包 `offline-ledger-v0.2.160-release-297f3f84.apk` **3,887,320 B**，
+SHA256 `1e448b28641a8d0f1555c955ac06964b772217da15a944cc14010caa4c951f0f`；
+mapping 制品 4,721,554 B、release 制品 3,314,568 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表（DB 仍 17），从 `v0.2.159` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 181 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归档。
+

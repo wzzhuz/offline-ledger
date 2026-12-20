@@ -23,5 +23,5 @@
 - [x] 3.1 静态契约 `check_boc_import_time.py` 挂双 workflow
 - [x] 3.2 `BocStatementCodecTest` 补时间用例
 - [x] 3.3 升 `0.2.160`，活文档 / 真机清单 / project.md 留痕
-- [ ] 3.4 push CI 全绿、按 commit sha 逐文件比对
-- [ ] 3.5 release 出包、发版留痕回填
+- [x] 3.4 push CI 全绿、按 commit sha 逐文件比对
+- [x] 3.5 release 出包、发版留痕回填
