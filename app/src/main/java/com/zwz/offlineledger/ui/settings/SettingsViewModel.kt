@@ -1032,7 +1032,12 @@ class SettingsViewModel(
                     ) }
                     return@launch
                 }
-                val accounts = _state.value.accounts.filter { !it.isArchived }
+                // 第 179 批：账户列表 MUST 每次从 DAO 读，不能用 init 时的快照。
+                // 连续导入多年份时，上一批已把 initialBalanceCents / initialBalanceDate
+                // 前移，快照不刷新会让下一批的起点自检用旧期初算，必被拒。
+                val accounts = withContext(Dispatchers.IO) {
+                    accountDao.all()
+                }.filter { !it.isArchived }
                 if (accounts.isEmpty()) {
                     _state.update { st -> st.copy(
                         busy = false, error = "请先在资产页创建一个账户，再导入中行流水"
@@ -1056,7 +1061,13 @@ class SettingsViewModel(
         prev: BocImportPlan?,
         notices: List<String>
     ) {
-        val all = _state.value.accounts.filter { !it.isArchived }
+        // 第 179 批：预览的账户状态 MUST 是「当前库里」的真相源。
+        // initialBalanceCents / initialBalanceDate / cardLast4 / lastReconciledAt
+        // 会随上一批导入前移；用 _state.value.accounts 快照会让连续导入多年份
+        // 的第三道起点自检必拒（表现为必须退出设置页重进才导得进去）。
+        val all = withContext(Dispatchers.IO) {
+            accountDao.all()
+        }.filter { !it.isArchived }
         val acc = all.firstOrNull { it.id == accountId }
         if (acc == null) {
             _state.update { s -> s.copy(busy = false, boc = null, error = "目标账户不存在") }
@@ -1274,8 +1285,11 @@ class SettingsViewModel(
                     )
                 }
                 DataRefreshBus.notifyChanged()
+                // 第 179 批：本批已改写账户期初 / 起算日，MUST 同一次 update 刷新
+                // accounts 快照，否则页面内紧接着导下一年的预览与账户下拉仍是旧值。
+                val freshAccounts = withContext(Dispatchers.IO) { accountDao.all() }
                 _state.update { st -> st.copy(
-                    busy = false, boc = null,
+                    busy = false, boc = null, accounts = freshAccounts,
                     message = "中行流水导入完成：写入 " + outcome.written +
                         " 条、跳过 " + (outcome.skipped + skippedByUser) +
                         " 条；新期初 " + Cents(plan.b0Cents).toYuanString() +

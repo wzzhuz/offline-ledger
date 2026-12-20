@@ -1,0 +1,8 @@
+- [x] 1.1 `readBocPlan` 账户存在性与首个账户改从 `accountDao.all()` 读
+- [x] 1.2 `buildBocPlan` 账户列表改从 `accountDao.all()` 读（含期初 / 起算日 / 卡尾4 / 锚点）
+- [x] 1.3 `confirmBocImport` 成功分支同一次 update 写回 `freshAccounts`
+- [x] 2.1 新增 `check_boc_accounts_refresh.py` 挂双 workflow
+- [x] 2.2 全量 69 静态脚本本地零失败
+- [x] 3.1 升 `0.2.158`，四件套与活文档 / 真机清单 / project.md 留痕
+- [ ] 4.1 push CI 全绿、按 commit sha 逐文件比对
+- [ ] 4.2 release 出包、发版留痕回填

@@ -5210,3 +5210,21 @@ change `polish-import-result-feedback` 仍进行中，真机组级确认后才�
   **真机未验**：`docs/真机验收待确认清单.md` 第 178 批 6 项仍留 `[ ]`，CI 全绿不替代。
   change `fix-boc-import-duplicate-direction` 仍进行中，真机组级确认后才归档。
 
+## 第 179 批（v0.2.158）：连续导入多年份的账户状态刷新（零改表）
+
+- **反馈与根因**：用户澄清 v0.2.156 修的不是他报的「连续导入」——
+  他指**同页内导完一年接着导下一年份**，必须退到设置页再进入。
+  真机数值 `180219.53 − 83718.19 = 96501.34` 恰为 2025 批净变动 Δ，
+  证明 DB 期初已前移到 98,543.38，而 `SettingsViewModel.accounts` 仍是 init 快照
+  195,044.72：`confirmBocImport` 只发 `DataRefreshBus.notifyChanged()`，设置页未订阅。
+  退出重进 → ViewModel 重建 → `loadAccounts()` 重拉，才是「重进就好了」的真相。
+- 范围：`readBocPlan` / `buildBocPlan` 账户列表改每次 `accountDao.all()` 读当前库；
+  `confirmBocImport` 成功分支同一次 `_state.update` 写回 `freshAccounts`；
+  **不订阅全局刷新事件**（会冲掉进行中的 csvPlan / firefly / boc 预览态）。
+- `check_boc_accounts_refresh.py` 挂双 workflow，静态锁「两个方法体含 accountDao.all()、
+  不含 _state.value.accounts」「成功分支含 accounts = freshAccounts」及既有自检/事务锚点；
+  新 change `fix-boc-continuous-year-import`。本批不新增纯 JVM 单测（需 instrumentation，
+  以静态契约 + 数值验算 + 真机项覆盖，不假装已验）。
+- 活文档 §7.170 记通用教训：**「退出重进就好」先怀疑只读快照与 DB 不一致**；
+  **写库成功后本 ViewModel 自己的只读快照也要刷新**。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 179 批 6 项；CI 全绿不替代真机观感。
