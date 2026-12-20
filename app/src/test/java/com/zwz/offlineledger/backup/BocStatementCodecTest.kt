@@ -127,7 +127,9 @@ class BocStatementCodecTest {
         assertEquals(s.rows[0].note, s.rows[1].note)
         assertEquals(2, s.sourceKeys.toSet().size)
         assertEquals(0L, s.deltaCents)                 // 一进一出净变动为 0
-        assertEquals(4749388L - 0L, s.openingBeforeFirstCents)
+        // 47,312.37 元 = 4,731,237 分；首行为支出 18,100 分，
+        // 交易前余额 = balance − (−18,100) = 4,749,337 分（47,493.37 元）。
+        assertEquals(4749337L, s.openingBeforeFirstCents)
         assertEquals(18100L, s.expenseTotalCents)
         assertEquals(18100L, s.incomeTotalCents)
     }

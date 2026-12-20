@@ -86,7 +86,9 @@ def main():
     if "same_day_same_amount_same_channel_expense_and_refund_keep_distinct_keys" not in test:
         e.append("缺同日同额同渠道一进一出单测")
     for k in ['assertEquals(2, s.sourceKeys.toSet().size)',
-              'assertEquals(listOf("EXPENSE", "INCOME")']:
+              'assertEquals(listOf("EXPENSE", "INCOME")',
+              'assertEquals(4749337L, s.openingBeforeFirstCents)',
+              'assertEquals(0L, s.deltaCents)']:
         if k not in test:
             e.append("单测缺方向 / 流水号唯一性断言：" + k)
 
