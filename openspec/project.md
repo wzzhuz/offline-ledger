@@ -5263,3 +5263,17 @@ change `fix-boc-continuous-year-import` 仍进行中，真机组级确认后才�
 - 活文档 §7.171 记通用教训：**别让刷新去动 Pager 的输入 Flow**；
   刷新 MUST 走官方 invalidation 才能让 `anchorPosition` 生效。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 180 批 6 项；CI 全绿不替代真机观感。
+### 第 180 批实测（v0.2.159）
+
+代码 `c69b6ed4d459b9c4966046ebe04c70d83cdf048c` / push CI `50630438683` **success**
+（静态 70 个脚本 / 纯 JVM 单测 / Debug APK / Release lintVital），一次转绿无修正 commit；
+release `50630919357` **success**（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.159` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+包 `offline-ledger-v0.2.159-release-c69b6ed4.apk` **3,887,324 B**，
+SHA256 `f2ffb86a17cd9802f0a864940f442e9e0bcd3c3685ede49843b5cb498c8ada34`；
+mapping 制品 4,721,131 B、release 制品 3,313,478 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+零改表（DB 仍 17），从 `v0.2.158` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 180 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `fix-detail-list-scroll-on-write` 仍进行中，真机组级确认后才归档。
+
