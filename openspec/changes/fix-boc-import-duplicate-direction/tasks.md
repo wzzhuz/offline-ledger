@@ -5,5 +5,5 @@
 - [x] 2.2 `BocStatementCodecTest` 加同日同额同渠道一进一出用例
 - [x] 2.3 全量 68 静态脚本本地零失败
 - [x] 3.1 升 `0.2.157`，四件套与活文档 / 真机清单 / project.md 留痕
-- [ ] 4.1 push CI 全绿、按 commit sha 逐文件比对
-- [ ] 4.2 release 出包、发版留痕回填
+- [x] 4.1 push CI 全绿、按 commit sha 逐文件比对
+- [x] 4.2 release 出包、发版留痕回填

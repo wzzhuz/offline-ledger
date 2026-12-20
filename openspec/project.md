@@ -5190,3 +5190,23 @@ change `polish-import-result-feedback` 仍进行中，真机组级确认后才�
 - 活文档 §7.169 记通用教训：**带稳定流水号的来源别叠四元组判重**；
   **自检算的是解析出的全部行、写入却按别的口径跳行时，自检全过也会账不平**。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 178 批 6 项；CI 全绿不替代真机观感。
+### 第 178 批实测（v0.2.157）
+
+- 实现 `56fe402d66` 的 push CI `50611552427` **failure**（单元测试步骤）；
+  初次修正 `cfe0b452` 的 `50612069011` 仍 **failure** ——
+  根因是新单测把 JUnit4 的 `assertTrue` 写成 `(boolean, String)`，
+  正确签名是 `(String message, boolean condition)`，属编译错误；
+  另有一处「首行交易前余额」分值换算笔误（47,493.37 元应为 4,749,337 分）。
+  修正 `a7a9c5a2e2d7c9989a89ab18f44f3c0cbc5408a8` → push CI `50612489690` **success**
+  （静态 68 个脚本 / 纯 JVM 单测含新增用例 / Debug APK / Release lintVital）。
+  已把「参数顺序 MUST NOT 写反」「分值断言」写进静态契约防回归，并记入活文档 §7.169。
+- release `50613058408` **success**（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.157` /
+  Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+- 包 `offline-ledger-v0.2.157-release-a7a9c5a2.apk` **3,887,324 B**，
+  SHA256 `53094625a62fe7943e4a136d37552429f94d09e8edfa3d10e5879d984f9c8d8f`；
+  mapping 制品 4,720,200 B、release 制品 3,313,994 B（actions zip 压缩后口径）；
+  坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+- 零改表（DB 仍 17），从 `v0.2.156` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+  **真机未验**：`docs/真机验收待确认清单.md` 第 178 批 6 项仍留 `[ ]`，CI 全绿不替代。
+  change `fix-boc-import-duplicate-direction` 仍进行中，真机组级确认后才归档。
+
