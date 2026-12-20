@@ -89,8 +89,18 @@ def main():
 
     # ---- 6. 双 workflow 挂载 + 版本单一真相 ----
     for wf in ["build.yml", "release.yml"]:
-        if "check_import_result_feedback.py" not in (WF / wf).read_text(encoding="utf-8"):
+        lines = (WF / wf).read_text(encoding="utf-8").splitlines()
+        hit = [l for l in lines if "check_import_result_feedback.py" in l]
+        if not hit:
             e.append("workflow 未挂 check_import_result_feedback.py：" + wf)
+        else:
+            # 挂载行 MUST 与相邻的 check_*.py 行同缩进，缩进掉了会整份 YAML 解析失败
+            idx = lines.index(hit[0])
+            near = [l for l in lines[max(0, idx - 3):idx + 3]
+                    if "python3 scripts/check_" in l and "check_import_result_feedback" not in l]
+            indents = {len(l) - len(l.lstrip()) for l in near}
+            if len(hit[0]) - len(hit[0].lstrip()) not in indents:
+                e.append("挂载行缩进与相邻静态脚本不一致，YAML 会解析失败：" + wf)
     if not gradle_matches():
         e.append("gradle 与 version_contract 版本号不一致")
 
