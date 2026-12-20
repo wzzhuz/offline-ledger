@@ -5100,3 +5100,47 @@ SHA256 `d00c311f2597b24223ce5cf10c0b4e04552b4a95e8de0dfc0bf73f14a3372722`；
 零改表，从 `v0.2.153` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
 **真机未验**：`docs/真机验收待确认清单.md` 第 175 批 4 项仍留 `[ ]`，CI 全绿不替代。
 change `add-recent-counterparty-candidates` 仍进行中，真机组级确认后才归档。
+
+## 第 176 批（v0.2.155）：设置页操作结果反馈统一收口（零改表）
+
+- **反馈与根因**：中行 29 行流水导入成功却「没有提示」；解析失败的十几行错误「塞进数据与备份页」。
+  核查是同一处结构病：`BackupSettingsScreen` 为 `Column(.verticalScroll(...))`，
+  页尾只有 `Text(state.message)` / `Text(state.error)` 两个长文本，落在滚动列表最底部；
+  长错误还把页面撑长。20+ 个出口（中行 / 配对 / CSV / FF3 / 备份 / 自检 / 币种统一）共用此出口。
+- 使用者「按推荐来」= 统一结果对话框 + 页内一行最近结果摘要，只收口设置页，新开 change
+  `polish-import-result-feedback`（不并入仍进行中的 `add-boc-statement-import`）。
+- 范围：UI 层派生 `SettingsResult` 只读展示态 + `LaunchedEffect(state.message, state.error)`，
+  **零改 `message`/`error` 字段名与 20+ 写入点**；`AlertDialog` 成功「操作完成」/ 失败
+  「账本未改动」，错误按换行拆全量 `details` 走 `LazyColumn(heightIn(max=200.dp))`；
+  页内 `maxLines=1` 单行「最近结果」可点重开；关闭只置 `showResult=false`。
+  新脚本 `scripts/check_import_result_feedback.py` 挂双 workflow，锁「结果态块内零写库」、
+  「页尾不残留长错误」、「dismiss 不清状态」、「挂载行缩进一致」。
+- **硬边界**：结果态只读，MUST NOT 写 Room / 进备份 / CSV / 快照 / 日志 / 通知；
+  不动任何写库分支、解析器、期初公式、CSV/备份格式、4 Tab 与主导航；
+  DB 仍 17、`Migrations.ALL` 仍空、零新增依赖 / 权限 / `INTERNET`、同签名可直接覆盖安装。
+- **旧脚本适配**：`check_settings_tag_ia.py` 截断锚点改为优先新注释行、回退旧锚点
+  （旧锚点消失后 `find` 返回 -1 会误判后面弹窗的裸 `Button(`）；
+  `check_archive_state.py` 的 `CURRENT_ACTIVE` 登记本批为当期新建。
+- **spec 同步**：`reporting-ui` ADDED 两条（统一结果对话框 / 单行最近结果摘要）、
+  `build-and-ci` ADDED 静态契约、`privacy-security` ADDED 结果态只读；四件套 4 条
+  Requirement / 9 Scenario 全留在 `changes/`，待真机组级确认后合并回 `specs/` 并归档。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 176 批 6 项；CI 全绿不替代真机观感。
+
+### 第 176 批实测（v0.2.155）
+
+首个实现 commit `db47cc5e575601605504fc27be9e37244834ceea` 的 push CI `50604107312`
+与误触发的 `release.yml` run `50604108375` 均 **failure**：挂载行缩进只有 2 空格，
+YAML 块被拆断，整份 workflow 解析失败、无 jobs。修正 commit
+`a2d2930a3b8685fa8358b96672520238d96bffb9` 补缩进 + 缩进一致性静态断言 →
+push CI `50604280762` **success**（静态 67 个脚本 / 纯 JVM 单测 / Debug APK / Release lintVital）；
+release `50604783345` **success**（静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.155` /
+Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+包 `offline-ledger-v0.2.155-release-a2d2930a.apk` **3,870,940 B**，
+SHA256 `d9e1bb7d68974e6d0eee793fc2b1794b6903801e997006f97c2090a1503509d4`；
+mapping 制品 4,720,051 B、release 制品 3,312,103 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+按 commit `a2d2930a3b` 用 Trees API 逐文件比对：远端 1124 个 blob 与本地工作副本
+**全部一致**（本地唯一多出的 `__pycache__` pyc 已被 `.gitignore` 排除）。
+零改表，从 `v0.2.154` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 176 批 6 项仍留 `[ ]`，CI 全绿不替代。
+change `polish-import-result-feedback` 仍进行中，真机组级确认后才归档。

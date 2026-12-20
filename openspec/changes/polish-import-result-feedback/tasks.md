@@ -22,6 +22,6 @@
 - [x] 3.4 `openspec/project.md` 回填发版留痕
 
 ## 4. 发版与核验
-- [ ] 4.1 push CI 全绿 → release R8 出包 → tag `v0.2.155` → 回填留痕
-- [ ] 4.2 按新 commit sha 用 Trees API 逐文件比对 blob sha
+- [x] 4.1 push CI 全绿 → release R8 出包 → tag `v0.2.155` → 回填留痕
+- [x] 4.2 按新 commit sha 用 Trees API 逐文件比对 blob sha
 - [ ] 4.3 真机组级确认后 change 才归档；本批不代替 `add-boc-statement-import` 归档
