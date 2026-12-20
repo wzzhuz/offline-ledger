@@ -77,6 +77,8 @@ def main():
             "第 178 批当期（中行导入判重只认流水号 + 疑似匹配同方向，零改表）",
         "fix-boc-continuous-year-import":
             "第 179 批当期（连续导入多年份账户状态刷新，零改表）",
+        "fix-detail-list-scroll-on-write":
+            "第 180 批当期（明细写操作后刷新保持滚动位置，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])

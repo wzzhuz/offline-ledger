@@ -122,8 +122,18 @@ fun DetailScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    /**
+     * 第 180 批：写操作后 MUST 用官方 pagingItems.refresh() 失效当前 PagingSource，
+     * 让 RecordPagingSource.getRefreshKey(anchorPosition) 生效、refresh 期间保留现有列表；
+     * MUST NOT 调 vm.bumpRevision() —— 那会写回 _filter 令 flatMapLatest 重建 Pager，
+     * 新 PagingSource 从 offset=0 加载、itemCount 短暂归 0，列表被 clamp 回顶部。
+     * bumpRevision() 的候选刷新副作用拆成只读 vm.refreshCounterparties()。
+     */
     LaunchedEffect(refreshTick) {
-        if (refreshTick > 0) vm.bumpRevision()
+        if (refreshTick > 0) {
+            pagingItems.refresh()
+            vm.refreshCounterparties()
+        }
     }
 
     /**
@@ -151,7 +161,9 @@ fun DetailScreen(
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
-                vm.bumpRevision()
+                // 第 180 批：与 refreshTick 同口径，下拉刷新也不重建 Pager。
+                pagingItems.refresh()
+                vm.refreshCounterparties()
                 isRefreshing = true
                 scope.launch {
                     delay(420)

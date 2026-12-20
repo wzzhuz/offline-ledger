@@ -5242,3 +5242,24 @@ mapping 制品 4,720,463 B、release 制品 3,313,656 B（actions zip 压缩后�
 **真机未验**：`docs/真机验收待确认清单.md` 第 179 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `fix-boc-continuous-year-import` 仍进行中，真机组级确认后才归档。
 
+## 第 180 批（v0.2.159）：明细写操作后刷新保持滚动位置（零改表）
+
+- **反馈与根因**：筛选某账户全部记录逐笔编辑，保存一次列表回顶一次。
+  非记录重排，是 `LaunchedEffect(refreshTick) { vm.bumpRevision() }` 写回
+  `_filter` → `pagingData` 的 `flatMapLatest` 重建 Pager → 新 PagingSource
+  从 offset=0 加载、`itemCount` 归 0 → `LazyListState` 被 clamp 回顶部。
+  `getRefreshKey(anchorPosition)` 只在同一个 PagingSource 被 invalidate 时生效，
+  换整条 Flow 走不到；既有 `backup-restore` Scenario「导入后不切月份」早已要求
+  「滚动位置不因刷新被清空」，是规格承诺与实现口径不一致。
+- 范围：`refreshTick` 与 `PullToRefreshBox.onRefresh` 统一改 `pagingItems.refresh()`；
+  `DetailViewModel` 新增只读 `refreshCounterparties()` 承接联想候选刷新副作用，
+  `bumpRevision()` 保留供其它入口；**不动** `_filter` / `RecordFilter`、`Pager` 配置、
+  `RecordPagingSource`、`pagedFiltered` 排序、`listState` 作用域、`anchorMonth` 定位、
+  编辑器与详情页事务、CSV / 备份格式、4 Tab 与主导航。
+- `check_detail_scroll_on_write.py` 挂双 workflow，静态锁两个刷新块内
+  「有 pagingItems.refresh() / 无 bumpRevision()」及锚点保持；
+  新 change `fix-detail-list-scroll-on-write`。本批不新增纯 JVM 单测（需 instrumentation，
+  以静态契约 + 真机组级项覆盖，不假装已验）。
+- 活文档 §7.171 记通用教训：**别让刷新去动 Pager 的输入 Flow**；
+  刷新 MUST 走官方 invalidation 才能让 `anchorPosition` 生效。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 180 批 6 项；CI 全绿不替代真机观感。

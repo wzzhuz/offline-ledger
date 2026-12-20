@@ -428,6 +428,16 @@ class DetailViewModel(
         viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
     }
 
+    /**
+     * 第 180 批：只刷新筛选面板的交易对方联想候选（只读）。
+     * 明细页收到写操作事件时 MUST 与官方 pagingItems.refresh() 搭配，
+     * MUST NOT 再调 bumpRevision()：后者写回 _filter 会让 flatMapLatest
+     * 重建 Pager、itemCount 归 0、LazyListState 被 clamp 回顶部。
+     */
+    fun refreshCounterparties() {
+        viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
+    }
+
     /** 第 150 批：同一原支出最多一条返款；无则 null，供详情页决定入口是否可见。 */
     suspend fun prizeReturnSummary(id: Long): PrizeReturnSummary? {
         val r = recordDao.prizeReturnFor(id) ?: return null
