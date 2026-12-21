@@ -778,7 +778,9 @@ class LedgerRepository @Inject constructor(
         /** 第 113 批：null = 关闭账单周期（5 列写回默认）。 */
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
         /** 第 169 批：期初余额起算业务日，null = 未指定。 */
-        initialBalanceDate: Int? = null
+        initialBalanceDate: Int? = null,
+        /** 第 186 批：券商结算卡尾 4（多值逗号分隔），null = 清空。 */
+        settlementTail4: String? = null
     ) = db.withTransaction {
         require(name.isNotBlank()) { "账户名不能为空" }
         accountDao.updateAccountMeta(
@@ -786,7 +788,7 @@ class LedgerRepository @Inject constructor(
             initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef,
             billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
             billing?.billingDayIncluded ?: true, billing != null,
-            billing?.cutoffHour, initialBalanceDate
+            billing?.cutoffHour, initialBalanceDate, settlementTail4
         )
         rebuildAllBalancesInternal()
     }
