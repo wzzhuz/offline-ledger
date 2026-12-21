@@ -1568,7 +1568,7 @@ class LedgerRepository @Inject constructor(
                     it.level == 1 && it.parentId == root.id &&
                         !it.isArchived && it.name == row.category
                 }
-            } else null
+            }
             val ld = row.date.replace("-", "").toIntOrNull()
                 ?: throw IllegalArgumentException("日期非法：" + row.date)
             val amountCents = Cents.fromYuan(row.amountYuan).value
@@ -1934,7 +1934,8 @@ class LedgerRepository @Inject constructor(
         }
         val cc = when (record.type) {
             RecordType.EXPENSE -> from?.currencyCode
-            RecordType.INCOME, RecordType.SETTLEMENT, RecordType.TRANSFER -> to?.currencyCode
+            RecordType.INCOME, RecordType.SETTLEMENT, RecordType.TRANSFER,
+            RecordType.INVESTMENT -> to?.currencyCode
         } ?: LedgerCurrency.DEFAULT
         return record.copy(currencyCode = cc)
     }

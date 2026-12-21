@@ -68,7 +68,7 @@ fun amountColor(type: RecordType): Color = when (type) {
     RecordType.INCOME -> LedgerColors.IncomeGreen
     RecordType.TRANSFER -> LedgerColors.Neutral
     RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
-    RecordType.INVESTMENT -> MaterialTheme.colorScheme.primary
+    RecordType.INVESTMENT -> LedgerColors.Neutral
 }
 
 /**

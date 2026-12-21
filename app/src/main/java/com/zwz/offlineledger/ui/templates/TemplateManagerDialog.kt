@@ -574,6 +574,7 @@ private fun typeLabel(t: RecordType): String = when (t) {
     RecordType.INCOME -> "收入"
     RecordType.TRANSFER -> "转账"
     RecordType.SETTLEMENT -> "报销 / 退款"
+    RecordType.INVESTMENT -> "投资"
 }
 
 private fun accountName(accounts: List<AccountEntity>, id: Long?): String =
