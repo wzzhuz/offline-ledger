@@ -1551,6 +1551,14 @@ class LedgerRepository @Inject constructor(
                 it.level == 0 && !it.isArchived && it.name == row.categoryRoot &&
                     it.type == type
             } ?: throw IllegalArgumentException("一级分类不存在：" + row.categoryRoot)
+            // 第 185 批：关键词建议精确到二级时找子类；
+            // 本机没有该子类就回退一级 root.id，MUST NOT 抛异常破坏单事务。
+            val child = if (row.category.isNotBlank()) {
+                categories.firstOrNull {
+                    it.level == 1 && it.parentId == root.id &&
+                        !it.isArchived && it.name == row.category
+                }
+            } else null
             val ld = row.date.replace("-", "").toIntOrNull()
                 ?: throw IllegalArgumentException("日期非法：" + row.date)
             val amountCents = Cents.fromYuan(row.amountYuan).value
@@ -1568,7 +1576,7 @@ class LedgerRepository @Inject constructor(
             val entity = RecordEntity(
                 type = type,
                 amountCents = amountCents,
-                categoryId = root.id,
+                categoryId = child?.id ?: root.id,
                 rootCategoryId = root.id,
                 fromAccountId = if (type == RecordType.EXPENSE) accountId else null,
                 toAccountId = if (type == RecordType.INCOME) accountId else null,

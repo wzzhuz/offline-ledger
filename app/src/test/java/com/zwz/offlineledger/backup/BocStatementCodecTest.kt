@@ -1,6 +1,7 @@
 package com.zwz.offlineledger.backup
 
 import com.zwz.offlineledger.backup.csv.BocStatementCodec
+import com.zwz.offlineledger.backup.csv.BocCategoryHints
 import com.zwz.offlineledger.core.time.LedgerClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +41,8 @@ class BocStatementCodecTest {
         assertEquals(1, st.declaredRows!!)
         assertEquals("EXPENSE", st.rows[0].type)
         assertEquals("9999.99", st.rows[0].amountYuan)
-        assertEquals("其他", st.rows[0].categoryRoot)
+        // 第 185 批：codec 不再硬编码「其他」；未命中留空，由预览层填默认根。
+        assertTrue(st.rows[0].categoryRoot.isEmpty())
         assertEquals("BOC", st.rows[0].importSource)
         assertEquals("转账支出", st.rows[0].description)
         assertEquals("手机银行", st.rows[0].note)
@@ -267,6 +269,103 @@ class BocStatementCodecTest {
         assertTrue("errors=" + res.errors, res.errors.isEmpty())
         assertEquals("INCOME", res.statement!!.rows[0].type)
         assertEquals(1000000L, res.statement!!.openingBeforeFirstCents)
+    }
+
+    /** 第 185 批：单行收入文件的页眉汇总（方向靠借贷汇总反推）。 */
+    private fun metaOf(debit: String, credit: String, rows: Int) =
+        "交易区间： 2023-01-05至2023-01-05 页数： 1/1 行数： " + rows + "\n" +
+            "借记卡号： 6225000000000000000 账号： 000000000000 按收支筛选： 全部 按币种筛选： 全部\n" +
+            "借方发生数： " + debit + " 贷方发生数： " + credit + "\n"
+
+    private fun one(meta: String, vararg dataRows: String) =
+        BocStatementCodec.parse(
+            bytes(meta + header + "\n" + dataRows.joinToString("\n") + "\nEND\n")
+        )
+
+    @Test
+    fun jiexi_trade_name_hints_wealth_interest() {
+        val r = "2023-01-05,01:11:35,人民币,100.00,47493.37,结息,手机银行,----,----,**,----,----"
+        val res = one(metaOf("0.00", "100.00", 1), r)
+        assertTrue("errors=" + res.errors, res.ok)
+        val st = res.statement!!
+        assertEquals("INCOME", st.rows[0].type)
+        assertEquals("理财收益", st.rows[0].categoryRoot)
+        assertEquals("利息", st.rows[0].category)
+        assertEquals("交易名称", st.hints[0]?.source)
+        assertTrue(st.checks.any { it.contains("分类建议") })
+    }
+
+    @Test
+    fun memo_salary_hints_wage_root() {
+        val r = "2023-01-05,09:00:00,人民币,5000.00,5000.00,转账收入,手机银行,----,工资,**,----,----"
+        val res = one(metaOf("0.00", "5000.00", 1), r)
+        assertTrue("errors=" + res.errors, res.ok)
+        val st = res.statement!!
+        assertEquals("工资", st.rows[0].categoryRoot)
+        assertTrue(st.rows[0].category.isEmpty())
+        assertEquals("附言", st.hints[0]?.source)
+        assertEquals("工资", st.memos[0])
+    }
+
+    @Test
+    fun unmatched_and_excluded_rows_keep_no_hint() {
+        val unmatched = "2023-01-05,09:00:00,人民币,50.00,950.00,网上支付,手机银行,----,----,**,----,----"
+        val res1 = one(metaOf("50.00", "0.00", 1), unmatched)
+        assertTrue("errors=" + res1.errors, res1.ok)
+        assertTrue(res1.statement!!.hints[0] === null)
+        assertTrue(res1.statement!!.rows[0].categoryRoot.isEmpty())
+
+        val refund = "2023-01-05,19:08:52,人民币,181.00,47493.37,POS退货,网上银行,----,退款,**,----,----"
+        val res2 = one(metaOf("0.00", "181.00", 1), refund)
+        assertTrue("errors=" + res2.errors, res2.ok)
+        assertTrue(res2.statement!!.hints[0] === null)
+        assertTrue(BocCategoryHints.EXCLUDED_WORDS.contains("退款"))
+        assertEquals(null, BocCategoryHints.hint("POS退货", "退款"))
+    }
+
+    @Test
+    fun hint_table_priority_name_before_memo_and_first_rule_wins() {
+        // 交易名称命中「结息」优先于附言「工资」；表内首条规则不被后续覆盖。
+        val h = BocCategoryHints.hint("结息", "工资")!!
+        assertEquals("理财收益", h.root)
+        assertEquals("利息", h.child)
+        assertEquals("交易名称", h.source)
+        assertEquals("工资", BocCategoryHints.hint("转账收入", "代发薪资")!!.root)
+        assertEquals("其他收入", BocCategoryHints.hint("转账收入", "报销")!!.root)
+        assertEquals("报销回款", BocCategoryHints.hint("转账收入", "报销")!!.child)
+        assertEquals("奖金", BocCategoryHints.hint("转账收入", "绩效奖金")!!.root)
+        assertEquals("兼职", BocCategoryHints.hint("转账收入", "劳务报酬")!!.root)
+    }
+
+    @Test
+    fun memos_are_same_order_as_rows() {
+        val r1 = "2023-01-05,08:00:00,人民币,100.00,900.00,网上支付,手机银行,----,早,**,----,----"
+        val r2 = "2023-01-05,09:00:00,人民币,200.00,1100.00,转账收入,手机银行,----,工资,**,----,----"
+        val r3 = "2023-01-05,10:00:00,人民币,300.00,1400.00,转账收入,手机银行,----,晚,**,----,----"
+        val res = one(metaOf("100.00", "500.00", 3), r1, r2, r3)
+        assertTrue("errors=" + res.errors, res.ok)
+        val st = res.statement!!
+        assertEquals(listOf("早", "工资", "晚"), st.memos)
+        assertEquals(3, st.hints.size)
+        assertEquals(3, st.timestamps.size)
+        assertEquals(null, st.hints[0])
+        assertEquals("工资", st.hints[1]?.root)
+        assertEquals(null, st.hints[2])
+        assertEquals("工资", st.rows[1].categoryRoot)
+        assertTrue(st.rows[0].categoryRoot.isEmpty())
+        assertTrue(st.rows[2].categoryRoot.isEmpty())
+    }
+
+    @Test
+    fun hinted_rows_are_distinguishable_for_default_root_switch() {
+        // 3A 的纯 JVM 侧：上层靠「hint != null」区分命中行，切默认根只改未命中行。
+        // ViewModel 的 hitRowIndexes 行为由 check_boc_import.py 静态断言守护。
+        val r = "2023-01-05,01:11:35,人民币,100.00,47493.37,结息,手机银行,----,----,**,----,----"
+        val res = one(metaOf("0.00", "100.00", 1), r)
+        assertTrue("errors=" + res.errors, res.ok)
+        val idx = res.statement!!.hints.indices.filter { res.statement!!.hints[it] != null }
+        assertEquals(listOf(0), idx)
+        assertEquals("理财收益", res.statement!!.rows[idx[0]].categoryRoot)
     }
 
     @Test

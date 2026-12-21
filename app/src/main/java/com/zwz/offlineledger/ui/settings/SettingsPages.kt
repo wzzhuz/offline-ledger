@@ -598,6 +598,20 @@ fun BackupSettingsScreen(
                             }
                         }
                     }
+                    // 第 185 批：只读分类命中汇总，不做逐行下拉；
+                    // 切换默认根只影响未命中行，命中行保持银行关键词建议。
+                    Text(
+                        text = "分类命中汇总（按银行关键词）：",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    plan.categorySummary.forEach { c ->
+                        Text(
+                            text = "· " + c,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
                     if (plan.candidates.isNotEmpty()) {
                         Text(
                             text = "疑似匹配 " + plan.candidates.size +

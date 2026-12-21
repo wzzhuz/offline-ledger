@@ -40,7 +40,11 @@ data class BocStatement(
     /** 不含 BOC / 卡号前缀的稳定后缀，Repository 组合成完整 sourceId。 */
     val sourceKeys: List<String>,
     /** 第 181 批：与 rows 同序的真实交易时刻（epoch 毫秒，Asia/Shanghai）。 */
-    val timestamps: List<Long>
+    val timestamps: List<Long>,
+    /** 第 185 批：与 rows 同序的原始附言，MUST NOT 从合并后的 note 反解。 */
+    val memos: List<String>,
+    /** 第 185 批：与 rows 同序的关键词分类建议（null = 未命中，用默认根）。 */
+    val hints: List<BocCategoryHint?>
 )
 
 data class BocParseResult(
@@ -295,6 +299,8 @@ object BocStatementCodec {
         val balance: Long,
         val tradeName: String,
         val note: String,
+        /** 第 185 批：原始「附言」列，单独保留供分类推断；note 合并口径不变。 */
+        val memo: String,
         val party: String,
         val key: String
     )
@@ -316,7 +322,8 @@ object BocStatementCodec {
             return@forEach
         }
         val tradeName = get(iName)
-        val note = listOf(get(iChannel), get(iBranch), get(iMemo))
+        val memo = get(iMemo)
+        val note = listOf(get(iChannel), get(iBranch), memo)
             .filter { it.isNotBlank() && it != "----" }.joinToString(" · ")
         val party = listOf(get(iParty), get(iPartyCard), get(iPartyBank))
             .filter { it.isNotBlank() }.joinToString(" · ")
@@ -329,6 +336,7 @@ object BocStatementCodec {
             balance = balance,
             tradeName = tradeName,
             note = note,
+            memo = memo,
             party = party,
             key = "$dateCompact$time|$amount|$balance|$tradeName"
         )
@@ -392,14 +400,24 @@ object BocStatementCodec {
     val firstSigned = if (types[0] == "EXPENSE") -firstAmount else firstAmount
     val opening = raws[0].balance - firstSigned
 
+    // 第 185 批：与 rows 严格同序；只对收入做关键词建议，
+    // 支出与排除类一律留 null（留默认根，不干扰配对 / 判重）。
+    val memos = raws.map { it.memo }
+    val hints = raws.mapIndexed { i, r ->
+        if (types[i] != "INCOME") null
+        else BocCategoryHints.hint(r.tradeName, r.memo)
+    }
+
     val rows = raws.mapIndexed { i, r ->
         CsvRow(
             date = r.date,
             type = types[i],
             amountYuan = yuan(r.amount),
             accountName = "",
-            categoryRoot = if (types[i] == "EXPENSE") "其他" else "其他收入",
-            category = "",
+            // 第 185 批：未命中留空，由预览层填当前类型默认根；
+            // 命中目标在本机不存在时同样回退，MUST NOT 整批拒。
+            categoryRoot = hints[i]?.root ?: "",
+            category = hints[i]?.child ?: "",
             note = r.note,
             currencyCode = "CNY",
             counterparty = r.party,
@@ -445,6 +463,7 @@ object BocStatementCodec {
     checks += "起点反推：首行交易前余额 ${yuan(opening)} 元"
     checks += if (hasTimeColumn) "时间列：${rows.size} 行已带具体时间"
     else "时间列：未找到「记账时间」列，按 00:00 处理"
+    checks += "分类建议：${hints.count { it != null }} 笔按银行关键词命中，其余用默认根"
 
     if (errors.isNotEmpty()) {
         return BocParseResult(null, errors, notices)
@@ -465,7 +484,9 @@ object BocStatementCodec {
         creditTotalCents = credit,
         declaredRows = declared,
         sourceKeys = keys,
-        timestamps = timestamps
+        timestamps = timestamps,
+        memos = memos,
+        hints = hints
     )
     return BocParseResult(statement, emptyList(), notices)
     }

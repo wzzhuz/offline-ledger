@@ -144,3 +144,38 @@ MUST NOT 触碰 `initialBalanceCents` / `initialBalanceDate` / `balanceCents` �
 - **GIVEN** A 卡已配完 2025 年份的一对互转，当前起算日已前移
 - **WHEN** 继续导入 `A6222_2024.csv`
 - **THEN** `B₀ = 当前期初 − Δ_2024` 与前移链自洽，三道自检全绿，余额逐分不变
+
+### Requirement: 中行流水导入按银行关键词推断分类
+
+系统 SHALL 为每行中行流水按「交易名称优先、附言兜底」推断分类建议，
+命中时 SHALL 写入对应的 `categoryRoot` / `category`；未命中 SHALL 沿用该类型默认根。
+推断表 SHALL 为纯 JVM 常量表，同类型多命中取表内顺序第一条；
+「退款 / 退货 / 冲正 / 返款」类 SHALL 明确排除，MUST NOT 自动归类。
+附言 SHALL 由解析层单独保留与 `rows` 同序的 `memo`，MUST NOT 从合并后的 `note` 反解。
+命中目标 SHALL 在预览层与本机分类表比对后回退，写入层找不到二级分类 SHALL 回退一级 `root.id`，
+MUST NOT 抛异常导致整批回滚。
+
+理由：现有 codec 把每行 `categoryRoot` 硬编码「其他 / 其他收入」、
+`buildBocPlan` 又用全局默认根覆盖，导致「结息」「工资」全落「其他收入」，
+使用者要逐条手工编辑。分类只影响 `categoryId`，MUST NOT 触碰金额 / Δ /
+期初 / 起算日 / 余额 / 排序 / 幂等键。
+
+#### Scenario: 结息落到二级利息
+- **GIVEN** 交易名称「结息」的一笔收入
+- **WHEN** 导入
+- **THEN** 该行 `categoryRoot = 理财收益`、`category = 利息`，写入 `categoryId` 为「利息」子类 id
+
+#### Scenario: 附言含工资
+- **GIVEN** 交易名称「转账收入」、附言含「工资」的一笔收入
+- **WHEN** 导入
+- **THEN** 该行 `categoryRoot = 工资`（一级），不再落「其他收入」
+
+#### Scenario: 未命中与排除类
+- **GIVEN** 交易名称「POS退货」或普通「网上支付」
+- **WHEN** 导入
+- **THEN** 分别保持默认根 / 按方向落默认支出根，MUST NOT 被自动归类干扰配对与判重
+
+#### Scenario: 分类改动不破坏既有守恒
+- **GIVEN** 一份含关键词命中的中行流水
+- **WHEN** 确认导入
+- **THEN** 三道自检、B₀ / D₀、单事务重算、重复导入 0 写入、时间写入全部与分类推断前一致

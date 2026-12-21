@@ -74,3 +74,19 @@
 - **GIVEN** §8 与 §10 代码同批提交
 - **WHEN** push 触发「编译与校验」
 - **THEN** 倒序 / 多页 / 重叠 / 配对 / 跨表去重单测全绿、静态契约零失败、Debug APK 构建成功
+
+### Requirement: 中行分类推断 MUST 有纯 JVM 单测与静态契约
+
+`BocCategoryHints` SHALL 为纯 JVM 常量表（`import android` / `import androidx` 禁止）；
+`BocStatementCodecTest` SHALL 覆盖「结息 → 理财收益 > 利息」「附言工资 → 工资」
+「未命中回退默认」「退款类排除」「同序 memo」「切默认根不覆盖命中行」。
+`check_boc_import.py` SHALL 增补「codec 保留 memo」「预览有分类命中汇总」
+「写入层有二级分类解析与回退」「退款类不在推断表」断言并继续挂双 workflow。
+
+理由：分类推断命中错误不报错、不触发三道自检，只会让统计口径悄悄偏，
+只能靠纯 JVM 单测与结构断言防回归；与 §10 配对器、§8 倒序修正是同一类静默缺陷。
+
+#### Scenario: 推断表退化即 CI 失败
+- **GIVEN** 有人把 `categoryRoot` 改回硬编码「其他收入」
+- **WHEN** push 触发编译与校验
+- **THEN** 静态检查失败，构建不通过

@@ -193,6 +193,39 @@ def main():
         if k not in tests:
             e.append("解析修正单测缺用例：" + k)
 
+    # ---- 第 185 批：分类推断（纯 JVM 常量表 / 同序 memo / 逐行落二级 / 汇总可核对） ----
+    hints_kt = read("app/src/main/java/com/zwz/offlineledger/backup/csv/BocCategoryHints.kt")
+    for k in ["object BocCategoryHints", "data class BocCategoryHint",
+              "EXCLUDED_WORDS", "理财收益", "利息", "工资", "报销回款",
+              "奖金", "兼职", "fun hint(tradeName: String, memo: String)"]:
+        if k not in hints_kt:
+            e.append("分类推断常量表缺锚点：" + k)
+    for bad in ["import android", "import androidx", "RuleEngine"]:
+        if bad in hints_kt:
+            e.append("分类推断 MUST 为纯 JVM 常量表：" + bad)
+    for k in ["val memos: List<String>", "val hints: List<BocCategoryHint?>",
+              "memo = get(iMemo)", "BocCategoryHints.hint(r.tradeName, r.memo)",
+              "分类建议："]:
+        if k not in codec:
+            e.append("codec 缺同序附言 / 分类建议锚点：" + k)
+    if 'categoryRoot = if (types[i] == "EXPENSE") "其他" else "其他收入"' in codec:
+        e.append("codec MUST NOT 再硬编码「其他 / 其他收入」默认根")
+    for k in ["val hitRowIndexes: Set<Int>", "val categorySummary: List<String>",
+              "i in next.hitRowIndexes", "categoryNotices +="]:
+        if k not in vm:
+            e.append("SettingsViewModel 缺命中行 / 汇总 / 不覆盖锚点：" + k)
+    if "分类命中汇总（按银行关键词）" not in pages:
+        e.append("中行导入预览缺分类命中汇总")
+    if "child?.id ?: root.id" not in repo or "第 185 批：关键词建议精确到二级" not in repo:
+        e.append("写入层缺二级分类解析与回退")
+    for k in ["jiexi_trade_name_hints_wealth_interest", "memo_salary_hints_wage_root",
+              "unmatched_and_excluded_rows_keep_no_hint",
+              "hint_table_priority_name_before_memo_and_first_rule_wins",
+              "memos_are_same_order_as_rows",
+              "hinted_rows_are_distinguishable_for_default_root_switch"]:
+        if k not in tests:
+            e.append("纯 JVM 单测缺分类推断用例：" + k)
+
     if e:
         print("check_boc_import: FAIL")
         for x in e:

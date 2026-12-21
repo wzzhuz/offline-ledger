@@ -110,3 +110,26 @@
 
 - [x] 11.1 §8 与 §10 同批 push CI 全绿 → release R8 出包 → 回填留痕与逐文件 blob 校验
 - [ ] 11.2 真机项由使用者组级确认后，change 才归档
+
+## 12. 分类推断（2026-12-21，使用者拍板 1A/2A/3A/4B，并入本 change，未实施）
+
+> **流程归属**：使用者指出「分类推断属于中行导入未完成事务，用同一个 change 更合适」，
+> 采纳。本 change §11.2 真机组级确认仍留 `[ ]`、未归档；§10 自动配对已有「增强并入
+> 同一 change」先例。`check_archive_state.py` 白名单无需新增项。
+
+- [x] 12.1 新建纯 JVM `BocCategoryHints`：交易名称优先、附言兜底，同序多命中取表内首条；
+      内置「结息/利息 → 理财收益 > 利息」「工资/薪资/代发薪资 → 工资」及 4B 补充组
+      （报销 → 其他收入 > 报销回款、奖金/绩效 → 奖金、兼职/劳务 → 兼职）；
+      明确排除「退款 / 退货 / 冲正 / 返款」
+- [x] 12.2 `BocStatementCodec` 保留与 rows 同序的 `memo`，`RawLine.note` 合并口径不变；
+      行 `categoryRoot` / `category` 改由推断结果给出（未命中留空，由预览层填默认根）
+- [x] 12.3 `buildBocPlan` 按本机分类表比对建议、逐行写 `categoryRoot` / `category`；
+      命中不存在 → 回退默认根并进 `checks` / `notices`；`setBocRoot` 只改未命中行
+- [x] 12.4 预览增「分类命中汇总」（各组 N 笔 → 一级 > 二级、交易名称/附言命中计数、
+      未命中行数），不做逐行下拉；`state.boc?.let` 现有锚点不变
+- [x] 12.5 `importBocStatement` 按 `row.category` 在 `parentId == root.id` 下找二级分类，
+      命中用 child.id、否则回退 `root.id`；MUST NOT 抛异常破坏单事务
+- [x] 12.6 `BocStatementCodecTest` 补 6 组纯 JVM 用例；`check_boc_import.py` 增补静态断言
+- [x] 12.7 升 `0.2.161`，活文档 / 真机清单 / project.md 留痕；真机新增项保持 `[ ]`
+- [ ] 12.8 push CI 全绿按 commit sha 逐文件比对 → release 出包 → 发版留痕回填
+- [ ] 12.9 与 §7 / §11.2 真机组级确认合并后，change 才归档

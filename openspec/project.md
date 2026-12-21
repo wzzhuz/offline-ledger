@@ -5441,3 +5441,23 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
 - 步骤 3 提案提交 `c3029f5c4cbf54a35cb30b0bb9a0a4d6ab014189` 的 CI `50745278459` 为
   **cancelled**：实现提交紧随其后推送，被 workflow concurrency 取消，属中间态；
   最终以实现提交 CI 与 release 两次 success 为准，如实留痕不包装成 success
+## 第 185 批（v0.2.164）：中行导入按银行关键词推断分类（零改表）
+
+- **反馈与根因**：「结息」应归「利息」、附言「工资」应归「工资」，
+  现在全是「其他收入」，要逐条手工编辑。字段全在，只是 codec 硬编码默认根、
+  `buildBocPlan` 再覆盖一次、写入层忽略 `row.category`。
+- 拍板与流程：1A 精确到二级 / 2A 内置纯 JVM 映射表 + 预览命中汇总可整体改默认根 /
+  3A 交易名称优先、附言兜底、切默认根不覆盖命中行 / 4B 补报销、奖金、兼职组并排除退款类 /
+  **并入仍进行中的 `add-boc-statement-import` §12**（使用者判断「属未完成事务」，采纳；
+  白名单零改动，§11.2 真机组级确认仍留白）。
+- 范围：新建纯 JVM `BocCategoryHints`；codec 保留同序 `memos` 与 `hints`、
+  `categoryRoot` / `category` 改由建议给出；`buildBocPlan` 逐行比对分类表并生成
+  `hitRowIndexes` / `categorySummary`，命中不存在回退默认根并提示；
+  `importBocStatement` 找 `parentId == root.id` 子类、命中用 child.id、否则回退 root.id
+  且 MUST NOT 抛异常；预览加只读汇总。
+  **不动**三道自检、B₀ / D₀、单事务与去重口径、`sourceId`、第 181 批时间写入、
+  明细排序、§10 配对、CSV / 备份格式、4 Tab 与主导航；不做存量补正。
+- `check_boc_import.py` 增补分类推断静态断言，`BocStatementCodecTest` 补 6 组纯 JVM 用例；
+  活文档 §7.176 记「分类推断是字段贯穿问题」「精确到二级 ≠ 每行都塞子分类」
+  「命中不存在要回退不要整批拒」。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 185 批 6 项；CI 全绿不替代真机观感。

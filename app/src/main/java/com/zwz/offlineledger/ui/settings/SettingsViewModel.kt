@@ -11,6 +11,7 @@ import com.zwz.offlineledger.backup.csv.CsvParseResult
 import com.zwz.offlineledger.backup.csv.CsvRow
 import com.zwz.offlineledger.backup.csv.BocParseResult
 import com.zwz.offlineledger.backup.csv.BocStatement
+import com.zwz.offlineledger.backup.csv.BocCategoryHint
 import com.zwz.offlineledger.backup.csv.BocStatementCodec
 import com.zwz.offlineledger.backup.csv.BocTransferMatcher
 import com.zwz.offlineledger.backup.csv.BocTransferPair
@@ -78,6 +79,12 @@ data class BocImportPlan(
     val rows: List<CsvRow>,
     /** 第 181 批：与 rows 同序的真实交易时刻，过滤跳过行时 MUST 同步过滤。 */
     val timestamps: List<Long>,
+    /** 第 185 批：与 rows 同序的关键词分类建议（null = 未命中）。 */
+    val hints: List<BocCategoryHint?>,
+    /** 第 185 批：成功命中本机已有分类的行下标，切换默认根 MUST NOT 覆盖这些行。 */
+    val hitRowIndexes: Set<Int>,
+    /** 第 185 批：预览只读汇总，各组「N 笔 → 一级 > 二级」与未命中行数。 */
+    val categorySummary: List<String>,
     val accounts: List<AccountEntity>,
     val accountId: Long,
     val accountLabel: String,
@@ -1124,13 +1131,59 @@ class SettingsViewModel(
         val incomeRoot = prev?.incomeRoot
             ?: (incomeRoots.firstOrNull { it == "其他收入" }
                 ?: incomeRoots.firstOrNull() ?: "其他收入")
-        val rows = st.rows.map { r ->
-            r.copy(
-                accountName = acc.name,
-                cardLast4 = cardLast4,
-                categoryRoot = if (r.type == "EXPENSE") expenseRoot else incomeRoot
-            )
+        // 第 185 批：逐行把关键词建议与本机分类表比对。
+        // 命中目标被删 / 改名 / 归档 MUST 回退默认根并给可读提示，MUST NOT 整批拒。
+        // categoryRoot 本来就是每行独立、写入层逐行查分类，所以不碰事务与公式。
+        val hitRowIndexes = mutableSetOf<Int>()
+        val categoryNotices = mutableListOf<String>()
+        val rows = st.rows.mapIndexed { i, r ->
+            val hint = st.hints.getOrNull(i)
+            val type = RecordType.valueOf(r.type)
+            val rootEntity = hint?.let { h ->
+                categories.firstOrNull {
+                    it.level == 0 && !it.isArchived && it.type == type && it.name == h.root
+                }
+            }
+            val childEntity = if (rootEntity != null && hint?.child != null) {
+                categories.firstOrNull {
+                    it.level == 1 && it.parentId == rootEntity.id &&
+                        !it.isArchived && it.name == hint.child
+                }
+            } else null
+            val defaultRoot = if (r.type == "EXPENSE") expenseRoot else incomeRoot
+            val base = r.copy(accountName = acc.name, cardLast4 = cardLast4)
+            when {
+                rootEntity == null && hint != null -> {
+                    categoryNotices += "第 ${i + 2} 行关键词命中「" + hint.root +
+                        "」，但本机没有该分类，已回退默认根"
+                    base.copy(categoryRoot = defaultRoot, category = "")
+                }
+                rootEntity != null -> {
+                    hitRowIndexes += i
+                    // child 不存在即只落一级，写入层会回退 root.id，MUST NOT 抛异常。
+                    base.copy(
+                        categoryRoot = rootEntity.name,
+                        category = childEntity?.name ?: ""
+                    )
+                }
+                else -> base.copy(categoryRoot = defaultRoot, category = "")
+            }
         }
+        val label = { r: com.zwz.offlineledger.backup.csv.CsvRow ->
+            r.categoryRoot + if (r.category.isNotBlank()) " > " + r.category else ""
+        }
+        val categorySummary = mutableListOf<String>()
+        val hitHints = hitRowIndexes.mapNotNull { st.hints.getOrNull(it) }
+        categorySummary += "按银行关键词命中 " + hitRowIndexes.size + " 笔（交易名称 " +
+            hitHints.count { it.source == "交易名称" } + " / 附言 " +
+            hitHints.count { it.source == "附言" } + "），不受默认根切换影响"
+        rows.mapIndexed { i, r -> i to r }
+            .filter { it.first in hitRowIndexes }
+            .groupBy { label(it.second) }
+            .forEach { (k, list) -> categorySummary += list.size.toString() + " 笔 → " + k }
+        categorySummary += (st.rows.size - hitRowIndexes.size).toString() +
+            " 笔未命中 → 当前默认根"
+
         val candidates = withContext(Dispatchers.IO) {
             repository.findImportCandidates(rows)
         }
@@ -1140,6 +1193,9 @@ class SettingsViewModel(
                 statement = st,
                 rows = rows,
                 timestamps = st.timestamps,
+                hints = st.hints,
+                hitRowIndexes = hitRowIndexes,
+                categorySummary = categorySummary,
                 accounts = all,
                 accountId = acc.id,
                 accountLabel = acc.name +
@@ -1154,7 +1210,7 @@ class SettingsViewModel(
                 candidates = candidates,
                 skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
                 checks = rangeChecks,
-                notices = notices,
+                notices = notices + categoryNotices,
                 expenseRoots = expenseRoots,
                 incomeRoots = incomeRoots,
                 expenseRoot = expenseRoot,
@@ -1252,8 +1308,11 @@ class SettingsViewModel(
             expenseRoot = if (type == RecordType.EXPENSE) name else plan.expenseRoot,
             incomeRoot = if (type == RecordType.INCOME) name else plan.incomeRoot
         )
-        val rows = next.rows.map { r ->
-            r.copy(
+        // 第 185 批：默认根只作用于未命中行；已按关键词成功命中的建议行
+        // MUST NOT 被覆盖（3A「用户手工改过的不覆盖」在本形态下的落地）。
+        val rows = next.rows.mapIndexed { i, r ->
+            if (i in next.hitRowIndexes) r
+            else r.copy(
                 categoryRoot = if (r.type == "EXPENSE") next.expenseRoot else next.incomeRoot
             )
         }
