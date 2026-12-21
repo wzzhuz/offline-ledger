@@ -68,6 +68,7 @@ fun amountColor(type: RecordType): Color = when (type) {
     RecordType.INCOME -> LedgerColors.IncomeGreen
     RecordType.TRANSFER -> LedgerColors.Neutral
     RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
+    RecordType.INVESTMENT -> MaterialTheme.colorScheme.primary
 }
 
 /**
@@ -89,4 +90,5 @@ fun signedAmount(type: RecordType, cents: Long): String = when (type) {
     RecordType.INCOME -> "+" + formatCents(cents)
     RecordType.TRANSFER -> formatCents(cents)
     RecordType.SETTLEMENT -> "+" + formatCents(cents)
+    RecordType.INVESTMENT -> formatCents(cents)
 }

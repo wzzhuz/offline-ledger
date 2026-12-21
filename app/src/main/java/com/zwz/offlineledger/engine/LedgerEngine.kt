@@ -23,7 +23,11 @@ object LedgerEngine {
             // 第 67 批：TRANSFER 的转出侧额外扣 fee（负 fee = 转账优惠，少扣）。
             // 与 RecordDao.aggregateAccountDeltas 的 SQL 严格等价，MUST 同步改两处。
             val fee = if (r.type == RecordType.TRANSFER) (r.feeCents ?: 0L) else 0L
-            r.fromAccountId?.let { result[it] = (result[it] ?: 0L) - r.amountCents - fee }
+            // 第 186 批：INVESTMENT 的 from 侧扣本金快照、to 侧仍加银行发生额；
+            // 与 RecordDao.aggregateAccountDeltas 的 SQL 严格等价，MUST 同步改两处。
+            val fromDelta = if (r.type == RecordType.INVESTMENT)
+                (r.principalCents ?: r.amountCents) else r.amountCents + fee
+            r.fromAccountId?.let { result[it] = (result[it] ?: 0L) - fromDelta }
             r.toAccountId?.let { result[it] = (result[it] ?: 0L) + r.amountCents }
         }
         return result

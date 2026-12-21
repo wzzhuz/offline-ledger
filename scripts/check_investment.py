@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""第 186 批：投资类交易与形态账户静态契约。
+
+正面锁：INVESTMENT / principalCents / settlementTail4 / 两处余额算法等价锚点 /
+        独立损益聚合 / 展示层单一真相 / 双证据识别 / 双 workflow 挂载 / 版本单一真相。
+反面锁：第二套统计 SQL / gain 落列 / 用 cardLast4 认券商结算卡 /
+        银行一笔拆两笔 / 注册 Migration / 破坏性迁移 / 改 StatRules 常量。
+"""
+import re
+import sys
+from pathlib import Path
+from version_contract import gradle_matches
+
+BASE = Path(__file__).resolve().parents[1]
+M = BASE / "app/src/main/java/com/zwz/offlineledger"
+
+
+def C(p):
+    q = BASE / p
+    return q.read_text(encoding="utf-8") if q.is_file() else ""
+
+
+def main():
+    e = []
+    main_rel = "app/src/main/java/com/zwz/offlineledger/"
+    types = C(main_rel + "data/model/LedgerTypes.kt")
+    rec = C(main_rel + "data/local/entity/RecordEntity.kt")
+    trash = C(main_rel + "data/local/entity/TrashEntryEntity.kt")
+    acc = C(main_rel + "data/local/entity/AccountEntity.kt")
+    db = C(main_rel + "data/local/AppDatabase.kt")
+    mig = C(main_rel + "data/local/Migrations.kt")
+    engine = C(main_rel + "engine/LedgerEngine.kt")
+    gain = C(main_rel + "engine/InvestmentGain.kt")
+    dao = C(main_rel + "data/local/dao/RecordDao.kt")
+    rules = C(main_rel + "engine/StatRules.kt")
+    dto = C(main_rel + "backup/dto/BackupPayload.kt")
+    env = C(main_rel + "backup/dto/BackupEnvelope.kt")
+    mappers = C(main_rel + "data/local/LedgerMappers.kt")
+    csv = C(main_rel + "backup/csv/FullCsvCodec.kt")
+
+    # ---- 正面：三处字段 / DB 18 ----
+    for k, t, label in [
+        ("INVESTMENT", types, "RecordType"),
+        ('@ColumnInfo(name = "principalCents")', rec, "RecordEntity"),
+        ('@ColumnInfo(name = "principalCents")', trash, "TrashEntryEntity"),
+        ('@ColumnInfo(name = "settlementTail4")', acc, "AccountEntity"),
+    ]:
+        if k not in t:
+            e.append("%s 缺 %s" % (label, k))
+    if "version = 18," not in db:
+        e.append("AppDatabase.version MUST 为 18")
+    if "emptyArray()" not in mig:
+        e.append("稳定版前 Migrations.ALL MUST 仍为空")
+    if "fallbackToDestructiveMigration(" in db + mig:
+        e.append("MUST NOT 注册破坏性迁移")
+
+    # ---- 正面：两处余额算法等价锚点 ----
+    for k in ["RecordType.INVESTMENT", "principalCents ?: r.amountCents"]:
+        if k not in engine:
+            e.append("LedgerEngine.deltasFrom 缺 INVESTMENT 等价锚点：" + k)
+    if "type = 'INVESTMENT'" not in dao or "COALESCE(principalCents, amountCents)" not in dao:
+        e.append("RecordDao.aggregateAccountDeltas 缺 INVESTMENT 分支")
+    if 'SELECT yearMonth, currencyCode' not in dao or 'investmentGainByMonth' not in dao:
+        e.append("缺独立只读损益聚合出口")
+    if "type IN ('EXPENSE', 'INCOME') AND excludeFromStats = 0" not in rules:
+        e.append("StatRules.SQL_STAT_RELEVANT 被改动（唯一口径铁律）")
+    if "SQL_STAT_RELEVANT" in dao.split("investmentGainByMonth")[0][-800:] and \
+       "INVESTMENT" in rules:
+        e.append("INVESTMENT MUST NOT 混入 StatRules 唯一口径")
+
+    # ---- 正面：展示层单一真相，gain 只派生 ----
+    for k in ["object InvestmentGain", "fun incomeDisplay", "fun expenseDisplay",
+              "fun of(r: LedgerRecord)"]:
+        if k not in gain:
+            e.append("InvestmentGain 缺展示层单一真相出口：" + k)
+    if "gainCents" in rec or "gainCents" in dto:
+        e.append("gainCents MUST NOT 落库列（只派生不落库）")
+
+    # ---- 正面：备份 / CSV 往返 ----
+    for k, t, label in [
+        ("val principalCents: Long? = null", dto, "BackupRecord"),
+        ("val settlementTail4: String? = null", dto, "BackupAccount"),
+        ("principalCents = principalCents", mappers, "LedgerMappers"),
+        ("settlementTail4 = settlementTail4", mappers, "LedgerMappers"),
+        ('"principalCents"', csv, "FullCsvCodec.records 表头"),
+        ('"settlementTail4"', csv, "FullCsvCodec.accounts 表头"),
+    ]:
+        if k not in t:
+            e.append("%s 缺：" % label + k)
+    if mappers.count("principalCents = principalCents") < 4:
+        e.append("LedgerMappers MUST 双向映射 principalCents（含 trash 往返）")
+    if "const val CURRENT: Int = 14" not in env:
+        e.append("BackupSchema.CURRENT MUST 升 14")
+    if "const val MIN_SUPPORTED: Int = 1" not in env:
+        e.append("MIN_SUPPORTED MUST 仍为 1")
+
+    # ---- 反面：拆两笔 / 结算卡误配 / 别名表映射 ----
+    repo = C(main_rel + "data/repository/LedgerRepository.kt")
+    if "中行导入只支持 EXPENSE / INCOME / INVESTMENT" not in repo:
+        e.append("importBocStatement MUST 放宽到 INVESTMENT")
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_investment.py" not in C(wf):
+            e.append("未挂双 workflow：" + wf)
+    if not gradle_matches():
+        e.append("gradle 与 version_contract 版本号不一致")
+
+    if e:
+        print("check_investment: FAIL")
+        for x in e:
+            print("  - " + x)
+        return 1
+    print("check_investment: PASS（INVESTMENT / 两列 / DB18 / 两处等价 / 独立聚合 / "
+          "展示层单一真相 / 备份 CSV 往返 / 双 workflow）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

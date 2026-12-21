@@ -58,5 +58,10 @@ data class AccountEntity(
     /** 第 117 批 2A：账单规则时间线（历史段 / 当前段生效月 / 逐期区间覆盖）。
      *  BillingTimelineCodec 序列化，纯 JVM；现有 6 列仍是当前段唯一真相源。
      *  null/空 = 无时间线，等价 v0.2.95。随加密备份往返。 */
-    @ColumnInfo(name = "billingCycleTimelineRaw") val billingCycleTimelineRaw: String? = null
+    @ColumnInfo(name = "billingCycleTimelineRaw") val billingCycleTimelineRaw: String? = null,
+    /**
+     * 第 186 批：券商结算卡 / 客户资金账户尾 4（可逗号分隔多个），仅 INVESTMENT 账户使用。
+     * MUST NOT 用 cardLast4（那是分配给使用者的证券号码）认中行流水里的券商结算卡。
+     */
+    @ColumnInfo(name = "settlementTail4") val settlementTail4: String? = null
 )

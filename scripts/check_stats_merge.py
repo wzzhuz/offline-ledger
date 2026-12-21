@@ -190,7 +190,7 @@ def main():
     # 5. 第 167 批：分类流水独立页 + 明细行样式（整块搬移，样式零改动）
     # 第 168 批：行样式收口到公共组件，独立页只锁壳与分页出口。
     card = read("ui/components/RecordListRowCard.kt")
-    for key in ("fun RecordListRowCard(", "showDate: Boolean", "accountLabel",
+    for key in ("fun RecordListRowCard(", "showDate: Boolean", "accountPairLabel",
                 "signedAmount", "TextDecoration.LineThrough", "优惠", "手续费",
                 "TagChips(", "未分类", "MonthRange.dateLabel"):
         if key not in card:
@@ -271,7 +271,7 @@ def main():
     # 第 116 批修订：账单日日切列改表 → version 10→11、CURRENT 9→10；允许两者。
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
     # 第 132 批修订：锚点快照改表 → version 12→13。
-    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
+    if not m or int(m.group(1)) not in (7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18):
         errors.append("AppDatabase.version 应为 7~17（第163批返红包改表为 16）")
     if "emptyArray()" not in mig:
         errors.append("Migrations.ALL 不再为空")

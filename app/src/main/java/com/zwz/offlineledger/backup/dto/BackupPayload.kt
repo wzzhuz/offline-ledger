@@ -36,7 +36,9 @@ data class BackupAccount(
      */
     val iconRef: String? = null,
     /** 第 169 批：期初余额起算日；旧备份缺键按 null 兼容。 */
-    val initialBalanceDate: Int? = null
+    val initialBalanceDate: Int? = null,
+    /** 第 186 批：券商结算卡尾 4（可逗号分隔多个）；旧备份缺键按 null 兼容。 */
+    val settlementTail4: String? = null
 )
 
 @Serializable
@@ -80,7 +82,9 @@ data class BackupRecord(
     /** 第 158 批：同笔支付组；旧备份缺键按 null（普通单条流水）兼容。 */
     val paymentGroupId: String? = null,
     /** 第 163 批：返红包关联原支出；旧 15 列备份缺键按 null 兼容。 */
-    val giftRecordId: Long? = null
+    val giftRecordId: Long? = null,
+    /** 第 186 批：投资本金快照；旧备份缺键按 null 兼容（gain = 0）。 */
+    val principalCents: Long? = null
 )
 
 /** 第 75 批：标签定义随加密备份往返。 */

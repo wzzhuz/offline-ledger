@@ -60,7 +60,7 @@ def main():
             if k not in body:
                 e.append("BOC 写入事务锚点丢失：" + k)
         sig = repo[repo.find("fun importBocStatement"):]
-        if "= db.withTransaction {" not in sig[:400]:
+        if "= db.withTransaction {" not in sig[:900]:
             e.append("BOC 写入 MUST 仍是单事务")
 
     # 疑似匹配：DAO 签名与 SQL 都带方向

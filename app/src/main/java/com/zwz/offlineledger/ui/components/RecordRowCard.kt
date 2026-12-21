@@ -83,12 +83,14 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
         RecordType.INCOME -> LedgerColors.IncomeGreen
         RecordType.TRANSFER -> MaterialTheme.colorScheme.primary
         RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
+        RecordType.INVESTMENT -> MaterialTheme.colorScheme.primary
     }
     val arrow = when (type) {
         RecordType.EXPENSE -> "←"
         RecordType.INCOME -> "→"
         RecordType.TRANSFER -> "⇄"
         RecordType.SETTLEMENT -> "↩"
+        RecordType.INVESTMENT -> "⇄"
     }
 
     Row(

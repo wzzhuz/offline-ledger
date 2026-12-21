@@ -1522,7 +1522,13 @@ class LedgerRepository @Inject constructor(
         timestamps: List<Long>,
         newInitialBalanceCents: Long,
         newInitialBalanceDate: Int?,
-        cardLast4: String
+        cardLast4: String,
+        /** 第 186 批：行下标 → 本金快照（分）；仅 INVESTMENT 行使用。 */
+        investmentPrincipals: Map<Int, Long> = emptyMap(),
+        /** 第 186 批：行下标 → 投资账户 id；仅 INVESTMENT 行使用。 */
+        investmentAccountIds: Map<Int, Long> = emptyMap(),
+        /** 第 186 批：购买方向（活期→投资账户）的行下标；其余为到期 / 清仓方向。 */
+        investmentBuyIndexes: Set<Int> = emptySet()
     ): CsvImportOutcome = db.withTransaction {
         // 第 181 批：时间列表 MUST 与行列表严格同序等长，错位会让整批时间串到别的记录上。
         if (timestamps.size != rows.size) {
@@ -1544,16 +1550,20 @@ class LedgerRepository @Inject constructor(
 
         rows.forEachIndexed { index, row ->
             val type = RecordType.valueOf(row.type)
-            if (type != RecordType.EXPENSE && type != RecordType.INCOME) {
-                throw IllegalArgumentException("中行导入只支持 EXPENSE / INCOME")
+            if (type != RecordType.EXPENSE && type != RecordType.INCOME &&
+                type != RecordType.INVESTMENT) {
+                throw IllegalArgumentException("中行导入只支持 EXPENSE / INCOME / INVESTMENT")
             }
-            val root = categories.firstOrNull {
-                it.level == 0 && !it.isArchived && it.name == row.categoryRoot &&
-                    it.type == type
-            } ?: throw IllegalArgumentException("一级分类不存在：" + row.categoryRoot)
+            // 第 186 批：INVESTMENT 行不带分类，MUST NOT 走一级分类校验。
+            val root = if (type == RecordType.INVESTMENT) null else {
+                categories.firstOrNull {
+                    it.level == 0 && !it.isArchived && it.name == row.categoryRoot &&
+                        it.type == type
+                } ?: throw IllegalArgumentException("一级分类不存在：" + row.categoryRoot)
+            }
             // 第 185 批：关键词建议精确到二级时找子类；
             // 本机没有该子类就回退一级 root.id，MUST NOT 抛异常破坏单事务。
-            val child = if (row.category.isNotBlank()) {
+            val child = if (root == null || row.category.isBlank()) null else {
                 categories.firstOrNull {
                     it.level == 1 && it.parentId == root.id &&
                         !it.isArchived && it.name == row.category
@@ -1573,13 +1583,30 @@ class LedgerRepository @Inject constructor(
                 skipped++
                 return@forEachIndexed
             }
+            // 第 186 批：INVESTMENT 的双账户由余额链方向 + 投资账户决定。
+            // 银行 EXPENSE 方向（购买）= 活期→投资账户；INCOME 方向（到期/清仓）= 反向。
+            val investAccountId = investmentAccountIds[index]
+            val buyDirection = index in investmentBuyIndexes
+            val principalCents = if (type == RecordType.INVESTMENT)
+                (investmentPrincipals[index] ?: amountCents) else null
+            if (type == RecordType.INVESTMENT && investAccountId == null) {
+                throw IllegalArgumentException("投资行缺投资账户：" + row.sourceId)
+            }
             val entity = RecordEntity(
                 type = type,
                 amountCents = amountCents,
-                categoryId = child?.id ?: root.id,
-                rootCategoryId = root.id,
-                fromAccountId = if (type == RecordType.EXPENSE) accountId else null,
-                toAccountId = if (type == RecordType.INCOME) accountId else null,
+                categoryId = if (type == RecordType.INVESTMENT) null else child?.id ?: root!!.id,
+                rootCategoryId = if (type == RecordType.INVESTMENT) null else root!!.id,
+                fromAccountId = when (type) {
+                    RecordType.EXPENSE -> accountId
+                    RecordType.INVESTMENT -> if (buyDirection) accountId else investAccountId
+                    else -> null
+                },
+                toAccountId = when (type) {
+                    RecordType.INCOME -> accountId
+                    RecordType.INVESTMENT -> if (buyDirection) investAccountId else accountId
+                    else -> null
+                },
                 // 第 181 批：写 CSV 的真实交易时间，MUST NOT 固定 12:00
                 // （RecurringSchedule.toEpochMilli 仍供周期补记 / 模板作 12:00 兜底）。
                 timestamp = timestamps[index],
@@ -1590,7 +1617,8 @@ class LedgerRepository @Inject constructor(
                 excludeFromStats = false,
                 counterparty = CounterpartyNormalizer.normalize(row.counterparty, aliases),
                 importSource = "BOC",
-                sourceId = sourceId
+                sourceId = sourceId,
+                principalCents = principalCents
             )
             recordDao.insert(withResolvedRoot(entity))
             written++
@@ -1964,7 +1992,8 @@ class LedgerRepository @Inject constructor(
                 "billingCutoffHour" to n(a.billingCutoffHour?.toLong()),
                 "billingCycleTimelineRaw" to s(a.billingCycleTimelineRaw),
                 "iconRef" to s(a.iconRef),
-                "initialBalanceDate" to n(a.initialBalanceDate?.toLong())
+                "initialBalanceDate" to n(a.initialBalanceDate?.toLong()),
+                "settlementTail4" to s(a.settlementTail4)
             )
         }
         val categoryRows = categories.map { c ->
@@ -2027,7 +2056,8 @@ class LedgerRepository @Inject constructor(
                 "costCategoryKey" to categoryKey(r.costCategoryId),
                 "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId),
                 "paymentGroupId" to s(r.paymentGroupId),
-                "giftRowKey" to (r.giftRecordId?.toString()?.takeIf { it in recordKeys } ?: "")
+                "giftRowKey" to (r.giftRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
+                "principalCents" to n(r.principalCents)
             )
         }
         val budgetRows = budgets.map { x ->

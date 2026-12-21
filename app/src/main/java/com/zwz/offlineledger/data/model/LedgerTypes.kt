@@ -22,4 +22,4 @@ fun AccountType.displayName(): String = when (this) {
  * 因此 aggregateAccountDeltas 与 LedgerEngine 一行不改就能把钱加回账户。
  * StatRules 只认 EXPENSE/INCOME，故它天然不进收入概览与趋势双线。
  */
-enum class RecordType { EXPENSE, INCOME, TRANSFER, SETTLEMENT }
+enum class RecordType { EXPENSE, INCOME, TRANSFER, SETTLEMENT, INVESTMENT }

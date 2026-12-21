@@ -137,6 +137,7 @@ fun RecordDetailPage(
                     RecordType.INCOME -> "收入"
                     RecordType.TRANSFER -> "转账"
                     RecordType.SETTLEMENT -> "报销 / 退款"
+                    RecordType.INVESTMENT -> "投资"
                 })
                 DetailLine("时间", timeText)
                 // 第 99 批：按交易类型整块渲染。语义上不存在的字段
@@ -158,6 +159,10 @@ fun RecordDetailPage(
                     RecordType.SETTLEMENT -> {
                         DetailLine("入账账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
                         row.categoryName?.takeIf { it.isNotBlank() }?.let { DetailLine("分类", it) }
+                    }
+                    RecordType.INVESTMENT -> {
+                        DetailLine("转出账户", accountLabel(row.fromAccountName, row.fromAccountLast4) ?: "—")
+                        DetailLine("到账账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
                     }
                 }
                 if (row.counterparty.isNotBlank()) DetailLine("交易对方", row.counterparty)

@@ -654,6 +654,10 @@ class RecordEditorViewModel(
             }
             // SETTLEMENT 只能从明细页对某笔支出发起，不走手工记一笔
             RecordType.SETTLEMENT -> "报销 / 退款请从明细页对原支出发起"
+            RecordType.INVESTMENT -> when {
+                s.fromAccountId == null || s.toAccountId == null -> "请选择投资账户与资金账户"
+                else -> null
+            }
         }
         if (accountError != null) return accountError
 

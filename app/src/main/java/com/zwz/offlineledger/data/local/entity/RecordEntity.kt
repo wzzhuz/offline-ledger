@@ -99,5 +99,11 @@ data class RecordEntity(
      *  MUST NOT 复用 linkedRecordId（SETTLEMENT）/ costRecordId（中奖返款）/
      *  paymentGroupId（同组两条），四类关联方向不同，一字段两义会让
      *  prizeReturnFor 把红包误判成中奖返款。 */
-    @ColumnInfo(name = "giftRecordId") val giftRecordId: Long? = null
+    @ColumnInfo(name = "giftRecordId") val giftRecordId: Long? = null,
+    /**
+     * 第 186 批：投资类流水的本金快照（恒正 Long 分）。
+     * amountCents 仍是银行那笔实际发生额；gain = amountCents - principalCents 只派生不落库。
+     * null 兼容旧数据（视为等于 amountCents，gain=0）。
+     */
+    @ColumnInfo(name = "principalCents") val principalCents: Long? = null
 )

@@ -58,7 +58,8 @@ object FullCsvCodec {
             "creditLimitCents", "includeInTotal", "isArchived", "sortOrder",
             "quickOrder", "cardKind", "billingDay", "repaymentMode", "repaymentValue",
             "billingDayIncluded", "billingCycleEnabled", "billingCutoffHour",
-            "billingCycleTimelineRaw", "iconRef", "initialBalanceDate"
+            "billingCycleTimelineRaw", "iconRef", "initialBalanceDate",
+            "settlementTail4"
         ),
         CATEGORIES to listOf(
             "key", "presetId", "name", "parentKey", "type", "level",
@@ -72,7 +73,7 @@ object FullCsvCodec {
             "excludeFromStats", "linkedRowKey", "discountCents", "feeCents",
             "currencyCode", "tagKeys",
             "costCents", "costRowKey", "costCategoryKey", "costRootKey",
-            "paymentGroupId", "giftRowKey"
+            "paymentGroupId", "giftRowKey", "principalCents"
         ),
         BUDGETS to listOf(
             "key", "name", "scope", "categoryKey", "limitCents",

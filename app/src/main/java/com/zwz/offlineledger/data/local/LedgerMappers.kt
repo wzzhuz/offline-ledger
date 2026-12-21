@@ -35,6 +35,7 @@ fun RecordEntity.toTrash(deletedAt: Long, tagNames: String = ""): TrashEntryEnti
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     paymentGroupId = paymentGroupId, giftRecordId = giftRecordId,
+    principalCents = principalCents,
     tagNames = tagNames, deletedAt = deletedAt
 )
 
@@ -50,7 +51,8 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
-    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId,
+    principalCents = principalCents
 )
 
 fun AccountEntity.toDto(): BackupAccount = BackupAccount(
@@ -71,7 +73,8 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     billingCycleEnabled = billingCycleEnabled,
     billingCutoffHour = billingCutoffHour,
     billingCycleTimelineRaw = billingCycleTimelineRaw,
-    iconRef = iconRef
+    iconRef = iconRef,
+    settlementTail4 = settlementTail4
 )
 
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
@@ -92,7 +95,8 @@ fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     billingCycleEnabled = billingCycleEnabled,
     billingCutoffHour = billingCutoffHour,
     billingCycleTimelineRaw = billingCycleTimelineRaw,
-    iconRef = iconRef
+    iconRef = iconRef,
+    settlementTail4 = settlementTail4
 )
 
 fun CategoryEntity.toDto(): BackupCategory = BackupCategory(
@@ -119,7 +123,8 @@ fun RecordEntity.toDto(): BackupRecord = BackupRecord(
     discountCents = discountCents, feeCents = feeCents,
     costCents = costCents, costRecordId = costRecordId,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
-    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId,
+    principalCents = principalCents
 )
 
 fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
@@ -136,7 +141,8 @@ fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     // 第 163 批实施期核查修正：第 158 批漏了 toEntity 的 paymentGroupId，
     // 加密备份恢复后同组两条会散成互不相识的流水；此处一并补齐。
-    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId
+    paymentGroupId = paymentGroupId, giftRecordId = giftRecordId,
+    principalCents = principalCents
 )
 
 fun BalanceAdjustmentEntity.toDto(): BackupAdjustment = BackupAdjustment(

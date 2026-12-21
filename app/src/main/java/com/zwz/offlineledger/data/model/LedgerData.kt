@@ -19,7 +19,9 @@ data class LedgerRecord(
     val rootCategoryId: Long? = null,
     val excludeFromStats: Boolean = false,
     /** 第 67 批：仅 TRANSFER 有意义；正数手续费 / 负数转账优惠。 */
-    val feeCents: Long? = null
+    val feeCents: Long? = null,
+    /** 第 186 批：仅 INVESTMENT 有意义；本金快照，null 视为等于 amountCents。 */
+    val principalCents: Long? = null
 )
 
 data class LedgerAdjustment(

@@ -31,7 +31,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v12 及更早备份缺键按「无关联 / 恢复时刻 / 不改本机偏好」兼容。
     // 注意：这是备份格式版本，与 Room AppDatabase.version = 13 互相独立，同号纯属巧合。
     // 自定义账户图标 PNG 不进本 DTO，走同目录可选的明文 .icons.zip 伴随包。
-    const val CURRENT: Int = 13
+    // 第 186 批：BackupAccount.settlementTail4 / BackupRecord.principalCents（均带默认值），
+    // CURRENT 升 14；MIN_SUPPORTED 仍为 1，v13 及更早备份缺键按 null 兼容（gain=0）。
+    const val CURRENT: Int = 14
     const val MIN_SUPPORTED: Int = 1
 }
 

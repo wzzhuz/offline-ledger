@@ -91,6 +91,7 @@ class TrashViewModel(
                 com.zwz.offlineledger.data.model.RecordType.INCOME -> "收入"
                 com.zwz.offlineledger.data.model.RecordType.TRANSFER -> "转账"
                 com.zwz.offlineledger.data.model.RecordType.SETTLEMENT -> "报销 / 退款"
+                com.zwz.offlineledger.data.model.RecordType.INVESTMENT -> "投资"
             },
             amountText = formatCents(amountCents) + " 元",
             counterparty = counterparty,

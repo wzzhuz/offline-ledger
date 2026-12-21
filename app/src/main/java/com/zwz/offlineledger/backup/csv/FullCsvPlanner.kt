@@ -102,7 +102,8 @@ object FullCsvPlanner {
                 billingCutoffHour = r.nullableInt("billingCutoffHour"),
                 billingCycleTimelineRaw = r.blankAsNull("billingCycleTimelineRaw"),
                 iconRef = r.blankAsNull("iconRef"),
-                initialBalanceDate = r.nullableInt("initialBalanceDate")
+                initialBalanceDate = r.nullableInt("initialBalanceDate"),
+                settlementTail4 = r.blankAsNull("settlementTail4")
             )
         }
         return AccountBuild(rows, ids)
@@ -208,7 +209,8 @@ object FullCsvPlanner {
                 costRootCategoryId = idOf(categoryIds, r["costRootKey"]),
                 paymentGroupId = r.blankAsNull("paymentGroupId"),
                 giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
-                    else rowIds[r["giftRowKey"]]
+                    else rowIds[r["giftRowKey"]],
+                principalCents = r.nullableLong("principalCents")
             )
         }
     }

@@ -8,6 +8,10 @@ import com.zwz.offlineledger.data.local.entity.RecordEntity
 import kotlinx.coroutines.flow.Flow
 
 data class AccountDeltaRow(val accountId: Long, val deltaCents: Long)
+/** 第 186 批：投资损益独立只读聚合行（按年月 / 币种分组），不进 StatRules 口径。 */
+data class InvestmentGainRow(val yearMonth: Int, val currencyCode: String, val gainCents: Long)
+/** 第 186 批：按账户聚合的累计已实现损益行。 */
+data class InvestmentAccountGainRow(val accountId: Long, val gainCents: Long)
 data class CategoryTotalRow(val categoryId: Long, val totalCents: Long)
 data class MonthTotalRow(val yearMonth: Int, val type: String, val totalCents: Long)
 
@@ -218,9 +222,12 @@ interface RecordDao {
         """
         SELECT accountId, SUM(deltaCents) AS deltaCents FROM (
             SELECT fromAccountId AS accountId,
-                   -(amountCents + COALESCE(
-                       CASE WHEN type = 'TRANSFER' THEN feeCents ELSE 0 END, 0
-                   )) AS deltaCents
+                   -(CASE WHEN type = 'INVESTMENT'
+                          THEN COALESCE(principalCents, amountCents)
+                          ELSE amountCents + COALESCE(
+                              CASE WHEN type = 'TRANSFER' THEN feeCents ELSE 0 END, 0
+                          )
+                     END) AS deltaCents
               FROM records WHERE fromAccountId IS NOT NULL
             UNION ALL
             SELECT toAccountId AS accountId, amountCents AS deltaCents
@@ -229,6 +236,32 @@ interface RecordDao {
         """
     )
     suspend fun aggregateAccountDeltas(): List<AccountDeltaRow>
+
+    /** 第 186 批：投资损益独立只读聚合；与 StatRules.SQL_STAT_RELEVANT 完全分离。 */
+    @Query(
+        """
+        SELECT yearMonth, currencyCode,
+               SUM(amountCents - COALESCE(principalCents, amountCents)) AS gainCents
+          FROM records
+         WHERE type = 'INVESTMENT' AND excludeFromStats = 0
+           AND yearMonth BETWEEN :fromYm AND :toYm
+         GROUP BY yearMonth, currencyCode
+         ORDER BY yearMonth
+        """
+    )
+    suspend fun investmentGainByMonth(fromYm: Int, toYm: Int): List<InvestmentGainRow>
+
+    /** 第 186 批：账户详情「累计收益」用的独立只读聚合。 */
+    @Query(
+        """
+        SELECT toAccountId AS accountId,
+               SUM(amountCents - COALESCE(principalCents, amountCents)) AS gainCents
+          FROM records
+         WHERE type = 'INVESTMENT' AND excludeFromStats = 0 AND toAccountId IS NOT NULL
+         GROUP BY toAccountId
+        """
+    )
+    suspend fun investmentGainByAccount(): List<InvestmentAccountGainRow>
 
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM records WHERE type = 'EXPENSE' AND excludeFromStats = 0 AND yearMonth = :ym")
     suspend fun totalExpense(ym: Int): Long
