@@ -175,7 +175,7 @@ fun RecordDetailPage(
                                     Cents(kotlin.math.abs(g)).toYuanString() + " 元")
                         }
                         row.linkedInvestmentId?.let { bid ->
-                            TextButton(onClick = { onOpenRelated(bid) }) {
+                            TextButton(onClick = { onOpenRelated?.invoke(bid) }) {
                                 Text("对应买入 #" + bid + "（点开看这笔定期）")
                             }
                             p?.let {
@@ -197,7 +197,7 @@ fun RecordDetailPage(
                                 color = LedgerColors.Neutral
                             )
                             exits.firstOrNull()?.let {
-                                TextButton(onClick = { onOpenRelated(it.id) }) {
+                                TextButton(onClick = { onOpenRelated?.invoke(it.id) }) {
                                     Text("点开到期行")
                                 }
                             }

@@ -15,6 +15,7 @@ import com.zwz.offlineledger.core.record.EditorEntityMerge
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
+import com.zwz.offlineledger.data.local.dao.InvestmentBuyCandidateRow
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.local.entity.RecordEntity
@@ -54,7 +55,7 @@ data class EditorState(
     /** 第 188 批：可关联的买入行候选。 */
     val investmentBuyCandidates: List<InvestmentBuyCandidateRow> = emptyList(),
     /** 第 188 批：只读推导结果，MUST NOT 由用户手填。 */
-    val investmentPrincipalCents: Long? = null
+    val investmentPrincipalCents: Long? = null,
     /** 仅转账：true=转账优惠（落库为负 fee），false=手续费（正 fee）。 */
     val extraAsDiscount: Boolean = false,
     /** 第 75 批：一笔可挂多个标签，按名存储、保存时整体替换关联。 */
