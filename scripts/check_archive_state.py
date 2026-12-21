@@ -85,6 +85,8 @@ def main():
             "第 182 批当期（数据页分组线 + 筛选面板统一行壳，零改表）",
         "polish-filter-help-keyword-transfer-row":
             "第 183 批当期（时间说明归关于页 + 跨字段关键词 + 转账行双账户，零改表）",
+        "polish-transfer-pair-row-detail-and-layout":
+            "第 184 批当期（转账行双账户补齐明细 Tab + 账户独占一行，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
