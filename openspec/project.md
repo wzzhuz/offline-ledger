@@ -5332,3 +5332,20 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
   `specs/build-and-ci/`（1 份 MODIFIED 整块替换 + 3 条 ADDED）。新 change
   `polish-settings-grouping-and-filter-sheet`；活文档 §7.173 记通用教训。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 182 批 6 项；CI 全绿不替代真机观感。
+
+### 第 182 批实测（v0.2.161）
+
+- 实现 `b0693e183ea2fc0726dd7b99608552714b415845` / push CI `50720508469` **success**
+  （静态 72 个脚本含本批 2 个新契约 / 纯 JVM 单测 / Debug APK / Release lintVital），
+  一次转绿无修正 commit
+- release `50721192783` **success**：静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.161` /
+  Release 附件 / 坚果云上传（metrics `nsfalse`）全 success
+- 包 `offline-ledger-v0.2.161-release-b0693e18.apk` **3,887,320 B**（Release 附件口径）；
+  release 制品 3,315,870 B、mapping 制品 4,724,381 B（actions zip 压缩后口径）
+- 坚果云 `/my-apps/offline-ledger-releases/` 下同名 APK；
+  零改表，从 `v0.2.160` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装
+- SHA256 本轮未取到：沙盒下载 release asset 与 Actions 日志均 403（网络策略限制），
+  MUST NOT 编造；包体积以 Release 附件 API 为准
+- 注：步骤 3 先推 change 四件套的 `a438e552` 那次 CI `50719109554` 为 **failure**
+  ——当期活跃白名单尚未登记本 change，属中间态假红；实现提交 `b0693e18` 同批
+  登记 `CURRENT_ACTIVE` 后转绿，未影响出包
