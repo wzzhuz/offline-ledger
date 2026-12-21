@@ -5349,3 +5349,30 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
 - 注：步骤 3 先推 change 四件套的 `a438e552` 那次 CI `50719109554` 为 **failure**
   ——当期活跃白名单尚未登记本 change，属中间态假红；实现提交 `b0693e18` 同批
   登记 `CURRENT_ACTIVE` 后转绿，未影响出包
+
+## 第 183 批（v0.2.162）：时间说明归关于页 + 跨字段关键词 + 转账行双账户（零改表）
+
+- **反馈与根因**：① 筛选里的时间说明「每次都要看且一坨小字没看懂」——第 182 批把它归位到
+  时间快捷段解决了「插队」但没解决重复出现；② 关键词不知道填在对方 / 备注 / 描述哪个框——
+  三条单字段 LIKE 都在，缺一条跨字段 OR 出口；③ 转账行只显示转出——`RecordListRow` 与
+  `pagedFiltered` 投影早带 `toAccountName` / `toAccountLast4`，被 `RecordListRowCard` 的
+  `from ?: to` 回退链吞掉。
+- 范围（使用者「按推荐来」）：删 `FilterSheet` 时间快捷段末尾说明小字；四枚快捷段语义与
+  「时间模式独立于其它筛选条件」补进 `AppFacts.MECHANISMS` 既有「明细时间模式」条目，
+  经关于页机制说明详情页呈现；新增独立「关键词」行 + `keywordQuery`，`pagedFiltered`
+  同一条 SQL 加一组三字段 OR LIKE（`COALESCE`），`activeCount` / `applyFilter` /
+  `clearField` / `buildFilterChips` / 面板回填五处同步，chip 可独立 ✕；
+  `RecordListRowCard` 在 TRANSFER 时拼 `转出账户 → 转入账户`，其它类型走原回退链。
+  **不动** route / 4 Tab / 表结构（DB 仍 17）/ 备份 CSV 快照格式 / 任何写库逻辑 /
+  时间快捷段语义与 `timePreset()` / UTC 日期锚点 / 三单字段筛选能力 / 金额与统计口径。
+- **活跃 delta 当场翻转**：第 182 批 change 仍活跃，其 `specs/reporting-ui/spec.md`
+  的「筛选面板分段与月份说明归位」措辞与 Scenario 已修订、加「口径翻转留痕（第 183 批）」段，
+  `design.md` / `tasks.md` 补同一留痕；主 spec 同名 Requirement 正文整块替换，
+  `check_filter_sheet_grid.py` 由「锁文案一字不改」翻转为「锁面板无说明」，
+  `check_record_list_pages.py` 补转账双账户锚点。依据活文档 §7.119 / §7.120，
+  归档时 MUST NOT 把主 spec 写回旧契约。
+- `check_filter_keyword_and_help.py` 与 `check_transfer_pair_row.py` 挂双 workflow；
+  `check_archive_state.py` 登记当期、`version_contract.py` 与 `build.gradle.kts` 升 `0.2.162`；
+  `RecordFilterKeywordTest` 纯 JVM 单测锁关键词计数 / 独立清除 / 清空筛选零回归；
+  新 change `polish-filter-help-keyword-transfer-row`，活文档 §7.174 记通用教训。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 183 批 6 项；CI 全绿不替代真机观感。

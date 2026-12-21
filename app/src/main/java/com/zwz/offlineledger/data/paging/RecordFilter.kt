@@ -24,7 +24,7 @@ enum class DetailTimeMode { MONTH, YEAR, ALL }
  */
 enum class FilterField {
     TYPE, CATEGORY, ACCOUNT, AMOUNT, CURRENCY,
-    NOTE, DESCRIPTION, COUNTERPARTY, TAG, RANGE, PERIOD
+    NOTE, DESCRIPTION, COUNTERPARTY, TAG, RANGE, PERIOD, KEYWORD
 }
 
 data class RecordFilter(
@@ -47,6 +47,9 @@ data class RecordFilter(
     val descriptionQuery: String? = null,
     /** 第 75 批：按标签名精确筛选；null = 不过滤。走 EXISTS 而非 LIKE。 */
     val tagName: String? = null,
+    /** 第 183 批：跨字段关键词模糊匹配（对方 / 备注 / 描述 OR）；null = 不过滤。
+     *  与三个单字段条件是 AND 叠加，MUST NOT 替代精确字段筛选。 */
+    val keywordQuery: String? = null,
     /**
      * 第 28 批：从统计页下钻带入的三条「只读展示名」，按维度各自独立。
      * 第 27 批用单条 filterDisplayName，被分类行 / 对方框 / 账户行共用，
@@ -206,7 +209,7 @@ data class RecordFilter(
     fun activeCount(): Int = listOf(
         fromDate, toDate, accountId, type, rootCategoryId,
         categoryId, minAmountCents, maxAmountCents, noteQuery, currencyCode,
-        counterpartyQuery, descriptionQuery, tagName
+        counterpartyQuery, descriptionQuery, tagName, keywordQuery
     ).count { it != null }
 
     fun bumped(): RecordFilter = copy(revision = revision + 1)
@@ -261,6 +264,7 @@ data class RecordFilter(
                 fromDate = null, toDate = null, periodDisplayName = null
             )
             FilterField.PERIOD -> copy(periodDisplayName = null)
+            FilterField.KEYWORD -> copy(keywordQuery = null)
         }
         // 第 118 批：时间模式是独立维度。清账户/分类等条件 MUST NOT 改时间模式；
         // 显式清掉 RANGE 则回到「按月」这个明确的默认态，不静默切成全部。

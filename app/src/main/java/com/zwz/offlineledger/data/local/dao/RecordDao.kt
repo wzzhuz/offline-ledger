@@ -296,6 +296,12 @@ interface RecordDao {
                 OR EXISTS (SELECT 1 FROM record_tags rt
                             JOIN tags t ON t.id = rt.tagId
                            WHERE rt.recordId = r.id AND t.name = :tagName))
+           /* 第 183 批：跨字段关键词，一条 SQL 内 OR 短路；三字段都 COALESCE 防 NULL 吞命中。
+              与三个单字段 LIKE 是 AND 叠加，MUST NOT 另开查询 / 全文索引表 / 前端 filter。 */
+           AND (:keywordQuery IS NULL OR (
+                COALESCE(r.counterparty, '') LIKE '%' || :keywordQuery || '%'
+             OR COALESCE(r.note, '')        LIKE '%' || :keywordQuery || '%'
+             OR COALESCE(r.description, '') LIKE '%' || :keywordQuery || '%'))
            /* 第 99 批：同一天内 MUST 按 timestamp 严格倒序，id 仅作同秒 tie-breaker。
                localDate 保留为第一键是索引前缀 + 日期头分组口径，不是逻辑必需。 */
           /* 第 93 批修订：撤回第 91 批「主账本明细默认排除台账记录」。
@@ -310,7 +316,7 @@ interface RecordDao {
         rootCategoryId: Long?, categoryId: Long?, minAmount: Long?,
         maxAmount: Long?, noteQuery: String?, currencyCode: String?,
         counterpartyQuery: String?, descriptionQuery: String?,
-        tagName: String?,
+        tagName: String?, keywordQuery: String?,
         limit: Int, offset: Int
     ): List<RecordRow>
 

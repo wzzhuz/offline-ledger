@@ -32,6 +32,7 @@ class RecordPagingSource(
                 counterpartyQuery = filter.counterpartyQuery,
                 descriptionQuery = filter.descriptionQuery,
                 tagName = filter.tagName,
+                keywordQuery = filter.keywordQuery,
                 limit = params.loadSize,
                 offset = offset
             )

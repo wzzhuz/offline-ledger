@@ -110,6 +110,8 @@ fun FilterSheet(
     var descText by remember { mutableStateOf(initial.descriptionQuery ?: "") }
     var tagText by remember { mutableStateOf(initial.tagName ?: "") }
     var partyText by remember { mutableStateOf(initial.counterpartyQuery ?: "") }
+    // 第 183 批：跨字段关键词，回填口径与其它文本字段一致（踩坑清单 §7 T5）。
+    var keywordText by remember { mutableStateOf(initial.keywordQuery ?: "") }
     var type by remember { mutableStateOf(initial.type) }
     var accountId by remember { mutableStateOf(initial.accountId) }
     var rootId by remember { mutableStateOf(initial.rootCategoryId) }
@@ -242,19 +244,10 @@ fun FilterSheet(
                         )
                     }
                 }
-                // 第 182 批：月份 / 时间模式说明收进时间快捷段作段末小字（文案一字不改），
-                // 不再夹在条件行与输入框之间；后接组分隔线。
-                Text(
-                    text = when (timePresetKey) {
-                        "all" -> "全部记录：跨月一屏到底，顶部月份条只作定位"
-                        "custom" -> "自定义范围：按起止日期过滤"
-                        "recent3", "year" -> "快捷段：按所选范围过滤"
-                        else -> "按月：跟随顶部 ‹ › 切月，可与账户 / 分类 / 标签组合"
-                    } + "；时间模式独立于其它筛选条件，不会被自动改写",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                // 第 183 批：时间模式说明是「学一次」的信息，搬到 AppFacts.MECHANISMS
+                // 的「明细时间模式」条目，经关于页机制说明详情页呈现；面板不再每次展示
+                // 一坨小字（§7.119 活跃 delta 当场修订，见本 change 的 design.md）。
+                // 当前模式由四枚 chip 的 selected 态与顶部标题表达，后接组分隔线。
                 ListDivider(strong = true)
 
                 // ===== 段 2：条件 =====
@@ -289,6 +282,17 @@ fun FilterSheet(
                 ListDivider(strong = true)
 
                 // ===== 段 3：文本 =====
+                // 第 183 批：关键词一次覆盖对方 / 备注 / 描述，免得猜填在哪个字段。
+                // 与三行单字段输入同壳同高，不加联想列表（会破一屏可见）。
+                FilterRowShell("关键词") {
+                    CompactField(
+                        value = keywordText,
+                        onChange = { keywordText = it },
+                        hint = "对方 / 备注 / 描述",
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = clearIcon(keywordText) { keywordText = "" }
+                    )
+                }
                 FilterRowShell("对方") {
                     CompactField(
                         value = partyText,
@@ -365,6 +369,7 @@ fun FilterSheet(
                                     counterpartyQuery = partyText.takeIf { it.isNotBlank() },
                                     descriptionQuery = descText.takeIf { it.isNotBlank() },
                                     tagName = tagText.trim().takeIf { it.isNotBlank() },
+                                    keywordQuery = keywordText.trim().takeIf { it.isNotBlank() },
                                     categoryDisplayName = displayName,
                                     counterpartyDisplayName =
                                         partyText.takeIf { it.isNotBlank() },

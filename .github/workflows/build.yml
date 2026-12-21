@@ -96,6 +96,8 @@ jobs:
           python3 scripts/check_boc_import_time.py
           python3 scripts/check_settings_group_dividers.py
           python3 scripts/check_filter_sheet_grid.py
+          python3 scripts/check_filter_keyword_and_help.py
+          python3 scripts/check_transfer_pair_row.py
           python3 scripts/check_archive_state.py
           python3 scripts/check_auto_snapshot_schedule.py
           python3 scripts/check_stats_period_picker.py

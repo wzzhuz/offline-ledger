@@ -131,3 +131,15 @@
 
 **范围**：零改表（DB 仍 17）、零新增依赖 / 权限 / `INTERNET`、零改筛选条件与写库逻辑、
 零改 CSV / 备份 / 快照格式、零改 4 Tab 与主导航，可直接覆盖安装。
+
+## 口径翻转留痕（第 183 批，2026-12-21）
+
+本 change 仍活跃时，使用者对第 182 批「说明归位到时间快捷段末尾」进一步反馈
+「先搞懂怎么使用 app，后面也不需要每次看了……一坨小字没看懂」。
+结论翻转：**筛选面板不承载时间模式说明小字**，四枚快捷段语义与
+「时间模式独立于其它筛选条件」搬进 `AppFacts.MECHANISMS` 的既有「明细时间模式」条目，
+由关于页机制说明详情页呈现。本 change 的 `specs/reporting-ui/spec.md` 同名
+Requirement 正文与 Scenario 已当场修订并加留痕段，主 spec 同名 Requirement 正文
+整块替换，`check_filter_sheet_grid.py` 的「锁文案一字不改」翻转为「锁面板无说明」。
+依据 §7.119 / §7.120：活跃 delta 撞 Requirement 必须当场修订 + 翻转静态断言 + 留痕，
+归档时 MUST NOT 把主 spec 写回旧契约。详见 `polish-filter-help-keyword-transfer-row/design.md`。

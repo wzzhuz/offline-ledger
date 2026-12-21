@@ -53,8 +53,15 @@ fun RecordListRowCard(
         val z = java.time.Instant.ofEpochMilli(row.timestamp).atZone(LedgerClock.zoneId)
         "%02d:%02d".format(z.hour, z.minute)
     }
-    val account = accountLabel(row.fromAccountName, row.fromAccountLast4)
-        ?: accountLabel(row.toAccountName, row.toAccountLast4) ?: "-"
+    // 第 183 批：转账态一眼见两个账户，免得对账还要点进详情（底层投影早含 toAccount）。
+    // 其它类型与缺一侧时 MUST 走原回退链，MUST NOT 显示「 → -」之类伪账户。
+    val fromAccount = accountLabel(row.fromAccountName, row.fromAccountLast4)
+    val toAccount = accountLabel(row.toAccountName, row.toAccountLast4)
+    val account = when {
+        type == RecordType.TRANSFER && fromAccount != null && toAccount != null ->
+            "$fromAccount → $toAccount"
+        else -> fromAccount ?: toAccount ?: "-"
+    }
     // 第 167 批：无分类 MUST 显示「未分类」，MUST NOT 混成「转账」。
     val category = row.categoryName ?: "未分类"
     val party = row.counterparty.takeIf { it.isNotBlank() }

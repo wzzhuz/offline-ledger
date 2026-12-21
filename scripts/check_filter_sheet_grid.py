@@ -5,7 +5,7 @@
 守四条：
 1. 全部维度走 `FilterRowShell`（52dp 标签列 + ≥40dp 行高），输入为无外框单元
 2. 段界用 `ListDivider(strong = true)`，段内行组件不再各自画细线
-3. 月份 / 时间模式说明归位到时间快捷段块内，文案与筛选条件语义零改动
+3. 第 183 批翻转：时间模式说明由关于页 AppFacts 机制速查承载，面板 MUST NOT 有小字
 4. 双 workflow 挂载、版本单一真相
 """
 import pathlib
@@ -75,19 +75,25 @@ def main():
         if "ListDivider" in seg or "ThinLine" in seg:
             e.append("行组件内 MUST NOT 自己画分割线：" + comp)
 
-    # ---- 4. 月份说明归位（文案一字不改）----
-    for k in ["全部记录：跨月一屏到底，顶部月份条只作定位",
-              "自定义范围：按起止日期过滤", "快捷段：按所选范围过滤",
-              "按月：跟随顶部 ‹ › 切月，可与账户 / 分类 / 标签组合",
-              "；时间模式独立于其它筛选条件，不会被自动改写"]:
-        if k not in fs:
-            e.append("时间模式说明文案 MUST NOT 改动：" + k)
-    p_hint = cf.find("时间模式独立于其它筛选条件")
-    p_preset = cf.find("timePreset(key, initial.yearMonth)")
-    p_account = cf.find('PickRow("账户"')
-    p_first_strong = cf.find("ListDivider(strong = true)")
-    if not (0 <= p_preset < p_hint < p_first_strong < p_account):
-        e.append("月份说明 MUST 收进时间快捷段块内作段末小字、后接组分隔")
+    # ---- 4. 第 183 批翻转：说明归关于页，面板 MUST NOT 承载 ----
+    # 旧断言曾逐字锁 5 段说明文案与「preset < hint < strong < account」位置；
+    # 第 183 批使用者反馈「先搞懂怎么使用 app，后面也不需要每次看了……一坨小字没看懂」
+    # 后，按 §7.119 / §7.120 翻转为「锁面板无说明 + 锁 AppFacts 单一真相语义」。
+    facts = C(MAIN + "core/AppFacts.kt")
+    fstart = facts.find('"明细时间模式" to ')
+    seg = facts[fstart:]
+    nxt = seg.find('\n        "')
+    seg = seg[:nxt] if nxt >= 0 else seg[:600]
+    for k in ["筛选面板的时间快捷段四枚", "当前月跟随顶部", "近3月与今年",
+              "全部跨月一屏到底", "自定义起止范围是独立一态",
+              "时间模式独立于其它筛选条件，不会被自动改写"]:
+        if k not in seg:
+            e.append("关于页机制速查缺快捷段语义：" + k)
+    for bad in ["时间模式独立于其它筛选条件", "全部记录：跨月一屏到底",
+                "自定义范围：按起止日期过滤", "快捷段：按所选范围过滤",
+                "按月：跟随顶部 ‹ › 切月"]:
+        if bad in cf:
+            e.append("筛选面板 MUST NOT 再承载时间模式说明小字：" + bad)
 
     # ---- 5. 条件语义零改动锚点 ----
     for k in ['PickRow("标签"', 'PickRow("分类"', "TagFilterSheet(", "tagDao.active()",
@@ -121,7 +127,7 @@ def main():
             print("  - " + x)
         return 1
     print("check_filter_sheet_grid: PASS（统一行壳 / 无外框输入 / "
-          "三段两组界 / 月份说明归位 / 条件语义零回归 / 双 workflow）")
+          "三段两组界 / 说明归关于页（第 183 批翻转） / 条件语义零回归 / 双 workflow）")
     return 0
 
 

@@ -39,3 +39,10 @@
 
 ## 5. 归档（等使用者明确告知）
 - [ ] 5.1 合并 delta 回 specs + change 移入 `openspec/changes/archive/<日期>-polish-settings-grouping-and-filter-sheet/` + 校验 specs 已反映新行为
+
+## 第 183 批翻转留痕（本 change 仍活跃时发生）
+
+- [x] 口径翻转留痕：说明小字由「面板时间快捷段段末」改由关于页机制速查承载；
+  本 change 的 delta 正文与 Scenario 已当场修订、主 spec 同名 Requirement 正文整块替换、
+  `check_filter_sheet_grid.py` 断言同步翻转。依据活文档 §7.119 / §7.120，
+  归档时 MUST NOT 把旧契约写回主 spec。详见第 183 批 change 的 design.md。

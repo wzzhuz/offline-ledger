@@ -36,7 +36,9 @@ def main():
         if k not in row: e.append("RecordListRow 缺: " + k[:44])
     for k in ["fun RecordListRowCard(", "showDate: Boolean",
               "MonthRange.dateLabel", "TagChips(", "未分类",
-              "TextDecoration.LineThrough", "优惠 ", "手续费 "]:
+              "TextDecoration.LineThrough", "优惠 ", "手续费 ",
+              "type == RecordType.TRANSFER", " → ",
+              "val fromAccount = accountLabel(", "val toAccount = accountLabel("]:
         if k not in card: e.append("RecordListRowCard 缺: " + k[:44])
     for k in ["fun RecordListFooter(", "共 $totalCount 条",
               "上一页", "下一页", "pageSize"]:
@@ -103,6 +105,9 @@ def main():
         if "LIMIT 9999" in f: e.append("MUST NOT 全量加载")
     if "categoryName ?: \"转账\"" in card:
         e.append("无分类 MUST 显示「未分类」（第 167 批口径）")
+    # 第 183 批翻转：转账行 MUST 同时显示转出与转入账户（§7.119 当场修订 + 留痕）。
+    if "val account = accountLabel(row.fromAccountName" in card:
+        e.append("转账行 MUST NOT 退回只取转出账户的单一 account 写法")
     for wf in ["build.yml", "release.yml"]:
         if "check_record_list_pages.py" not in (WF / wf).read_text(encoding="utf-8"):
             e.append("workflow 未挂守护脚本: " + wf)

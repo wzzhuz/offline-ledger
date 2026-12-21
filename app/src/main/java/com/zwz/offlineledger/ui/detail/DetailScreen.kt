@@ -600,6 +600,10 @@ private fun buildFilterChips(
         )
     }
     filter.tagName?.let { out += FilterChipInfo(FilterField.TAG, "标签：#$it") }
+    // 第 183 批：跨字段关键词条件与既有 chip 同口径，可独立 ✕ 清除。
+    filter.keywordQuery?.let {
+        out += FilterChipInfo(FilterField.KEYWORD, "关键词：$it")
+    }
     if (filter.fromDate != null || filter.toDate != null) {
         val lo = filter.fromDate?.let { MonthRange.dateLabel(it) } ?: "不限"
         val hi = filter.toDate?.let { MonthRange.dateLabel(it) } ?: "不限"
