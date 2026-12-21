@@ -39,7 +39,7 @@
 ## 5. UI
 
 - [x] 5.1 `RecordEditorViewModel` / `RecordEditorDialog`：记一笔加「投资」，`setType` / `save` 的 `when` 分支补齐，加「本金」数字键盘输入
-- [ ] 5.2 `from/to` 账户按「投资账户 ↔ 资金账户」校验同币种；INVESTMENT 不带 `categoryId`
+- [x] 5.2 `from/to` 账户按「投资账户 ↔ 资金账户」校验同币种；INVESTMENT 不带 `categoryId`
 - [ ] 5.3 `RecordDetailPage` / `RecordListRowCard` / `RecordRowCard`：`signedAmount` / `amountColor` / 箭头 / 类型文案 / 「本金·已实现损益」补齐
 - [x] 5.4 账户编辑页 `settlementTail4` 维护入口（仅 INVESTMENT 账户可见），`cardLast4` 仍只作证券号码显示
 - [x] 5.5 4 Tab 骨架、主导航、虚拟账本切换器零改动核对
@@ -86,3 +86,12 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.165-release-75be1b73.apk`；指标制品名 `nsfalse` 证明真实上传（非未配置 Secret 的跳过），上传后 HEAD 校验通过。
 
 未勾选项说明（与上面 `[ ]` 对应）：3.3 的分类占比派生 / 3.5「投资损益」图例项、3.6 账户详情「累计收益」、4.4 逐行改本金（现为整体取消）、5.2 投资双方同币种校验、5.3 详情页「本金·已实现损益」、7.1 疑似匹配 SQL 断言补 INVESTMENT、7.4 BocStatementCodecTest 锁新 Δ_R、8.3 delta 合并回主 spec（归档由使用者明确指令触发）、9.1~9.6 真机验收。
+
+
+## 第 187 批留痕（v0.2.166，零改表）
+
+- 实现提交：`8083e3b` → `d74cdd5`；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。中途因 `AppFactsTest` 案例数断言与两处历史契约未同步而假红一次，已同步为 10 条案例。
+- 发版 run：`50822737931`（workflow_dispatch），全步骤 success，含「上传到坚果云」；指标制品 `nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.166-release-d74cdd55.apk`；SHA256 `e9f473a021cc090c7899e84bfe4ace7d64a392a18bc95a614df80a6aeaf04eff`。
+- 本批三点：① 投资表单首屏写明「大数字＝银行实际扣款 / 到账」，本金框改「投入 / 收回本金」并实时显示派生损益；② 编辑态回填 `principalExpr`，类型切到「投资」自动带出本金（＝原转账金额）、不带分类、双方同币种校验，历史转账与中行导入的投资行均可改；③ 关于页案例由 6 条补到 10 条（定期一本通 / 股票清仓 / 历史转账改成投资 / 借款与还款）。
+- 5.3 仍留 `[ ]`：列表主标题、类型文案、箭头与配色已补齐，详情页「本金·已实现损益」尚未展示（`RecordRow` 投影未带该列）。
