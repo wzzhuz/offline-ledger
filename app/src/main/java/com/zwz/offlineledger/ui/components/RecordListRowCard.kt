@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.zwz.offlineledger.core.accountLabel
+import com.zwz.offlineledger.core.accountPairLabel
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.data.model.RecordType
@@ -53,15 +53,12 @@ fun RecordListRowCard(
         val z = java.time.Instant.ofEpochMilli(row.timestamp).atZone(LedgerClock.zoneId)
         "%02d:%02d".format(z.hour, z.minute)
     }
-    // 第 183 批：转账态一眼见两个账户，免得对账还要点进详情（底层投影早含 toAccount）。
-    // 其它类型与缺一侧时 MUST 走原回退链，MUST NOT 显示「 → -」之类伪账户。
-    val fromAccount = accountLabel(row.fromAccountName, row.fromAccountLast4)
-    val toAccount = accountLabel(row.toAccountName, row.toAccountLast4)
-    val account = when {
-        type == RecordType.TRANSFER && fromAccount != null && toAccount != null ->
-            "$fromAccount → $toAccount"
-        else -> fromAccount ?: toAccount ?: "-"
-    }
+    // 第 184 批：两套行组件共用 accountPairLabel 单一出口；转账态一眼见两个账户。
+    val account = accountPairLabel(
+        type == RecordType.TRANSFER,
+        row.fromAccountName, row.fromAccountLast4,
+        row.toAccountName, row.toAccountLast4
+    )
     // 第 167 批：无分类 MUST 显示「未分类」，MUST NOT 混成「转账」。
     val category = row.categoryName ?: "未分类"
     val party = row.counterparty.takeIf { it.isNotBlank() }
@@ -126,12 +123,21 @@ fun RecordListRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            // 第 184 批：时间行与账户行分离。账户带卡号后四位较长，前面再压
+            // 10 位日期 + 时刻会被单行 Ellipsis 裁掉最想看的转入账户。
             Text(
                 text = (if (showDate) MonthRange.dateLabel(row.localDate) + " · " else "") +
-                    timeLabel + " · " + account,
+                    timeLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = account,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             TagChips(row.tagNames)

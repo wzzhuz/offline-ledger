@@ -18,6 +18,29 @@ fun accountLabel(name: String?, last4: String?): String? {
     return if (name.endsWith(suffix)) name else name + suffix
 }
 
+/**
+ * 第 184 批：流水行**账户显示的唯一组合出口**，纯 Kotlin 无 Compose 依赖。
+ * 第 106 批 `RecordRowCard`（明细 Tab / 账户详情内嵌）与第 168 批
+ * `RecordListRowCard`（统计独立页 / 账户全量页 / 账单周期明细页）MUST 共用这一份，
+ * MUST NOT 各自内联 `accountLabel(from) ?: accountLabel(to)` —— 第 183 批只改一处
+ * 导致「明细页的没改」就是这个分叉。
+ *
+ * 仅转账且两侧都在时拼 `转出 → 转入`；其余（含缺一侧、非转账）走原回退链，
+ * MUST NOT 出现 ` → -` 伪账户。卡号后缀仍由 [accountLabel] 唯一负责。
+ */
+fun accountPairLabel(
+    isTransfer: Boolean,
+    fromName: String?, fromLast4: String?,
+    toName: String?, toLast4: String?
+): String {
+    val from = accountLabel(fromName, fromLast4)
+    val to = accountLabel(toName, toLast4)
+    return when {
+        isTransfer && from != null && to != null -> "$from → $to"
+        else -> from ?: to ?: "-"
+    }
+}
+
 /** 与 [accountLabel] 严格互逆：把尾部的 ` (xxxx)` 后缀剥掉，得到纯名。 */
 fun stripAccountCardSuffix(name: String, last4: String?): String {
     if (last4.isNullOrBlank()) return name

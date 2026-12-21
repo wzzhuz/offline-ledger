@@ -5393,3 +5393,34 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
 - 步骤 3 提案提交 `3b733187832a55963a48e6373d26cf69893086ce` 的 CI `50731182829` 亦
   **success**：本批把当期活跃白名单与四件套同批推送，避免了第 182 批出现过的
   「白名单未登记导致中间态假红」
+
+## 第 184 批（v0.2.163）：转账行双账户补齐明细 Tab + 账户独占一行（零改表）
+
+- **反馈与根因**：「转账那个只有资产页改了，明细页的没有」——明细 Tab
+  （`DetailScreen.kt:241`）用第 106 批 `RecordRowCard`，第 183 批只改了第 168 批
+  `RecordListRowCard`，`check_transfer_pair_row.py` 也只读后者，属同一事实两处实现 +
+  静态脚本覆盖面不全；「账户名称加上卡号比较长，前面又是日期和时间，一行显示不全」——
+  `MonthRange.dateLabel()` 全宽 10 位 + `accountLabel()` 卡号后缀 + `maxLines = 1`
+  Ellipsis 恰好裁掉转入账户。
+- 范围（使用者「按推荐来」）：`core/AccountLabel.kt` 新增纯 Kotlin `accountPairLabel`，
+  两套行组件共用、删各自内联组合；行结构统一为「主标题 / secondary（分类·对方·备注，
+  一字不动）/ 时间行（`showDate` 前缀 + `timeLabel`，`maxLines = 1`）/ 账户行
+  （独占一行，`maxLines = 2` + Ellipsis）/ 标签」，`heightIn(min = 60.dp)` 不变。
+  **不做**第 168 批 §9 二期迁移，明细 Tab 继续用 `RecordRowCard`；
+  **不动** `RecordRow` / `DrillRow` / `RecordListRow` 投影、`pagedFiltered` SQL、
+  `accountLabel()` 与卡号后四位、金额与方向箭头口径、表结构（DB 仍 17）、
+  备份 / CSV / 快照格式、4 Tab 与主导航。使用者追问「分类改为和时间同一行呢」，
+  评估后否决（独立页会挤 / 拆散 secondary 同组语义 / 转账态冒 `· 未分类`），
+  分类留在 secondary。
+- **活跃 delta 当场翻转**：第 183 批 change 仍活跃，其 `specs/reporting-ui/spec.md`
+  的「转账流水行同时显示转出与转入账户」正文与两个 Scenario 已修订、加
+  「口径翻转留痕（第 184 批）」段，`design.md` 末尾补范围核查留痕（如实写明 design
+  本身未写「一起生效」那句）；主 spec 同名 Requirement 正文整块替换并加第 184 批
+  归档合并留痕段；活文档 §7.174 表格翻转；`check_transfer_pair_row.py` 由「只读公共
+  出口」翻转为「同时读两组件 + 共享函数文件」、`check_record_list_pages.py` 的第 183 批
+  锚点同步翻转且明细 Tab 零改动断言保留。依据 §7.119 / §7.120，归档时 MUST NOT
+  把主 spec 写回旧契约。
+- `AccountPairLabelTest` 纯 JVM 单测锁七种组合形态；`check_archive_state.py` 登记
+  第 184 批当期（保留第 183 批）、`version_contract.py` 与 `build.gradle.kts` 升 `0.2.163`；
+  新 change `polish-transfer-pair-row-detail-and-layout`，活文档 §7.175 记通用教训。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 184 批 6 项；CI 全绿不替代真机观感。

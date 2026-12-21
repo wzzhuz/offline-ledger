@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.zwz.offlineledger.core.accountLabel
+import com.zwz.offlineledger.core.accountPairLabel
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.data.local.dao.RecordRow
@@ -48,9 +48,13 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
         val z = java.time.Instant.ofEpochMilli(row.timestamp).atZone(LedgerClock.zoneId)
         "%02d:%02d".format(z.hour, z.minute)
     }
-    // 第 62 批：明细列表副行也带卡号。DAO 投影只给原值，组合走 accountLabel。
-    val account = accountLabel(row.fromAccountName, row.fromAccountLast4)
-        ?: accountLabel(row.toAccountName, row.toAccountLast4) ?: "-"
+    // 第 184 批：与独立页共用 accountPairLabel 单一出口，明细 Tab 零迁移
+    // （第 168 批 §9 二期前置条件「真机无回归」当前不成立）。
+    val account = accountPairLabel(
+        type == RecordType.TRANSFER,
+        row.fromAccountName, row.fromAccountLast4,
+        row.toAccountName, row.toAccountLast4
+    )
     val category = row.categoryName ?: "转账"
     val party = row.counterparty.takeIf { it.isNotBlank() }
     val desc = row.description.takeIf { it.isNotBlank() }
@@ -133,11 +137,20 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            // 第 184 批：时间行只承载时刻，账户独占一行、两行省略。
             Text(
-                text = timeLabel + " · " + account,
+                text = timeLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = LedgerColors.Neutral,
-                maxLines = 2
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = account,
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             // 第 75 批：标签 chips，与详情页共用同一份渲染。
             TagChips(row.tagNames)

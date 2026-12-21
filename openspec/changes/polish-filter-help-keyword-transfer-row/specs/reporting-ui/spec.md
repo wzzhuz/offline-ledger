@@ -94,37 +94,84 @@ MUST NOT 要求使用者先判断关键词填在哪个字段。
 
 ### Requirement: 转账流水行同时显示转出与转入账户
 
-流水列表公共行组件 SHALL 在 `TRANSFER` 类型时于第三行同时给出转出与转入账户，
-形如 `HH:mm · 转出账户 → 转入账户`；MUST NOT 只显示转出账户而要求点进详情页核对。
+两套流水行组件（`RecordRowCard` 明细 Tab / `RecordListRowCard` 独立页）SHALL 共用
+`core/AccountLabel.kt` 的 `accountPairLabel` 单一组合出口，在 `TRANSFER` 类型且两账户
+都在时于**账户行**给出 `转出账户 → 转入账户`；MUST NOT 只显示转出账户而要求点进详情页核对。
 
 - 两个账户名 SHALL 都走 `accountLabel()` 单一组合点（含卡号后四位口径），
   两账户都在时 SHALL 以 ` → ` 拼接；缺一侧时 SHALL 回退既有 `from ?: to ?: "-"` 链；
-- 其它类型（EXPENSE / INCOME / SETTLEMENT）SHALL 保持原账户回退链与第三行结构一字不动；
+- 其它类型（EXPENSE / INCOME / SETTLEMENT）SHALL 保持原账户回退链与行结构一字不动；
   方向箭头、accent、金额配色、主标题回退链、secondary、TagChips、划线原价、
   优惠手续费标签 MUST NOT 因本能力改变；
-- 本能力 SHALL 只改 `RecordListRowCard` 单一公共出口，`RecordListRow` 字段与
-  `pagedFiltered` 投影 MUST NOT 改动（二者早已携带 `toAccountName` / `toAccountLast4`）；
-- 第三行 SHALL 保持 `maxLines = 1` + `TextOverflow.Ellipsis` 与 `showDate` 前缀口径，
-  MUST NOT 新增第四行、MUST NOT 塞进 secondary 行、MUST NOT 撑高既有行高下限。
+- 本能力 SHALL 只改两套行组件与共享函数，`RecordListRow` / `RecordRow` / `DrillRow`
+  字段与 `pagedFiltered` 投影 MUST NOT 改动（二者早已携带
+  `toAccountName` / `toAccountLast4`）；明细 Tab SHALL 继续用 `RecordRowCard`，
+  MUST NOT 借机做第 168 批 §9 二期迁移；
+- **第 184 批翻转**：时间行与账户行分离。时间行 SHALL 只承载
+  `（showDate ? 日期 + " · " : ""）+ timeLabel`、`maxLines = 1` + `TextOverflow.Ellipsis`；
+  账户行 SHALL 独占一行、`maxLines = 2` + `TextOverflow.Ellipsis`；
+  `heightIn(min = 60.dp)` 与 ≥40dp 可点区不变，MUST NOT 把账户并回时间行 /
+  secondary 行、MUST NOT 用固定 `height` 裁切（见文末「口径翻转留痕」）。
 
 **理由**：使用者反馈「明细里面流水对应转账类型只显示了转测账户，没有显示转入账户，
-对账时候还要点进去详情查看」。核查确认数据与 SQL 投影早就齐了，纯粹是
-`RecordListRowCard` 的 `accountLabel(from) ?: accountLabel(to)` 把转入吞掉。
-第 168 批定的单一公共行出口让明细 Tab / 账户页 / 统计独立页 / 账单周期明细页一次生效。
+对账时候还要点进去详情查看」。核查确认数据与 SQL 投影早就齐了，纯粹是账户组合逻辑
+把转入吞掉。第 184 批装机后进一步反馈「转账那个只有资产页改了，明细页的没有」
+「账户名称加上卡号比较长，前面又是日期和时间，一行显示不全」：本条原以为
+「改第 168 批单一公共行出口一次，明细 Tab 一起生效」是错的（明细 Tab 仍用
+第 106 批 `RecordRowCard`），且单行 Ellipsis 会裁掉转入账户，故口径整体翻转。
 
-#### Scenario: 转账行一眼见两账户
+#### Scenario: 转账行一眼见两账户（第 184 批修订）
 - **GIVEN** 一笔 TRANSFER，转出「招行储蓄卡 (1122)」、转入「花呗」
 - **WHEN** 查看明细列表或任一使用公共行组件的独立页
-- **THEN** 第三行显示 `HH:mm · 招行储蓄卡 (1122) → 花呗`，无需点进详情
+- **THEN** 账户行显示 `招行储蓄卡 (1122) → 花呗`，无需点进详情；
+  时间行只 `HH:mm`（独立页 `2026-12-21 · 19:08`）
 - **AND** 方向箭头 `⇄`、金额与配色、主标题与标签行与既有口径一致
 
-#### Scenario: 其它类型零回归
+#### Scenario: 其它类型零回归（第 184 批修订）
 - **GIVEN** 一笔 EXPENSE，只有 `fromAccountId`
 - **WHEN** 渲染该行
-- **THEN** 第三行仍是 `HH:mm · 付款账户`，MUST NOT 出现 ` → ` 或占位「-」
-- **AND** 长账户名仍按既有单行省略，不新增行高
+- **THEN** 时间行 `HH:mm`、账户行只显示「付款账户」，MUST NOT 出现 ` → ` 或占位「-」
+- **AND** 长账户名按账户行两行省略，不新增行高下限
 
 #### Scenario: 缺一侧不崩
 - **GIVEN** 一笔 TRANSFER 的转入账户已被删除（`toAccountName == null`）
 - **WHEN** 渲染该行
 - **THEN** 走原回退链只显示转出账户，MUST NOT 显示 ` → -` 之类的伪账户
+
+---
+
+## 口径翻转留痕（第 184 批，2026-12-21）
+
+本条活跃 delta 原写「流水列表公共行组件 SHALL 在 `TRANSFER` 类型时于第三行同时给出
+转出与转入账户，形如 `HH:mm · 转出账户 → 转入账户`」「本能力 SHALL 只改
+`RecordListRowCard` 单一公共出口」「第三行 SHALL 保持 `maxLines = 1` + Ellipsis……
+MUST NOT 新增第四行、MUST NOT 塞进 secondary 行」，理由段还写「第 168 批定的单一
+公共行出口让明细 Tab / 账户页 / 统计独立页 / 账单周期明细页一次生效」。
+活文档 §7.174 表格亦写死「改第 168 批单一公共行出口一次，明细 Tab ……一起生效」。
+
+**结论是错误的**：明细 Tab（`DetailScreen.kt:241`）用的是第 106 批 `RecordRowCard`
+（第 168 批 `design.md` §6 明确「明细 Tab 本批零改动」、§9 登记二期迁移），
+`check_transfer_pair_row.py` 当时也只读 `RecordListRowCard`，于是「只改了资产页」
+没被任何断言拦住。使用者 v0.2.162 装机反馈「转账那个只有资产页改了，明细页的没有」
+「账户名称加上卡号比较长，前面又是日期和时间，一行显示不全」。
+
+- 被翻转的旧结论：账户组合只在 `RecordListRowCard` 内联、账户寄生第三行
+  `maxLines = 1` 且 MUST NOT 新增第四行；
+- 翻转后的单一真相入口：`core/AccountLabel.kt` 的 `accountPairLabel`，
+  两套行组件 MUST 共用；明细 Tab 继续用 `RecordRowCard`，**不做** §9 二期迁移
+  （其前置条件「真机无回归后再迁」当前恰恰不成立）；
+- 翻转后的行结构：时间行只承载 `showDate` 前缀 + `timeLabel`（`maxLines = 1`），
+  账户行独占一行（`maxLines = 2` + Ellipsis）；分类留在 `secondary` 行一字不动，
+  时间行 MUST NOT 混入分类（使用者追问「分类改为和时间同一行呢」，评估后否决：
+  独立页 ≈132dp 余量会挤、拆散同组语义、转账态冒 `· 未分类` 伪信息）；
+- 本条正文与两个 Scenario 已当场修订并标注「第 184 批修订」，
+  `openspec/specs/reporting-ui/spec.md` 同名 Requirement 正文整块替换，
+  活文档 §7.174 表格同步翻转；`check_transfer_pair_row.py` 由「只读公共出口」
+  翻转为「同时读两组件 + 共享函数文件」，`check_record_list_pages.py` 的第 183 批
+  锚点同步翻转、其「明细 Tab 本批 MUST 零改动」断言保留不动；
+- 新能力一律用新标题 ADDED（见 `polish-transfer-pair-row-detail-and-layout`），
+  MUST NOT 复用 MODIFIED 标题打架；`AccountPairLabelTest` 纯 JVM 单测锁组合形态。
+- 依据：活文档 §7.119「活跃 delta 撞 Requirement 必须当场修订 + 留痕」、
+  §7.120「当场修订正文 + 翻转静态断言 + 留痕」。归档时本条即翻转后口径，
+  MUST NOT 把主 spec 写回旧契约；本 change 的 `design.md` 末尾另有
+  「范围核查留痕」，如实说明 design 本身未写「一起生效」那句。
