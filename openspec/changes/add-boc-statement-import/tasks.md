@@ -131,5 +131,5 @@
       命中用 child.id、否则回退 `root.id`；MUST NOT 抛异常破坏单事务
 - [x] 12.6 `BocStatementCodecTest` 补 6 组纯 JVM 用例；`check_boc_import.py` 增补静态断言
 - [x] 12.7 升 `0.2.161`，活文档 / 真机清单 / project.md 留痕；真机新增项保持 `[ ]`
-- [ ] 12.8 push CI 全绿按 commit sha 逐文件比对 → release 出包 → 发版留痕回填
+- [x] 12.8 push CI 全绿按 commit sha 逐文件比对 → release 出包 → 发版留痕回填
 - [ ] 12.9 与 §7 / §11.2 真机组级确认合并后，change 才归档

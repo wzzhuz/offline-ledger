@@ -5461,3 +5461,19 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
   活文档 §7.176 记「分类推断是字段贯穿问题」「精确到二级 ≠ 每行都塞子分类」
   「命中不存在要回退不要整批拒」。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 185 批 6 项；CI 全绿不替代真机观感。
+### 第 185 批实测（v0.2.164，并入 `add-boc-statement-import` §12）
+
+代码 `f56be86d792a1ccafed4a0e877eb6a5829fd92eb` / push CI `50755818193` **success**
+（静态契约 + 含 6 组新增分类推断用例的纯 JVM 单测 / Debug APK / Release lintVital），
+一次转绿无修正 commit；release `50756624875` **success**（静态 / 单测 / R8 /
+签名核对 / 建 tag `v0.2.164` / Release 附件 / 坚果云上传步骤 success，metrics `nsfalse`）。
+包 `offline-ledger-v0.2.164-release-f56be86d.apk` **3,887,324 B**，
+SHA256 `e4073f0e6de05c3da04b0fd6d5a94a2b02a9de98546f2c4469a84a2a88e86679`；
+mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后口径）；
+坚果云 `/my-apps/offline-ledger-releases/` 下同名文件。
+基线说明：本批基于远端 `4db44db`（v0.2.163，第 184 批）三方合并，未覆盖第 182~184 批实现；
+版本顺延 0.2.164、批次号顺延第 185 批（远端第 182 批已被「数据页组界分级」占用）。
+零改表（DB 仍 17），从 `v0.2.163` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装。
+**真机未验**：`docs/真机验收待确认清单.md` 第 185 批 6 项仍留 `[ ]`，CI 全绿不替代。
+`add-boc-statement-import` 仍进行中，§11.2 / §12.9 组级确认后才归档。
+
