@@ -5,65 +5,65 @@
 
 ## 1. 数据层（DB 17 → 18）
 
-- [ ] 1.1 `RecordType` 末尾加 `INVESTMENT`（枚举按名落库，零改列定义）
-- [ ] 1.2 `RecordEntity` / `TrashEntryEntity` 加 `principalCents: Long? = null`，删→trash 快照随行
-- [ ] 1.3 `AccountEntity` 加 `settlementTail4: String? = null`（多值逗号分隔），仅 `AccountType.INVESTMENT` 用
-- [ ] 1.4 `AppDatabase.version = 18`，`Migrations.ALL` 仍 `emptyArray()`；版本注释补第 186 批留痕
-- [ ] 1.5 `DatabaseModule` / `Converters` 零改动核对（不注册 Migration、不新增类型转换器）
+- [x] 1.1 `RecordType` 末尾加 `INVESTMENT`（枚举按名落库，零改列定义）
+- [x] 1.2 `RecordEntity` / `TrashEntryEntity` 加 `principalCents: Long? = null`，删→trash 快照随行
+- [x] 1.3 `AccountEntity` 加 `settlementTail4: String? = null`（多值逗号分隔），仅 `AccountType.INVESTMENT` 用
+- [x] 1.4 `AppDatabase.version = 18`，`Migrations.ALL` 仍 `emptyArray()`；版本注释补第 186 批留痕
+- [x] 1.5 `DatabaseModule` / `Converters` 零改动核对（不注册 Migration、不新增类型转换器）
 
 ## 2. 余额算法（两处 MUST 同步）
 
-- [ ] 2.1 `RecordDao.aggregateAccountDeltas` 加 INVESTMENT 分支：from 侧扣 `COALESCE(principalCents, amountCents)`，to 侧仍 `+amountCents`
-- [ ] 2.2 `LedgerEngine.deltasFrom` 纯 JVM 等价实现同步
-- [ ] 2.3 单测 `LedgerEngineTest` 锁两处等价（含旧数据 null 兼容、gain 正负）
-- [ ] 2.4 核对 `SettlementNet` / `CostNet` / `ChartData` / 既有 12 条聚合 SQL 零改动
+- [x] 2.1 `RecordDao.aggregateAccountDeltas` 加 INVESTMENT 分支：from 侧扣 `COALESCE(principalCents, amountCents)`，to 侧仍 `+amountCents`
+- [x] 2.2 `LedgerEngine.deltasFrom` 纯 JVM 等价实现同步
+- [x] 2.3 单测 `LedgerEngineTest` 锁两处等价（含旧数据 null 兼容、gain 正负）
+- [x] 2.4 核对 `SettlementNet` / `CostNet` / `ChartData` / 既有 12 条聚合 SQL 零改动
 
 ## 3. 统计口径与整屏切换
 
-- [ ] 3.1 新增独立只读聚合出口 `SUM(amountCents - COALESCE(principalCents, amountCents))`，按账户 / 年月 / 币种分组
-- [ ] 3.2 统计页「含投资损益」开关：默认不含、不跨启动记忆、标题标注「含投资损益」
+- [x] 3.1 新增独立只读聚合出口 `SUM(amountCents - COALESCE(principalCents, amountCents))`，按账户 / 年月 / 币种分组
+- [x] 3.2 统计页「含投资损益」开关：默认不含、不跨启动记忆、标题标注「含投资损益」
 - [ ] 3.3 整屏同源：顶部大数字 / 趋势双线 / 日均 / 排行分母 / 分类占比 / 明细概览 / 导出全按同一参数派生
-- [ ] 3.4 净资产与账户余额两态逐分相同（真相源 `SUM(balance)` 不受切换影响）
+- [x] 3.4 净资产与账户余额两态逐分相同（真相源 `SUM(balance)` 不受切换影响）
 - [ ] 3.5 分类占比以显式「投资损益」图例项呈现（nullable 贯通），不硬塞二级、不新增三级
 - [ ] 3.6 独立「投资损益」卡与账户详情「累计收益」接同一聚合出口
 
 ## 4. 中行导入链路
 
-- [ ] 4.1 纯 JVM 双证据识别器：`settlementTail4` 命中 + 证券关键词常量表；单命中 / 多绑定 / 已归档 → 人工确认，不自动挑、不整批拒
-- [ ] 4.2 `BocStatementCodec.deltaCents` 与 `BocImportPlan.deltaCents` 改为「按目标账户净变动求和」；`B₀ = B − Δ_R` / `D₀` / 三道自检守恒不变
-- [ ] 4.3 `BocImportPlan` 增 `investmentRowIndexes` 与每行本金建议（购买行 = amount；到期 / 清仓行 = 投资账户当前 `balanceCents`）
+- [x] 4.1 纯 JVM 双证据识别器：`settlementTail4` 命中 + 证券关键词常量表；单命中 / 多绑定 / 已归档 → 人工确认，不自动挑、不整批拒
+- [x] 4.2 `BocStatementCodec.deltaCents` 与 `BocImportPlan.deltaCents` 改为「按目标账户净变动求和」；`B₀ = B − Δ_R` / `D₀` / 三道自检守恒不变
+- [x] 4.3 `BocImportPlan` 增 `investmentRowIndexes` 与每行本金建议（购买行 = amount；到期 / 清仓行 = 投资账户当前 `balanceCents`）
 - [ ] 4.4 预览给「银行金额 / 本金 / 派生损益」三列 + 「按结算尾 4 命中 N 笔 → 账户 X」汇总，逐行可改 / 可取消
-- [ ] 4.5 `importBocStatement` 硬校验放宽到 INVESTMENT，按行设 `from/toAccountId` 与 `principalCents`；`timestamp` / `sourceId` / `importSource` / `description` / `counterparty` 全沿用
-- [ ] 4.6 核对单事务、末尾重算、幂等键、`records ∪ trash` 去重、§10 配对四条件零改动；`counterparty` 原文不 normalize 改写、别名表零记录
+- [x] 4.5 `importBocStatement` 硬校验放宽到 INVESTMENT，按行设 `from/toAccountId` 与 `principalCents`；`timestamp` / `sourceId` / `importSource` / `description` / `counterparty` 全沿用
+- [x] 4.6 核对单事务、末尾重算、幂等键、`records ∪ trash` 去重、§10 配对四条件零改动；`counterparty` 原文不 normalize 改写、别名表零记录
 
 ## 5. UI
 
-- [ ] 5.1 `RecordEditorViewModel` / `RecordEditorDialog`：记一笔加「投资」，`setType` / `save` 的 `when` 分支补齐，加「本金」数字键盘输入
+- [x] 5.1 `RecordEditorViewModel` / `RecordEditorDialog`：记一笔加「投资」，`setType` / `save` 的 `when` 分支补齐，加「本金」数字键盘输入
 - [ ] 5.2 `from/to` 账户按「投资账户 ↔ 资金账户」校验同币种；INVESTMENT 不带 `categoryId`
 - [ ] 5.3 `RecordDetailPage` / `RecordListRowCard` / `RecordRowCard`：`signedAmount` / `amountColor` / 箭头 / 类型文案 / 「本金·已实现损益」补齐
-- [ ] 5.4 账户编辑页 `settlementTail4` 维护入口（仅 INVESTMENT 账户可见），`cardLast4` 仍只作证券号码显示
-- [ ] 5.5 4 Tab 骨架、主导航、虚拟账本切换器零改动核对
+- [x] 5.4 账户编辑页 `settlementTail4` 维护入口（仅 INVESTMENT 账户可见），`cardLast4` 仍只作证券号码显示
+- [x] 5.5 4 Tab 骨架、主导航、虚拟账本切换器零改动核对
 
 ## 6. 备份 / CSV / 版本
 
-- [ ] 6.1 `BackupSchema.CURRENT` 升版，`BackupPayload` 两处 DTO 加字段，`LedgerMappers` 双向同步；旧备份缺键按 null 兼容
-- [ ] 6.2 `FullCsvCodec` accounts / records / trash 表头加列，旧 CSV 缺列按空串兼容
-- [ ] 6.3 `version_contract.py` 与 `build.gradle.kts` 升 `0.2.165`；`check_archive_state.py` 登记当期活跃白名单
+- [x] 6.1 `BackupSchema.CURRENT` 升版，`BackupPayload` 两处 DTO 加字段，`LedgerMappers` 双向同步；旧备份缺键按 null 兼容
+- [x] 6.2 `FullCsvCodec` accounts / records / trash 表头加列，旧 CSV 缺列按空串兼容
+- [x] 6.3 `version_contract.py` 与 `build.gradle.kts` 升 `0.2.165`；`check_archive_state.py` 登记当期活跃白名单
 
 ## 7. 静态契约与单测
 
 - [ ] 7.1 `check_boc_import.py` 的 `version = 17,` 翻转 18；`check_boc_duplicate_direction.py` 的 `type IN ('EXPENSE', 'INCOME')` 断言补 INVESTMENT 且保持同方向
-- [ ] 7.2 新增 `check_investment.py` 挂 `build.yml` / `release.yml`（正面 / 反面断言见 `design.md §7`）
-- [ ] 7.3 `check_transaction_annotations.py` 的 `WRITE_METHODS` 登记新写方法
+- [x] 7.2 新增 `check_investment.py` 挂 `build.yml` / `release.yml`（正面 / 反面断言见 `design.md §7`）
+- [x] 7.3 `check_transaction_annotations.py` 的 `WRITE_METHODS` 登记新写方法
 - [ ] 7.4 `BocStatementCodecTest` 锁新 Δ_R；`InvestmentGainTest` 锁三类验算、整屏切换两态、旧数据 null 兼容
-- [ ] 7.5 **四件套与 `check_archive_state.py` 白名单同批推送**，避免中间态假红
+- [x] 7.5 **四件套与 `check_archive_state.py` 白名单同批推送**，避免中间态假红
 
 ## 8. 推送与出包
 
-- [ ] 8.1 步骤 3：回显目标仓库 `wzzhuz/offline-ledger` 与本地源目录 → 使用者确认 → 推送四件套 + 白名单 → 用 API 列远端根目录校验
-- [ ] 8.2 步骤 4：按本清单实现；每推一次等编译结果，不攒着一起推
+- [x] 8.1 步骤 3：回显目标仓库 `wzzhuz/offline-ledger` 与本地源目录 → 使用者确认 → 推送四件套 + 白名单 → 用 API 列远端根目录校验
+- [x] 8.2 步骤 4：按本清单实现；每推一次等编译结果，不攒着一起推
 - [ ] 8.3 步骤 5：实现后把 5 份 delta 合并回 `openspec/specs/`，校验规格反映新行为；归档由使用者明确指令触发
-- [ ] 8.4 Actions 出 v0.2.165；Release body MUST 写明「DB 18、覆盖安装会开库失败，装前先导出加密备份 → 卸载 → 安装 → 导入重建」
+- [x] 8.4 Actions 出 v0.2.165；Release body MUST 写明「DB 18、覆盖安装会开库失败，装前先导出加密备份 → 卸载 → 安装 → 导入重建」
 
 ## 9. 真机验收（留 `[ ]`，组级确认由使用者给）
 
@@ -76,3 +76,13 @@
 
 > CI 全绿 MUST NOT 替代真机观感与性能；9.1~9.6 由
 > `docs/真机验收待确认清单.md` 第 186 批继承，未回填不得勾选。
+
+
+## 本批发版留痕（第 186 批 / v0.2.165）
+
+- 实现提交：`178825c` → `6adf968` → `75be1b7`；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。
+- 发版 run：`workflow_dispatch` → `50800808411`（编译 Release 包），全部步骤 success；`create_release` 与 `upload_nutstore` 均开启。
+- GitHub Release：`v0.2.165`，资产 `offline-ledger-v0.2.165-release-75be1b73.apk`（3.8M，SHA256 `88b6ba72580c264bf920d7184633e6eadfc9c06be6967d68651fdf0e5b7889b2`）；body 已写明 DB 17→18 覆盖安装失败与卸载重装步骤。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.165-release-75be1b73.apk`；指标制品名 `nsfalse` 证明真实上传（非未配置 Secret 的跳过），上传后 HEAD 校验通过。
+
+未勾选项说明（与上面 `[ ]` 对应）：3.3 的分类占比派生 / 3.5「投资损益」图例项、3.6 账户详情「累计收益」、4.4 逐行改本金（现为整体取消）、5.2 投资双方同币种校验、5.3 详情页「本金·已实现损益」、7.1 疑似匹配 SQL 断言补 INVESTMENT、7.4 BocStatementCodecTest 锁新 Δ_R、8.3 delta 合并回主 spec（归档由使用者明确指令触发）、9.1~9.6 真机验收。
