@@ -55,6 +55,7 @@ def main():
     # 第 174 批 add-billing-net-summary 为当期新建（诊断卡表格化 + 本期消费净额简化口径，零改表）。
     # 第 175 批 add-recent-counterparty-candidates 为当期新建（收款方候选最近使用倒序 + 可隐藏，零改表）。
     # 第 176 批 polish-import-result-feedback 为当期新建（结果反馈收口，零改表）。
+    # 第 186 批 add-investment-transactions 为当期新建（投资类交易与形态账户，DB 18 改表）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
@@ -87,6 +88,8 @@ def main():
             "第 183 批当期（时间说明归关于页 + 跨字段关键词 + 转账行双账户，零改表）",
         "polish-transfer-pair-row-detail-and-layout":
             "第 184 批当期（转账行双账户补齐明细 Tab + 账户独占一行，零改表）",
+        "add-investment-transactions":
+            "第 186 批当期（投资类交易与形态账户 + 含投资损益整屏切换，DB 18 改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
