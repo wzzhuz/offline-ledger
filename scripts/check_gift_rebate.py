@@ -114,10 +114,10 @@ def main():
     for name, text, key in [
         ("AppFacts", facts, '"储值卡返红包怎么记" to'),
         ("AppFacts", facts, "统计支出 1020"),
-        ("AppFactsTest", facts_test, "assertEquals(6, AppFacts.CASE_STUDIES.size)"),
+        ("AppFactsTest", facts_test, "assertEquals(10, AppFacts.CASE_STUDIES.size)"),
         ("AppFactsTest", facts_test, "giftRebateCaseIsShortAndConcrete"),
         ("check_about_and_launcher.py", about, '"储值卡返红包怎么记"'),
-        ("check_wallet_offset.py", wallet, "assertEquals(6, AppFacts.CASE_STUDIES.size)"),
+        ("check_wallet_offset.py", wallet, "assertEquals(10, AppFacts.CASE_STUDIES.size)"),
         ("AppDatabase", db, "version = 18,"),
     ]:
         if key not in text:

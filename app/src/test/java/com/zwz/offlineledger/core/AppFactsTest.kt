@@ -25,7 +25,7 @@ class AppFactsTest {
         val m = AppFacts.MECHANISMS.first { it.first == "分类生效顺序" }
         assertTrue(m.second.startsWith(AppFacts.CATEGORY_PRIORITY))
         assertEquals(11, AppFacts.MECHANISMS.size)
-        assertEquals(6, AppFacts.CASE_STUDIES.size)
+        assertEquals(10, AppFacts.CASE_STUDIES.size)
         assertEquals(6, AppFacts.FAQS.size)
         assertTrue(AppFacts.MECHANISMS.none { it.first == "中奖返款怎么记" })
         assertTrue(AppFacts.MECHANISMS.none { it.first == "余额调整怎么用" })
@@ -79,7 +79,9 @@ class AppFactsTest {
             listOf(
                 "中奖返款怎么记", "报销 / 退款怎么记",
                 "刷卡金返还怎么记", "立减金怎么记",
-                "储值卡返红包怎么记", "余额调整怎么用"
+                "储值卡返红包怎么记", "定期一本通怎么记",
+                "股票清仓怎么记", "历史转账改成投资",
+                "借款与还款怎么记", "余额调整怎么用"
             ),
             titles
         )
@@ -97,7 +99,24 @@ class AppFactsTest {
         }
         assertShortLines(refund.second, 6..9)
 
-        // 三条都 MUST NOT 承载设计口径
+        // 第 187 批：投资类案例短行与关键数字
+        val boc = AppFacts.CASE_STUDIES.first { it.first == "定期一本通怎么记" }
+        for (k in listOf("买定期 50000", "到期 50500", "结算卡尾 4",
+                         "银行两笔 = 账本两笔", "净资产 +500")) {
+            assertTrue("定期案例缺 " + k, boc.second.contains(k))
+        }
+        assertShortLines(boc.second, 6..12)
+        val stock = AppFacts.CASE_STUDIES.first { it.first == "股票清仓怎么记" }
+        for (k in listOf("清仓转回银行卡 108000", "已实现损益 +8000",
+                         "股票账户归 0", "−8000")) {
+            assertTrue("股票案例缺 " + k, stock.second.contains(k))
+        }
+        val edit = AppFacts.CASE_STUDIES.first { it.first == "历史转账改成投资" }
+        assertTrue(edit.second.contains("本金自动带出"))
+        val loan = AppFacts.CASE_STUDIES.first { it.first == "借款与还款怎么记" }
+        assertTrue(loan.second.contains("台账:借款往来"))
+
+        // 全部案例都 MUST NOT 承载设计口径
         AppFacts.CASE_STUDIES.forEach { (_, body) ->
             assertFalse(body.contains("deduction"))
             assertFalse(body.contains("hasAnchorSnapshot"))

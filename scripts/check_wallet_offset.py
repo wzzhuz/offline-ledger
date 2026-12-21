@@ -122,9 +122,9 @@ def main():
     for k in ["立减金怎么记", "统计车险开销 4000", "余额逐笔自动减"]:
         if k not in facts:
             e.append("AppFacts 缺立减金案例锚点：" + k)
-    # 第 163 批：关于页新增第 6 条案例（储值卡返红包），断言同步 5→6。
-    if "assertEquals(6, AppFacts.CASE_STUDIES.size)" not in test:
-        e.append("AppFactsTest 案例数 MUST 为 6")
+    # 第 163 批新增第 6 条（储值卡返红包）；第 187 批再补 4 条投资案例 → 10。
+    if "assertEquals(10, AppFacts.CASE_STUDIES.size)" not in test:
+        e.append("AppFactsTest 案例数 MUST 为 10")
     if "walletOffsetCaseIsShortAndConcrete" not in test:
         e.append("AppFactsTest 缺立减金案例断言")
     if "paymentGroupId" not in spec or "按原价计支出" not in spec_text(
