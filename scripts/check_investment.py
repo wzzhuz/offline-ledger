@@ -155,6 +155,24 @@ def main():
     if "settlementTail4" not in avm or "principalCents" not in merge:
         e.append("落库 / 合并出口缺新列")
 
+
+    # ---- 正面：第 187 批 歧义消除 / 历史转账改投资 / 关于页案例 ----
+    editor = C(main_rel + "ui/record/RecordEditorViewModel.kt")
+    dialog = C(main_rel + "ui/record/RecordEditorDialog.kt")
+    facts = C(main_rel + "core/AppFacts.kt")
+    for k in ["principalExpr = r.principalCents", "principalExpr = if (t == RecordType.INVESTMENT)",
+              "投资双方币种必须一致", "RecordType.INVESTMENT) null"]:
+        if k not in editor:
+            e.append("历史转账改投资缺接线：" + k)
+    for k in ["下面这个大数字＝银行实际扣款 / 到账金额", "投入 / 收回本金",
+              "已实现损益＝金额 − 本金", "fun gainLabel"]:
+        if k not in dialog:
+            e.append("金额/本金去歧义缺锚点：" + k)
+    for k in ["定期一本通怎么记", "股票清仓怎么记", "历史转账改成投资",
+              "借款与还款怎么记"]:
+        if k not in facts:
+            e.append("关于页缺投资案例：" + k)
+
     if not gradle_matches():
         e.append("gradle 与 version_contract 版本号不一致")
 

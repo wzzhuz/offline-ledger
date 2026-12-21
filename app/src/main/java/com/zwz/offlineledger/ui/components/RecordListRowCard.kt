@@ -65,6 +65,7 @@ fun RecordListRowCard(
     val desc = row.description.takeIf { it.isNotBlank() }
     val primary = when {
         type == RecordType.TRANSFER -> "转账"
+        type == RecordType.INVESTMENT -> "投资"
         desc != null -> desc
         party != null -> party
         else -> category

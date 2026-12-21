@@ -290,7 +290,12 @@ class RecordEditorViewModel(
                         // 第 128 批：分享 / 剪贴板 / CSV / FF3 来的两列回填进编辑态，
                         // 否则「只改分类、直接保存」会把它们整行写成 null。
                         importSource = r.importSource.orEmpty(),
-                        sourceId = r.sourceId.orEmpty()
+                        sourceId = r.sourceId.orEmpty(),
+                        // 第 187 批：编辑态回填本金，否则「只改备注 / 分类」
+                        // 会把已有 INVESTMENT 本金快照抹成 null。
+                        principalExpr = r.principalCents?.let {
+                            Cents(it).toYuanString()
+                        } ?: ""
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -348,8 +353,11 @@ class RecordEditorViewModel(
         }
         _state.value = s.copy(
             type = t,
-            categoryId = if (t == RecordType.TRANSFER) null
+            // 第 187 批：投资不带分类；从历史转账改成投资时本金默认等于
+            // 银行金额（转账金额），保存即得 gain=0、余额逐分不变。
+            categoryId = if (t == RecordType.TRANSFER || t == RecordType.INVESTMENT) null
             else (current ?: visible.firstOrNull()),
+            principalExpr = if (t == RecordType.INVESTMENT) s.amountExpr else "",
             expandedRootId = null,
             fromAccountId = s.fromAccountId ?: defaultAcc,
             toAccountId = s.toAccountId ?: defaultAcc,
@@ -665,7 +673,13 @@ class RecordEditorViewModel(
             RecordType.SETTLEMENT -> "报销 / 退款请从明细页对原支出发起"
             RecordType.INVESTMENT -> when {
                 s.fromAccountId == null || s.toAccountId == null -> "请选择投资账户与资金账户"
-                else -> null
+                s.fromAccountId == s.toAccountId -> "投资账户与资金账户不能相同"
+                else -> {
+                    val fc = s.fromAccountId?.let { accountDao.byId(it) }?.currencyCode
+                    val tc = s.toAccountId?.let { accountDao.byId(it) }?.currencyCode
+                    if (fc != null && tc != null && fc != tc)
+                        "投资双方币种必须一致（$fc → $tc）" else null
+                }
             }
         }
         if (accountError != null) return accountError
@@ -688,7 +702,7 @@ class RecordEditorViewModel(
                 return "分类与收支类型不一致，请重新选择"
             }
         }
-        val rootId = if (s.type == RecordType.TRANSFER) null
+        val rootId = if (s.type == RecordType.TRANSFER || s.type == RecordType.INVESTMENT) null
         else s.categoryId?.let { id ->
             val map: Map<Long, LedgerCategory> = categoryDao.all().associate {
                 it.id to LedgerCategory(it.id, it.name, it.type, it.parentId, it.level)
@@ -719,7 +733,8 @@ class RecordEditorViewModel(
             id = editingId ?: 0L,
             type = s.type,
             amountCents = amountCents,
-            categoryId = if (s.type == RecordType.TRANSFER) null else s.categoryId,
+            categoryId = if (s.type == RecordType.TRANSFER || s.type == RecordType.INVESTMENT) null
+            else s.categoryId,
             rootCategoryId = rootId,
             fromAccountId = if (s.type == RecordType.INCOME) null else s.fromAccountId,
             toAccountId = if (s.type == RecordType.EXPENSE) null else s.toAccountId,

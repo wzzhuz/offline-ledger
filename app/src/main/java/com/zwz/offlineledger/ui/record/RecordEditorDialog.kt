@@ -219,6 +219,15 @@ fun RecordEditorDialog(
         }
     }
 
+                    // 第 187 批：投资态把「金额」与「本金」的差别写在首屏，
+                    // 免得两个数字框并排时不知道该填哪个。
+                    if (state.type == RecordType.INVESTMENT) {
+                        Text(
+                            text = "下面这个大数字＝银行实际扣款 / 到账金额",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
+                    }
                     Text(
                         text = if (state.amountExpr.isBlank()) "0.00" else state.amountExpr,
                         style = MaterialTheme.typography.displaySmall,
@@ -226,11 +235,11 @@ fun RecordEditorDialog(
                     )
                     // 第 186 批：投资类型的本金快照输入；金额仍是银行实际发生额。
                     if (state.type == RecordType.INVESTMENT) {
-                        FormRow("本金") {
+                        FormRow("投入 / 收回本金") {
                             OutlinedTextField(
                                 value = state.principalExpr,
                                 onValueChange = { vm.setPrincipalExpr(it) },
-                                placeholder = { Text("投入 / 回收的本金（元）") },
+                                placeholder = { Text("这笔钱的本金，与金额相等＝无损益") },
                                 textStyle = MaterialTheme.typography.bodyMedium,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
@@ -240,6 +249,13 @@ fun RecordEditorDialog(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                             )
                         }
+                        Text(
+                            text = "已实现损益＝金额 − 本金：" + gainLabel(
+                                state.amountExpr, state.principalExpr
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
                     }
 
                     // 日期时间本就是一行无标签小字，不算低频项，保留首屏（基线明文）。
@@ -501,6 +517,23 @@ fun RecordEditorDialog(
             onSelect = { id, root -> vm.selectCategory(id, root) },
             onDismiss = { showAllCategories = false }
         )
+    }
+}
+
+/** 第 187 批：投资表单实时派生「金额 − 本金」，只做展示、不写库。 */
+private fun gainLabel(amountExpr: String, principalExpr: String): String {
+    fun yuan(s: String) = try {
+        java.math.BigDecimal(s)
+    } catch (e: Exception) {
+        java.math.BigDecimal.ZERO
+    }
+    val g = yuan(amountExpr).subtract(yuan(principalExpr))
+        .setScale(2, java.math.RoundingMode.HALF_UP)
+    val plain = g.toPlainString()
+    return when {
+        g.signum() > 0 -> "+" + plain + " 元（盈利）"
+        g.signum() < 0 -> plain + " 元（亏损）"
+        else -> "0.00 元"
     }
 }
 

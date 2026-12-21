@@ -62,6 +62,7 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
     // 超市可写「牛奶鸡蛋」，餐饮只看「肯德基」零额外输入，FF3 占位对方退到副行。
     val primary = when {
         type == RecordType.TRANSFER -> "转账"
+        type == RecordType.INVESTMENT -> "投资"
         desc != null -> desc
         party != null -> party
         else -> category
