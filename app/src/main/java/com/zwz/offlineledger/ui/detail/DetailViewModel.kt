@@ -441,6 +441,10 @@ class DetailViewModel(
         viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
     }
 
+    /** 第 188 批：买入行反查到期行，详情页双向互链。 */
+    suspend fun investmentExitsFor(id: Long): List<com.zwz.offlineledger.data.local.dao.InvestmentExitRow> =
+        recordDao.investmentExitsForBuy(id)
+
     /** 第 150 批：同一原支出最多一条返款；无则 null，供详情页决定入口是否可见。 */
     suspend fun prizeReturnSummary(id: Long): PrizeReturnSummary? {
         val r = recordDao.prizeReturnFor(id) ?: return null

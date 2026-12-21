@@ -45,8 +45,16 @@ data class EditorState(
     val description: String = "",
     /** 第 67 批：附加金额输入（元字符串）。支出/收入=优惠，转账=手续费。 */
     val extraExpr: String = "",
-    /** 第 186 批：仅 INVESTMENT 有意义；本金（元字符串），保存时解析成分。 */
-    val principalExpr: String = "",
+    /** 第 188 批：投资「到期 / 清仓结算」勾选；false＝部分转回。 */
+    val settleInvestment: Boolean = false,
+    /** 第 188 批：到期行显式关联买入行 id；null＝股票账户级。 */
+    val linkedInvestmentId: Long? = null,
+    /** 第 188 批：被关联买入行的本金（分），选候选时带出，避免再读库。 */
+    val linkedInvestmentPrincipalCents: Long? = null,
+    /** 第 188 批：可关联的买入行候选。 */
+    val investmentBuyCandidates: List<InvestmentBuyCandidateRow> = emptyList(),
+    /** 第 188 批：只读推导结果，MUST NOT 由用户手填。 */
+    val investmentPrincipalCents: Long? = null
     /** 仅转账：true=转账优惠（落库为负 fee），false=手续费（正 fee）。 */
     val extraAsDiscount: Boolean = false,
     /** 第 75 批：一笔可挂多个标签，按名存储、保存时整体替换关联。 */
@@ -244,10 +252,10 @@ class RecordEditorViewModel(
                     loaded = true
                 )
                 // 第 92 批：预填与整体赋值在同一次赋值里完成，杜绝异步覆盖。
-                _state.value = applyPresetTo(
+                _state.value = derive(applyPresetTo(
                     base, c, presetType, presetTagNames,
                     presetExcludeFromStats, presetCategoryId
-                )
+                ))
             } else {
                 val r = recordDao.byId(recordId)
                 if (r == null) {
@@ -291,11 +299,11 @@ class RecordEditorViewModel(
                         // 否则「只改分类、直接保存」会把它们整行写成 null。
                         importSource = r.importSource.orEmpty(),
                         sourceId = r.sourceId.orEmpty(),
-                        // 第 187 批：编辑态回填本金，否则「只改备注 / 分类」
-                        // 会把已有 INVESTMENT 本金快照抹成 null。
-                        principalExpr = r.principalCents?.let {
-                            Cents(it).toYuanString()
-                        } ?: ""
+                        // 第 188 批：本金不手填，编辑态按行内值推导结算开关；
+                        // MUST NOT 重取账户当前余额（余额早已含本行影响）。
+                        settleInvestment = r.type == RecordType.INVESTMENT &&
+                            r.principalCents != null && r.principalCents != r.amountCents,
+                        linkedInvestmentId = r.linkedInvestmentId
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -307,6 +315,24 @@ class RecordEditorViewModel(
                         ),
                         _hiddenCounterparties.value
                     )
+                    // 第 188 批：编辑态结算前余额 = 账户余额 + 本行原本金。
+                    val iacc = if (r.type == RecordType.INVESTMENT)
+                        _accounts.value.firstOrNull {
+                            (it.id == r.fromAccountId || it.id == r.toAccountId) &&
+                                it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+                        } else null
+                    editingOriginalFromInvestment = iacc != null && r.fromAccountId == iacc.id
+                    editingOriginalPrincipalCents = r.principalCents
+                    if (r.linkedInvestmentId != null) {
+                        _state.value = derive(_state.value.copy(
+                            linkedInvestmentPrincipalCents = withContext(Dispatchers.IO) {
+                                recordDao.principalOf(r.linkedInvestmentId!!)
+                            }
+                        ))
+                    } else {
+                        _state.value = derive(_state.value)
+                    }
+                    refreshInvestmentCandidates()
                 }
             }
         }
@@ -334,13 +360,6 @@ class RecordEditorViewModel(
     }
 
     /** 阶段 8：切换收支类型时 MUST 重置分类，禁止支出保留收入分类。 */
-    /** 第 186 批：本金输入只允许数字与小数点。 */
-    fun setPrincipalExpr(v: String) {
-        _state.value = _state.value.copy(
-            principalExpr = v.filter { it.isDigit() || it == '.' }
-        )
-    }
-
     fun setType(t: RecordType) {
         val s = _state.value
         val defaultAcc = lastAccountId ?: s.fromAccountId ?: s.toAccountId
@@ -351,20 +370,24 @@ class RecordEditorViewModel(
             val c = _categories.value.firstOrNull { it.id == id }
             if (c != null && !c.isArchived && c.type == t) id else null
         }
-        _state.value = s.copy(
+        _state.value = derive(s.copy(
             type = t,
             // 第 187 批：投资不带分类；从历史转账改成投资时本金默认等于
             // 银行金额（转账金额），保存即得 gain=0、余额逐分不变。
             categoryId = if (t == RecordType.TRANSFER || t == RecordType.INVESTMENT) null
             else (current ?: visible.firstOrNull()),
-            principalExpr = if (t == RecordType.INVESTMENT) s.amountExpr else "",
+            settleInvestment = if (t == RecordType.INVESTMENT) s.settleInvestment else false,
+            linkedInvestmentId = if (t == RecordType.INVESTMENT) s.linkedInvestmentId else null,
+            linkedInvestmentPrincipalCents = if (t == RecordType.INVESTMENT)
+                s.linkedInvestmentPrincipalCents else null,
             expandedRootId = null,
             fromAccountId = s.fromAccountId ?: defaultAcc,
             toAccountId = s.toAccountId ?: defaultAcc,
             // 切换类型时附加金额语义会变（优惠 ↔ 手续费），清空避免串味。
             extraExpr = "",
             extraAsDiscount = false
-        )
+        ))
+        if (t == RecordType.INVESTMENT || s.type == RecordType.INVESTMENT) refreshInvestmentCandidates()
         // 切收支类型后重新按对方推断，避免沿用上一类型的一级兜底。
         _state.value.counterparty.trim().takeIf { it.isNotBlank() }
             ?.let { inferCategoryFor(it) }
@@ -378,7 +401,7 @@ class RecordEditorViewModel(
             "⌫" -> if (cur.isEmpty()) "" else cur.dropLast(1)
             else -> cur + key
         }
-        _state.value = _state.value.copy(amountExpr = next)
+        _state.value = derive(_state.value.copy(amountExpr = next))
     }
 
     /**
@@ -405,12 +428,14 @@ class RecordEditorViewModel(
 
     fun setFromAccount(id: Long) {
         lastAccountId = id
-        _state.value = _state.value.copy(fromAccountId = id)
+        _state.value = derive(_state.value.copy(fromAccountId = id))
+        refreshInvestmentCandidates()
     }
 
     fun setToAccount(id: Long) {
         lastAccountId = id
-        _state.value = _state.value.copy(toAccountId = id)
+        _state.value = derive(_state.value.copy(toAccountId = id))
+        refreshInvestmentCandidates()
     }
 
     fun shiftDay(days: Int) {
@@ -563,6 +588,68 @@ class RecordEditorViewModel(
     }
 
     /** 返回 null 表示保存成功，否则返回可直接展示给用户的错误文案。 */
+    /** 第 188 批：编辑态原行若是转出投资行，结算前余额要把它的本金加回去。 */
+    private var editingOriginalFromInvestment = false
+    private var editingOriginalPrincipalCents: Long? = null
+
+    /** 第 188 批：本金推导唯一出口，纯内存同步，UI 只读展示与 save 同值。 */
+    private fun derive(s: EditorState): EditorState {
+        if (s.type != RecordType.INVESTMENT) return s.copy(
+            investmentPrincipalCents = null
+        )
+        val acc = investmentAccountOf(s)
+        val amount = try {
+            Cents.fromYuan(s.amountExpr.trim()).value
+        } catch (e: IllegalArgumentException) { 0L }
+        if (acc == null) return s.copy(investmentPrincipalCents = null)
+        val isBuy = s.toAccountId == acc.id
+        val before = acc.balanceCents +
+            (if (editingOriginalFromInvestment) editingOriginalPrincipalCents ?: 0L else 0L)
+        val principal = when {
+            isBuy -> amount
+            !s.settleInvestment -> amount
+            s.linkedInvestmentPrincipalCents != null -> s.linkedInvestmentPrincipalCents
+            else -> before
+        }
+        return s.copy(investmentPrincipalCents = principal)
+    }
+
+    private fun investmentAccountOf(s: EditorState): com.zwz.offlineledger.data.local.entity.AccountEntity? =
+        _accounts.value.firstOrNull {
+            (it.id == s.fromAccountId || it.id == s.toAccountId) &&
+                it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+        }
+
+    /** 第 188 批：候选只在投资态、按当前投资账户刷新；编辑态排除自身。 */
+    private fun refreshInvestmentCandidates() {
+        val s = _state.value
+        val acc = if (s.type == RecordType.INVESTMENT) investmentAccountOf(s) else null
+        viewModelScope.launch {
+            val list = if (acc == null) emptyList() else withContext(Dispatchers.IO) {
+                recordDao.investmentBuyCandidates(acc.id, editingId)
+            }
+            _state.value = derive(_state.value.copy(investmentBuyCandidates = list))
+        }
+    }
+
+    /** 第 188 批：结算勾选入口。 */
+    fun setSettleInvestment(v: Boolean) {
+        _state.value = derive(_state.value.copy(
+            settleInvestment = v,
+            linkedInvestmentId = if (v) _state.value.linkedInvestmentId else null,
+            linkedInvestmentPrincipalCents = if (v) _state.value.linkedInvestmentPrincipalCents else null
+        ))
+    }
+
+    /** 第 188 批：显式关联买入行；MUST NOT firstOrNull 自动挑。 */
+    fun selectLinkedInvestment(id: Long?) {
+        val p = if (id == null) null else
+            _state.value.investmentBuyCandidates.firstOrNull { it.id == id }?.amountCents
+        _state.value = derive(_state.value.copy(
+            linkedInvestmentId = id, linkedInvestmentPrincipalCents = p
+        ))
+    }
+
     suspend fun save(): String? {
         // 第 6 批：模板全字段可选，未指定账户用「默认账户 / 常用首个」兜底，
         // 保证流水永远挂在账户上，余额联动与重算才有意义。
@@ -593,12 +680,17 @@ class RecordEditorViewModel(
             }
         }
         // 纯数字输入直接转分；不再经过表达式求值器（真机反馈：不需要运算符）。
-        val amountCents = try {
+        val amountCents = if (s.amountExpr.isBlank() &&
+            s.type == RecordType.INVESTMENT && s.settleInvestment) 0L else try {
             Cents.fromYuan(s.amountExpr.trim()).value
         } catch (e: IllegalArgumentException) {
             return e.message ?: "金额格式非法"
         }
-        if (amountCents <= 0L) return "金额必须大于 0"
+        if (amountCents < 0L) return "金额不能为负"
+        // 第 188 批：归零结算（亏光、无银行流水）是唯一允许 0 金额的行。
+        if (amountCents == 0L &&
+            !(s.type == RecordType.INVESTMENT && s.settleInvestment))
+            return "金额必须大于 0"
         val ld = LedgerClock.fromEpochMilli(s.timestamp)
 
         // 第 104 批：分期参数先校验，避免「流水已写、计划非法」的半截状态。
@@ -684,16 +776,28 @@ class RecordEditorViewModel(
         }
         if (accountError != null) return accountError
 
-        // 第 186 批：INVESTMENT 的本金快照恒正；gain = amount - principal 只派生。
-        val principalCents: Long? = if (s.type == RecordType.INVESTMENT) {
-            val p = if (s.principalExpr.isBlank()) null else try {
-                Cents.fromYuan(s.principalExpr.trim()).value
-            } catch (e: IllegalArgumentException) {
-                return e.message ?: "本金格式非法"
+        // 第 188 批：本金只由账户方向 + 结算开关推导，MUST NOT 用户手填。
+        // 结算本金「关联买入优先、否则投资账户结算前余额」。
+        val derived = derive(s)
+        val principalCents: Long? = derived.investmentPrincipalCents
+        if (s.type == RecordType.INVESTMENT) {
+            val iacc = investmentAccountOf(s)
+            val isBuy = iacc != null && s.toAccountId == iacc.id
+            val before = (iacc?.balanceCents ?: 0L) +
+                (if (editingOriginalFromInvestment) editingOriginalPrincipalCents ?: 0L else 0L)
+            if (isBuy && s.settleInvestment) return "转入行不能勾结算"
+            if (s.settleInvestment && before <= 0L)
+                return "该投资账户当前投入本金为 0，无需结算"
+            if (!isBuy && !s.settleInvestment && (amountCents <= 0L || amountCents > before))
+                return "转回金额需在 0 与当前投入本金之间；最后一笔请勾结算"
+            if (s.linkedInvestmentId != null) {
+                if (isBuy) return "转入行不能关联买入"
+                if (recordDao.countLinkedInvestment(s.linkedInvestmentId!!, editingId ?: 0L) > 0)
+                    return "该买入行已被其它到期行关联"
             }
-            if (p == null || p <= 0L) return "请填写大于 0 的本金"
-            p
-        } else null
+            if (principalCents == null || principalCents <= 0L)
+                return "请先选择投资账户与资金账户"
+        }
 
         // 阶段 8：分类类型 MUST 与流水类型一致（模板下拉、分类网格、手工编辑共用此校验）。
         if (s.type != RecordType.TRANSFER && s.categoryId != null) {
@@ -750,7 +854,9 @@ class RecordEditorViewModel(
             // 第 128 批：编辑态原样写回，详情页「来源 · 编号」与 CSV 导出不再丢失。
             importSource = normalizedSource.importSource,
             sourceId = normalizedSource.sourceId,
-            principalCents = principalCents
+            principalCents = principalCents,
+            linkedInvestmentId = if (s.type == RecordType.INVESTMENT)
+                s.linkedInvestmentId else null
         )
         // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
         // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。

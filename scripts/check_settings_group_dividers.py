@@ -87,7 +87,7 @@ def main():
                   'composable("trash")', 'composable("categories")']:
         if route not in app:
             e.append("NavHost route 被改动：" + route)
-    if not any(("version = %d," % v) in db for v in (15, 16, 17, 18)):
+    if not any(("version = %d," % v) in db for v in (15, 16, 17, 18, 19)):
         e.append("本批 MUST 零改表（DB 仍 17）")
     if not gradle_matches():
         e.append("gradle 与 version_contract 版本号不一致")

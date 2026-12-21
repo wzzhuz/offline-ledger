@@ -140,7 +140,7 @@ def main():
     for c in ["costCents", "costRowKey", "costCategoryKey", "costRootKey"]:
         if c not in codec:
             e.append("FullCsvCodec 本批零改表，CSV 四列 MUST 保留：" + c)
-    if not any(v in src("data/local/AppDatabase.kt") for v in ["version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,"]):
+    if not any(v in src("data/local/AppDatabase.kt") for v in ["version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,", "version = 19,"]):
         e.append("DB version MUST 为 14 / 15 / 16 / 17 / 17（第 163 批返红包改表后兼容）")
 
     # ---- 7. 关于页文案 ----

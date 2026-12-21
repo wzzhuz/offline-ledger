@@ -39,7 +39,7 @@ def main():
     mappers = C(main_rel + "data/local/LedgerMappers.kt")
     csv = C(main_rel + "backup/csv/FullCsvCodec.kt")
 
-    # ---- 正面：三处字段 / DB 18 ----
+    # ---- 正面：三处字段 + 互链列 / DB 19 ----
     for k, t, label in [
         ("INVESTMENT", types, "RecordType"),
         ('@ColumnInfo(name = "principalCents")', rec, "RecordEntity"),
@@ -48,7 +48,7 @@ def main():
     ]:
         if k not in t:
             e.append("%s 缺 %s" % (label, k))
-    if "version = 18," not in db:
+    if "version = 19," not in db and "version = 19," not in db:
         e.append("AppDatabase.version MUST 为 18")
     if "emptyArray()" not in mig:
         e.append("稳定版前 Migrations.ALL MUST 仍为空")
@@ -144,11 +144,34 @@ def main():
     assets = C(main_rel + "ui/assets/AssetsScreen.kt")
     avm = C(main_rel + "ui/assets/AssetsViewModel.kt")
     merge = C(main_rel + "core/record/EditorEntityMerge.kt")
-    for k in ["principalExpr", "setPrincipalExpr", "principalCents"]:
+    for k in ["private fun derive(s: EditorState)", "settleInvestment",
+              "setSettleInvestment", "selectLinkedInvestment",
+              "investmentBuyCandidates", "investmentPrincipalCents"]:
         if k not in editor:
-            e.append("记一笔缺本金输入接线：" + k)
+            e.append("记一笔缺本金推导接线：" + k)
+    if "principalExpr" in editor:
+        e.append("MUST NOT 再留手填本金框（第 188 批改为系统推导）")
     if '"投资" to RecordType.INVESTMENT' not in dialog:
         e.append("TypeTabs 缺「投资」入口")
+    for k in ["金额＝银行实际扣款 / 到账金额（照银行流水抄）", "到期 / 清仓结算",
+              "关联买入：", "本金 ", "已实现损益 ", "state.type == RecordType.INVESTMENT) {",
+              "investment = state.type == RecordType.INVESTMENT"]:
+        if k not in dialog:
+            e.append("投资态 UI 缺锚点：" + k)
+    for k in ["linkedInvestmentId", "principalCents"]:
+        if k not in C(main_rel + "ui/detail/RecordDetailPage.kt"):
+            e.append("详情页缺互链 / 本金展示：" + k)
+    for k in ["suggestLinks", "BocInvestmentLinkScan"]:
+        if k not in C(main_rel + "backup/csv/BocInvestmentHints.kt"):
+            e.append("缺定期互链候选：" + k)
+    for k in ["investmentLinkRowIndexes", "investmentLinkAccepted",
+              "setBocInvestmentLinkAccepted"]:
+        if k not in svm:
+            e.append("导入预览缺互链人工确认：" + k)
+    for k in ["linkedInvestmentId", "linkedInvestmentRowKey"]:
+        if k not in C(main_rel + "backup/dto/BackupPayload.kt") and \
+           k not in C(main_rel + "backup/csv/FullCsvCodec.kt"):
+            e.append("备份 / CSV 缺新列：" + k)
     for k in ["settlementTail4", "券商结算卡尾 4"]:
         if k not in assets:
             e.append("账户编辑页缺 settlementTail4 维护入口：" + k)
@@ -160,14 +183,14 @@ def main():
     editor = C(main_rel + "ui/record/RecordEditorViewModel.kt")
     dialog = C(main_rel + "ui/record/RecordEditorDialog.kt")
     facts = C(main_rel + "core/AppFacts.kt")
-    for k in ["principalExpr = r.principalCents", "principalExpr = if (t == RecordType.INVESTMENT)",
-              "投资双方币种必须一致", "RecordType.INVESTMENT) null"]:
+    for k in ["settleInvestment = r.type == RecordType.INVESTMENT",
+              "editingOriginalFromInvestment", "投资双方币种必须一致",
+              "RecordType.INVESTMENT) null"]:
         if k not in editor:
             e.append("历史转账改投资缺接线：" + k)
-    for k in ["下面这个大数字＝银行实际扣款 / 到账金额", "投入 / 收回本金",
-              "已实现损益＝金额 − 本金", "fun gainLabel"]:
-        if k not in dialog:
-            e.append("金额/本金去歧义缺锚点：" + k)
+    for k in ["金额必须大于 0", "归零结算", "linkedInvestmentId = if (s.type == RecordType.INVESTMENT)"]:
+        if k not in editor:
+            e.append("save 缺 0 金额 / 互链落库锚点：" + k)
     for k in ["定期一本通怎么记", "股票清仓怎么记", "历史转账改成投资",
               "借款与还款怎么记"]:
         if k not in facts:

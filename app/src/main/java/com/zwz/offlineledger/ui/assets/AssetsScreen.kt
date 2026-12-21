@@ -611,7 +611,7 @@ private fun AccountTypeChips(
         }
     }
     Text(
-        "资产账户 / 信用负债 / 充值·储值卡 / 投资理财",
+        "资产账户 / 信用负债 / 充值·储值卡 / 投资理财（投资账户余额＝当前投入本金）",
         style = MaterialTheme.typography.labelSmall,
         color = LedgerColors.Neutral,
         modifier = Modifier.padding(top = 4.dp)

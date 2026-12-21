@@ -84,7 +84,9 @@ data class BackupRecord(
     /** 第 163 批：返红包关联原支出；旧 15 列备份缺键按 null 兼容。 */
     val giftRecordId: Long? = null,
     /** 第 186 批：投资本金快照；旧备份缺键按 null 兼容（gain = 0）。 */
-    val principalCents: Long? = null
+    val principalCents: Long? = null,
+    /** 第 188 批：定期到期行 → 买入行 id；旧备份缺键按 null（未关联）兼容。 */
+    val linkedInvestmentId: Long? = null
 )
 
 /** 第 75 批：标签定义随加密备份往返。 */

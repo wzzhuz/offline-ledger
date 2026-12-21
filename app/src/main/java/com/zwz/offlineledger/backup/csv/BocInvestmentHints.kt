@@ -12,6 +12,15 @@ import java.math.RoundingMode
  * 证券号码（AccountEntity.cardLast4），故 MUST 用 settlementTail4 匹配；
  * 再加交易名称 / 对方户名的证券关键词作第二证据，单证据只进人工确认。
  */
+/** 第 188 批：定期互链候选；人工确认前不写库、不改本金建议。 */
+data class BocInvestmentLinkScan(
+    /** 到期行下标 → 买入行下标（仅唯一候选才给建议）。 */
+    val links: Map<Int, Int>,
+    /** 按建议覆盖后的完整本金建议，与写库 principalByIndex 必须同源。 */
+    val principals: Map<Int, Long>,
+    val summary: List<String>
+)
+
 data class BocInvestmentScan(
     /** 行下标 → 投资账户 id（仅自动双证据命中）。 */
     val accountIds: Map<Int, Long>,
@@ -55,6 +64,42 @@ object BocInvestmentHints {
      * 双证据扫描。accounts 为当前库中未归档账户；MUST NOT firstOrNull 挑多绑定账户。
      * disabled = 预览里使用者整体取消了投资标记。
      */
+    /**
+     * 第 188 批：给「到期行 → 买入行」候选建议。
+     * 条件：同投资账户、买入日期不晚于到期、买入金额 ≤ 到账、买入行未被占用。
+     * 唯一候选才建议；0 个或多个候选 MUST 留人工在详情页关联，不 firstOrNull。
+     * 交错顺序（买入1/买入2/到期2/到期1）靠显式下标成立，与位置无关。
+     */
+    fun suggestLinks(
+        rows: List<CsvRow>,
+        scan: BocInvestmentScan
+    ): BocInvestmentLinkScan {
+        val links = LinkedHashMap<Int, Int>()
+        val used = mutableSetOf<Int>()
+        val notes = mutableListOf<String>()
+        val exits = scan.accountIds.keys.filter { it !in scan.buyIndexes }.sorted()
+        exits.forEach { e ->
+            val acc = scan.accountIds[e] ?: return@forEach
+            val amount = cents(rows[e].amountYuan)
+            val cands = scan.buyIndexes.filter { b ->
+                b !in used && scan.accountIds[b] == acc &&
+                    rows[b].date <= rows[e].date &&
+                    cents(rows[b].amountYuan) <= amount
+            }.sorted()
+            if (cands.size == 1) {
+                links[e] = cands.first()
+                used += cands.first()
+            } else {
+                notes += "第 ${e + 2} 行到期：候选 ${cands.size} 笔，需人工在详情页关联"
+            }
+        }
+        val principals = scan.principals.toMutableMap()
+        links.forEach { (e, b) -> principals[e] = cents(rows[b].amountYuan) }
+        val head = if (links.isEmpty()) "无自动关联建议，可导入后在详情页手动关联"
+            else "定期关联建议 ${links.size} 笔（人工确认后才生效）"
+        return BocInvestmentLinkScan(links, principals, listOf(head) + notes)
+    }
+
     fun scan(
         rows: List<CsvRow>,
         accounts: List<AccountEntity>,

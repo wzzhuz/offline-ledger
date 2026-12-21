@@ -69,7 +69,11 @@ data class RecordRow(
     val discountCents: Long? = null,
     val feeCents: Long? = null,
     /** 第 75 批：逗号分隔的标签名快照，UI 侧用 splitTagNames 渲染 chips。 */
-    val tagNames: String? = null
+    val tagNames: String? = null,
+    /** 第 188 批：投资本金快照，详情页展示「本金·已实现损益」。 */
+    val principalCents: Long? = null,
+    /** 第 188 批：定期到期行 → 买入行 id，详情页互链。 */
+    val linkedInvestmentId: Long? = null
 )
 
 /**
@@ -237,6 +241,42 @@ interface RecordDao {
     )
     suspend fun aggregateAccountDeltas(): List<AccountDeltaRow>
 
+    /** 第 188 批：定期「关联买入」候选——同投资账户下、尚未被关联到期行的买入行。
+     *  买入行 = INVESTMENT 且 toAccountId = :accountId（资金→投资），按时间倒序。 */
+    @Query(
+        """
+        SELECT r.id AS id, r.amountCents AS amountCents, r.localDate AS localDate,
+               r.timestamp AS timestamp, r.description AS description,
+               COALESCE(r.counterparty, '') AS counterparty
+          FROM records r
+         WHERE r.type = 'INVESTMENT' AND r.toAccountId = :accountId
+           AND r.id NOT IN (
+               SELECT e.linkedInvestmentId FROM records e
+                WHERE e.type = 'INVESTMENT' AND e.linkedInvestmentId IS NOT NULL
+                  AND (:exceptId IS NULL OR e.id != :exceptId)
+           )
+           AND (:exceptId IS NULL OR r.id != :exceptId)
+         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
+        """
+    )
+    suspend fun investmentBuyCandidates(accountId: Long, exceptId: Long?): List<InvestmentBuyCandidateRow>
+
+    /** 第 188 批：买入行反查到期行（详情页双向互链）。 */
+    @Query("SELECT id, amountCents, localDate FROM records WHERE type = 'INVESTMENT' AND linkedInvestmentId = :buyId ORDER BY id ASC")
+    suspend fun investmentExitsForBuy(buyId: Long): List<InvestmentExitRow>
+
+    /** 第 188 批：写库前校验「一笔买入最多被一条到期关联」。 */
+    @Query("SELECT COUNT(*) FROM records WHERE type = 'INVESTMENT' AND linkedInvestmentId = :buyId AND id != :exceptId")
+    suspend fun countLinkedInvestment(buyId: Long, exceptId: Long): Int
+
+    /** 第 188 批：单列回写，MUST NOT 走 updateRecord 全量覆盖。 */
+    @Query("UPDATE records SET linkedInvestmentId = :buyId WHERE id = :id")
+    suspend fun updateLinkedInvestmentId(id: Long, buyId: Long?)
+
+    /** 第 188 批：按 id 取本金快照，结算推导唯一读点。 */
+    @Query("SELECT principalCents FROM records WHERE id = :id")
+    suspend fun principalOf(id: Long): Long?
+
     /** 第 186 批：投资损益独立只读聚合；与 StatRules.SQL_STAT_RELEVANT 完全分离。 */
     @Query(
         """
@@ -290,6 +330,8 @@ interface RecordDao {
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.principalCents AS principalCents,
+               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -416,6 +458,8 @@ interface RecordDao {
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.principalCents AS principalCents,
+               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -602,6 +646,8 @@ interface RecordDao {
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.principalCents AS principalCents,
+               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -726,6 +772,8 @@ interface RecordDao {
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.principalCents AS principalCents,
+               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -761,6 +809,8 @@ interface RecordDao {
     @Query(
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
+               r.principalCents AS principalCents,
+               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -1029,4 +1079,21 @@ data class CostCategoryRow(
     @androidx.room.ColumnInfo(name = "rootCategoryId") val rootCategoryId: Long?,
     @androidx.room.ColumnInfo(name = "grossCents") val grossCents: Long,
     @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
+)
+
+/** 第 188 批：定期关联买入候选行。 */
+data class InvestmentBuyCandidateRow(
+    val id: Long,
+    val amountCents: Long,
+    val localDate: Int,
+    val timestamp: Long,
+    val description: String,
+    val counterparty: String
+)
+
+/** 第 188 批：买入行反查到的到期行。 */
+data class InvestmentExitRow(
+    val id: Long,
+    val amountCents: Long,
+    val localDate: Int
 )

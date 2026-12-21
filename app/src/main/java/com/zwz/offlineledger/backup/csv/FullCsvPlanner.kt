@@ -210,7 +210,9 @@ object FullCsvPlanner {
                 paymentGroupId = r.blankAsNull("paymentGroupId"),
                 giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
                     else rowIds[r["giftRowKey"]],
-                principalCents = r.nullableLong("principalCents")
+                principalCents = r.nullableLong("principalCents"),
+                linkedInvestmentId = if (r["linkedInvestmentRowKey"].isNullOrBlank()) null
+                    else rowIds[r["linkedInvestmentRowKey"]]
             )
         }
     }

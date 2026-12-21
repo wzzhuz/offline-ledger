@@ -109,7 +109,14 @@ data class BocImportPlan(
     val investmentBuyIndexes: Set<Int> = emptySet(),
     val investmentPrincipals: Map<Int, Long> = emptyMap(),
     val investmentSummary: List<String> = emptyList(),
-    val investmentEnabled: Boolean = true
+    val investmentEnabled: Boolean = true,
+    /** 第 188 批：定期互链候选建议（到期行下标 → 买入行下标），默认不生效。 */
+    val investmentLinkSuggestions: Map<Int, Int> = emptyMap(),
+    val investmentLinkSummary: List<String> = emptyList(),
+    /** 第 188 批：人工确认开关；MUST NOT 自动接受候选。 */
+    val investmentLinkAccepted: Boolean = false,
+    /** 第 188 批：真正传给写库的互链；未确认时恒为空。 */
+    val investmentLinkRowIndexes: Map<Int, Int> = emptyMap()
 )
 
 /**
@@ -1092,8 +1099,13 @@ class SettingsViewModel(
         val cardLast4 = acc.cardLast4 ?: ""
         // 第 186 批：双证据识别投资行；本金建议取投资账户当前余额，预览可整体取消。
         val invScan = BocInvestmentHints.scan(st.rows, all, !(prev?.investmentEnabled ?: true))
+        val linkScan = BocInvestmentHints.suggestLinks(st.rows, invScan)
+        val linkAccepted = prev?.investmentLinkAccepted ?: false
+        val invEnabled = prev?.investmentEnabled ?: true
+        // 第 188 批：Δ_R 与写库本金 MUST 同源；接受关联后到期行本金取关联买入行金额。
+        val effPrincipals = linkScan.principals
         val invDelta = BocStatementCodec.deltaCentsForInvestment(
-            st, invScan.buyIndexes, invScan.principals
+            st, invScan.buyIndexes, effPrincipals
         )
         val dup = withContext(Dispatchers.IO) {
             repository.bocDuplicateCount(cardLast4, st.sourceKeys)
@@ -1229,9 +1241,13 @@ class SettingsViewModel(
                 incomeRoot = incomeRoot,
                 investmentAccountIds = invScan.accountIds,
                 investmentBuyIndexes = invScan.buyIndexes,
-                investmentPrincipals = invScan.principals,
+                investmentPrincipals = effPrincipals,
                 investmentSummary = invScan.summary,
-                investmentEnabled = prev?.investmentEnabled ?: true
+                investmentEnabled = invEnabled,
+                investmentLinkSuggestions = linkScan.links,
+                investmentLinkSummary = linkScan.summary,
+                investmentLinkAccepted = linkAccepted,
+                investmentLinkRowIndexes = if (linkAccepted && invEnabled) linkScan.links else emptyMap()
             )
         ) }
     }
@@ -1309,6 +1325,18 @@ class SettingsViewModel(
         }
     }
 
+    /** 第 188 批：定期互链候选 MUST 人工确认；重算后 B₀ 与 Δ_R 同步刷新。 */
+    fun setBocInvestmentLinkAccepted(accepted: Boolean) {
+        val plan = _state.value.boc ?: return
+        if (plan.investmentLinkAccepted == accepted) return
+        viewModelScope.launch {
+            buildBocPlan(
+                plan.statement, plan.accountId,
+                plan.copy(investmentLinkAccepted = accepted), plan.notices
+            )
+        }
+    }
+
     /** 第 186 批：预览可整体取消投资标记；取消后 MUST 重算 Δ_R 与 B₀。 */
     fun setBocInvestmentEnabled(enabled: Boolean) {
         val plan = _state.value.boc ?: return
@@ -1371,6 +1399,11 @@ class SettingsViewModel(
             oldToNew[k]?.let { it to v }
         }.toMap()
         val invBuy = plan.investmentBuyIndexes.mapNotNull { oldToNew[it] }.toSet()
+        // 第 188 批：人工确认的定期互链按同一组保留下标重映射到新行下标。
+        val invLinks = plan.investmentLinkRowIndexes.mapNotNull { (exit, buy) ->
+            val e = oldToNew[exit]; val b = oldToNew[buy]
+            if (e != null && b != null) e to b else null
+        }.toMap()
         // 标记命中的行改写成 INVESTMENT type（本金与账户由上面三个参数带过去）；
         // rows 仍与 kept / timestamps 严格同序，MUST NOT 另起一套行列表。
         val rows = kept.mapIndexed { i, old ->
@@ -1391,7 +1424,7 @@ class SettingsViewModel(
                     repository.importBocStatement(
                         plan.accountId, rows, timestamps,
                         plan.b0Cents, plan.d0, plan.cardLast4,
-                        invPrincipals, invAccounts, invBuy
+                        invPrincipals, invAccounts, invBuy, invLinks
                     )
                 }
                 DataRefreshBus.notifyChanged()

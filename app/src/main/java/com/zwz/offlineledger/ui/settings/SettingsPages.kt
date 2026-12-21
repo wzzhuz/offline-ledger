@@ -632,6 +632,29 @@ fun BackupSettingsScreen(
                             }
                         }
                     }
+                    // 第 188 批：定期互链候选只给建议，人工点确认才写库。
+                    if (plan.investmentLinkSummary.isNotEmpty()) {
+                        Text(
+                            text = "定期一一关联：",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        plan.investmentLinkSummary.forEach { c ->
+                            Text(
+                                text = "· " + c,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
+                        if (plan.investmentLinkSuggestions.isNotEmpty()) {
+                            TextButton(onClick = { vm.setBocInvestmentLinkAccepted(!plan.investmentLinkAccepted) }) {
+                                Text(
+                                    if (plan.investmentLinkAccepted) "取消关联（已接受建议）"
+                                    else "接受关联建议（到期行关联对应买入行）"
+                                )
+                            }
+                        }
+                    }
                     if (plan.candidates.isNotEmpty()) {
                         Text(
                             text = "疑似匹配 " + plan.candidates.size +

@@ -105,5 +105,12 @@ data class RecordEntity(
      * amountCents 仍是银行那笔实际发生额；gain = amountCents - principalCents 只派生不落库。
      * null 兼容旧数据（视为等于 amountCents，gain=0）。
      */
-    @ColumnInfo(name = "principalCents") val principalCents: Long? = null
+    @ColumnInfo(name = "principalCents") val principalCents: Long? = null,
+    /**
+     * 第 188 批：仅「到期 / 清仓」INVESTMENT 行使用，显式指向对应的「买入」行 id。
+     * 定期严格一一对应，且买入1/买入2/到期2/到期1 的 LIFO 顺序也要成立，
+     * 故 MUST 用显式 id，MUST NOT 靠日期相邻 / 位置 / 余额窗口猜。
+     * 结算本金优先取被关联买入行的本金；未关联（股票账户级）才取投资账户当前余额。
+     */
+    @ColumnInfo(name = "linkedInvestmentId") val linkedInvestmentId: Long? = null
 )

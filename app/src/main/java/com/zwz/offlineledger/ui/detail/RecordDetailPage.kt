@@ -58,6 +58,8 @@ fun RecordDetailPage(
     prizeReturn: PrizeReturnSummary? = null,
     /** 第 150 批：与「报销 / 退款」并列的独立入口。 */
     onPrizeReturn: (() -> Unit)? = null,
+    /** 第 188 批：买入行反查到的到期行，双向互链。 */
+    investmentExits: List<com.zwz.offlineledger.data.local.dao.InvestmentExitRow> = emptyList(),
     /** 第 158 批：同笔支付组合成；null = 普通单条流水。 */
     walletOffset: WalletOffsetSummary? = null,
     /** 第 163 批：四类关联统一反向展示；null = 无关联。 */
@@ -163,6 +165,43 @@ fun RecordDetailPage(
                     RecordType.INVESTMENT -> {
                         DetailLine("转出账户", accountLabel(row.fromAccountName, row.fromAccountLast4) ?: "—")
                         DetailLine("到账账户", accountLabel(row.toAccountName, row.toAccountLast4) ?: "—")
+                        // 第 188 批：本金 / 损益只读派生；定期一一互链可点跳买入行。
+                        val p = row.principalCents
+                        if (p != null) {
+                            DetailLine("本金", Cents(p).toYuanString() + " 元")
+                            val g = row.amountCents - p
+                            DetailLine("已实现损益",
+                                (if (g >= 0) "+" else "-") +
+                                    Cents(kotlin.math.abs(g)).toYuanString() + " 元")
+                        }
+                        row.linkedInvestmentId?.let { bid ->
+                            TextButton(onClick = { onOpenRelated(bid) }) {
+                                Text("对应买入 #" + bid + "（点开看这笔定期）")
+                            }
+                            p?.let {
+                                Text(
+                                    text = "这笔收益：" +
+                                        (if (row.amountCents >= p) "+" else "-") +
+                                        Cents(kotlin.math.abs(row.amountCents - p)).toYuanString() + " 元",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        investmentExits.takeIf { it.isNotEmpty() }?.let { exits ->
+                            Text(
+                                text = "对应到期：" + exits.joinToString("、") {
+                                    Cents(it.amountCents).toYuanString() + " 元"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                            exits.firstOrNull()?.let {
+                                TextButton(onClick = { onOpenRelated(it.id) }) {
+                                    Text("点开到期行")
+                                }
+                            }
+                        }
                     }
                 }
                 if (row.counterparty.isNotBlank()) DetailLine("交易对方", row.counterparty)

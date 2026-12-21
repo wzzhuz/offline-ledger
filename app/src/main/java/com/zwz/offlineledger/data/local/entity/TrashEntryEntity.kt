@@ -53,5 +53,7 @@ data class TrashEntryEntity(
     @ColumnInfo(name = "giftRecordId") val giftRecordId: Long? = null,
     /** 第 186 批：与 records.principalCents 同步，删除→恢复不丢本金快照。 */
     @ColumnInfo(name = "principalCents") val principalCents: Long? = null,
+    /** 第 188 批：与 records.linkedInvestmentId 同步，删除→恢复不丢定期互链。 */
+    @ColumnInfo(name = "linkedInvestmentId") val linkedInvestmentId: Long? = null,
     @ColumnInfo(name = "deletedAt") val deletedAt: Long = 0L
 )

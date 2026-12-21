@@ -118,7 +118,7 @@ def main():
         ("AppFactsTest", facts_test, "giftRebateCaseIsShortAndConcrete"),
         ("check_about_and_launcher.py", about, '"储值卡返红包怎么记"'),
         ("check_wallet_offset.py", wallet, "assertEquals(10, AppFacts.CASE_STUDIES.size)"),
-        ("AppDatabase", db, "version = 18,"),
+        ("AppDatabase", db, "version = 19,"),
     ]:
         if key not in text:
             e.append(name + " 缺案例 / 改表锚点：" + key[:40])

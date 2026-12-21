@@ -60,7 +60,8 @@ def main():
             e.append('RecordEditorDialog 缺第 128 批来源入口: ' + k)
     # 主字段第一行 MUST NOT 被来源挤进去
     body = dlg.split('private fun EntryChipBar(', 1)[-1].split('private fun EntryChipRow(', 1)[0]
-    if body.count('row1 = listOf(') != 3:
+    # 第 188 批：投资态新增第 4 个分支（不带分类 / 账户 chip）。
+    if body.count('row1 = listOf(') != 4:
         e.append('第一行 chips 结构被改动')
     for line in body.splitlines():
         if line.strip().startswith('row1 =') and 'sourceChip' in line:

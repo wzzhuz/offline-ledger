@@ -157,6 +157,11 @@ fun RecordDetailHost(
             value = if (canSettle) vm.walletOffsetSummary(target.id) else null
         }
         // 第 163 批：四类关联统一反向展示；纯只读，与三种既有摘要并列独立。
+        val investmentExits by produceState<List<com.zwz.offlineledger.data.local.dao.InvestmentExitRow>>(
+            emptyList(), target.id, refreshTick, detailRevision
+        ) {
+            value = vm.investmentExitsFor(target.id)
+        }
         val relatedRecord by produceState<RelatedRecordSummary?>(
             null, target.id, refreshTick, detailRevision
         ) {
@@ -183,6 +188,7 @@ fun RecordDetailHost(
             prizeReturn = prizeReturnSummary,
             walletOffset = walletOffsetSummary,
             relatedRecords = relatedRecord,
+            investmentExits = investmentExits,
             onGiftRebate = if (canSettle) {
                 {
                     // 第 159 批口径：全屏页盖在详情页之上，MUST NOT 让详情页让位。

@@ -31,6 +31,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -219,11 +221,10 @@ fun RecordEditorDialog(
         }
     }
 
-                    // 第 187 批：投资态把「金额」与「本金」的差别写在首屏，
-                    // 免得两个数字框并排时不知道该填哪个。
+                    // 第 188 批：投资态首屏硬标注，只有这一个数字要填。
                     if (state.type == RecordType.INVESTMENT) {
                         Text(
-                            text = "下面这个大数字＝银行实际扣款 / 到账金额",
+                            text = "金额＝银行实际扣款 / 到账金额（照银行流水抄）",
                             style = MaterialTheme.typography.labelSmall,
                             color = LedgerColors.Neutral
                         )
@@ -233,29 +234,75 @@ fun RecordEditorDialog(
                         style = MaterialTheme.typography.displaySmall,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
-                    // 第 186 批：投资类型的本金快照输入；金额仍是银行实际发生额。
+                    // 第 188 批：本金不再手填，由账户方向 + 结算开关系统推导。
                     if (state.type == RecordType.INVESTMENT) {
-                        FormRow("投入 / 收回本金") {
-                            OutlinedTextField(
-                                value = state.principalExpr,
-                                onValueChange = { vm.setPrincipalExpr(it) },
-                                placeholder = { Text("这笔钱的本金，与金额相等＝无损益") },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Decimal
-                                ),
-                                colors = borderlessFieldColors(),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        FilterChip(
+                            selected = state.settleInvestment,
+                            onClick = { vm.setSettleInvestment(!state.settleInvestment) },
+                            label = { Text("到期 / 清仓结算") }
+                        )
+                        if (state.settleInvestment) {
+                            var linkMenu by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { linkMenu = true }) {
+                                    Text(
+                                        if (state.linkedInvestmentId == null)
+                                            "关联买入：不关联（股票账户级）"
+                                        else "关联买入：#" + state.linkedInvestmentId
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = linkMenu,
+                                    onDismissRequest = { linkMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("不关联（本金取账户当前投入）") },
+                                        onClick = {
+                                            vm.selectLinkedInvestment(null); linkMenu = false
+                                        }
+                                    )
+                                    state.investmentBuyCandidates.forEach { c ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(c.localDate.toString() + " · " +
+                                                    Cents(c.amountCents).toYuanString() + " 元")
+                                            },
+                                            onClick = {
+                                                vm.selectLinkedInvestment(c.id); linkMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.linkedInvestmentId != null) {
+                                Text(
+                                    text = "已关联买入行：结算本金取该笔本金，与账户其它投入互不影响",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            }
+                        }
+                        val p = state.investmentPrincipalCents
+                        val a = try {
+                            Cents.fromYuan(state.amountExpr.trim()).value
+                        } catch (e: IllegalArgumentException) { 0L }
+                        if (p != null) {
+                            val g = a - p
+                            Text(
+                                text = "本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
+                                    (if (g >= 0) "+" else "-") +
+                                    Cents(kotlin.math.abs(g)).toYuanString() + " 元",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = LedgerColors.Neutral
                             )
                         }
-                        Text(
-                            text = "已实现损益＝金额 − 本金：" + gainLabel(
-                                state.amountExpr, state.principalExpr
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LedgerColors.Neutral
-                        )
+                        if (state.settleInvestment && a == 0L) {
+                            Text(
+                                text = "0 元归零结算：亏光且无银行流水时使用，仅结清账户",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
                     }
 
                     // 日期时间本就是一行无标签小字，不算低频项，保留首屏（基线明文）。
@@ -271,18 +318,21 @@ fun RecordEditorDialog(
 
                     // 第 81 批：转账态转出 / 转入是必需主字段，不是低频项，
                     // 两张卡常驻首屏；支出 / 收入态账户仍在 chip（默认账户兜底）。
-                    if (state.type == RecordType.TRANSFER) {
+                    if (state.type == RecordType.TRANSFER ||
+                        state.type == RecordType.INVESTMENT) {
                         TransferAccountCards(
                             accounts = accounts,
                             fromId = state.fromAccountId,
                             toId = state.toAccountId,
+                            investment = state.type == RecordType.INVESTMENT,
                             onPick = { accountTarget = it; activeSheet = EntrySheet.ACCOUNT }
                         )
                     }
 
                     // 第 77 批（Q3A）：无边框内联，保留 placeholder / 清空图标 /
                     // heightIn(min=40) / bodyMedium；联想 chips 移进「更多」面板。
-                    if (state.type != RecordType.TRANSFER) {
+                    if (state.type != RecordType.TRANSFER &&
+                        state.type != RecordType.INVESTMENT) {
                         val partyLabel = if (state.type == RecordType.INCOME)
                             "付款方 / 来源" else "收款方"
                         FormRow("对方") {
@@ -309,6 +359,7 @@ fun RecordEditorDialog(
                     // 第 80 批：联想与常用回到输入框正下方，只在聚焦 / 有内容时出现；
                     // 空输入给常用、有输入给模糊联想，仍共用一条互斥替换，ViewModel 零改动。
                     if (state.type != RecordType.TRANSFER &&
+                        state.type != RecordType.INVESTMENT &&
                         (partyFocused || state.counterparty.isNotBlank())
                     ) {
                         val quick: List<String> = if (state.counterparty.isBlank())
@@ -1109,6 +1160,11 @@ private fun EntryChipBar(
             row1 = listOf(noteChip, extraChip)
             row2 = listOf(tagChip, sourceChip) + templateChips
         }
+        // 第 188 批：投资态不带分类 / 优惠，账户由两张卡常驻，chip 不再重复。
+        state.type == RecordType.INVESTMENT -> {
+            row1 = listOf(noteChip)
+            row2 = listOf(tagChip, sourceChip) + templateChips
+        }
         state.type == RecordType.EXPENSE -> {
             row1 = listOf(accountChip, categoryChip, noteChip)
             row2 = listOf(
@@ -1452,9 +1508,17 @@ private fun TransferAccountCards(
     accounts: List<AccountEntity>,
     fromId: Long?,
     toId: Long?,
+    investment: Boolean = false,
     onPick: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (investment) {
+            Text(
+                text = "资金账户 ↔ 投资账户；方向决定本金与损益",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
+        }
         TransferAccountCard("转出账户", accounts, fromId) { onPick(0) }
         TransferAccountCard("转入账户", accounts, toId) { onPick(1) }
     }

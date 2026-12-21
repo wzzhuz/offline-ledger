@@ -1530,7 +1530,9 @@ class LedgerRepository @Inject constructor(
         /** 第 186 批：行下标 → 投资账户 id；仅 INVESTMENT 行使用。 */
         investmentAccountIds: Map<Int, Long> = emptyMap(),
         /** 第 186 批：购买方向（活期→投资账户）的行下标；其余为到期 / 清仓方向。 */
-        investmentBuyIndexes: Set<Int> = emptySet()
+        investmentBuyIndexes: Set<Int> = emptySet(),
+        /** 第 188 批：到期行下标 → 买入行下标；导入预览人工确认后才传，MUST NOT 自动挑。 */
+        investmentLinkRowIndexes: Map<Int, Int> = emptyMap()
     ): CsvImportOutcome = db.withTransaction {
         // 第 181 批：时间列表 MUST 与行列表严格同序等长，错位会让整批时间串到别的记录上。
         if (timestamps.size != rows.size) {
@@ -1544,12 +1546,27 @@ class LedgerRepository @Inject constructor(
         val aliases = aliasDao.all()
         var written = 0
         var skipped = 0
+        // 第 188 批：结算本金「关联买入优先、否则账户当前余额」。
+        // 导入时买入行还未入库，故先按行下标在内存里算出各 INVESTMENT 行的本金快照；
+        // 买入行本金恒 = 其金额，到期行有关联时取被关联买入行的金额。
+        // 交错顺序（买入1/买入2/到期2/到期1）靠显式下标成立，MUST NOT 按位置猜。
+        val principalByIndex = rows.indices.associateWith { index ->
+            val amount = Cents.fromYuan(rows[index].amountYuan).value
+            val buyIdx = investmentLinkRowIndexes[index]
+            if (buyIdx != null && buyIdx in rows.indices) {
+                Cents.fromYuan(rows[buyIdx].amountYuan).value
+            } else {
+                investmentPrincipals[index] ?: amount
+            }
+        }
 
         // 真相源前移：与流水写入同事务，中途失败会一起回滚。
         accountDao.updateInitialBalance(
             accountId, newInitialBalanceCents, newInitialBalanceDate
         )
 
+        // 第 188 批：行下标 → 新记录 id；循环结束后才能回写互链（买入行可能排在后面）。
+        val newIds = HashMap<Int, Long>()
         rows.forEachIndexed { index, row ->
             val type = RecordType.valueOf(row.type)
             if (type != RecordType.EXPENSE && type != RecordType.INCOME &&
@@ -1590,7 +1607,7 @@ class LedgerRepository @Inject constructor(
             val investAccountId = investmentAccountIds[index]
             val buyDirection = index in investmentBuyIndexes
             val principalCents = if (type == RecordType.INVESTMENT)
-                (investmentPrincipals[index] ?: amountCents) else null
+                principalByIndex[index] else null
             if (type == RecordType.INVESTMENT && investAccountId == null) {
                 throw IllegalArgumentException("投资行缺投资账户：" + row.sourceId)
             }
@@ -1622,8 +1639,16 @@ class LedgerRepository @Inject constructor(
                 sourceId = sourceId,
                 principalCents = principalCents
             )
-            recordDao.insert(withResolvedRoot(entity))
+            newIds[index] = recordDao.insert(withResolvedRoot(entity))
             written++
+        }
+        // 第 188 批：显式 id 互链回写，MUST NOT 用日期窗口 / 相邻位置补配。
+        investmentLinkRowIndexes.forEach { (exitIdx, buyIdx) ->
+            val exitId = newIds[exitIdx]
+            val buyId = newIds[buyIdx]
+            if (exitId != null && buyId != null) {
+                recordDao.updateLinkedInvestmentId(exitId, buyId)
+            }
         }
         rebuildAllBalancesInternal()
         CsvImportOutcome(written, skipped)
@@ -2060,7 +2085,8 @@ class LedgerRepository @Inject constructor(
                 "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId),
                 "paymentGroupId" to s(r.paymentGroupId),
                 "giftRowKey" to (r.giftRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
-                "principalCents" to n(r.principalCents)
+                "principalCents" to n(r.principalCents),
+                "linkedInvestmentRowKey" to (r.linkedInvestmentId?.toString()?.takeIf { it in recordKeys } ?: "")
             )
         }
         val budgetRows = budgets.map { x ->
