@@ -112,7 +112,7 @@ class AppFactsTest {
             assertTrue("股票案例缺 " + k, stock.second.contains(k))
         }
         val edit = AppFacts.CASE_STUDIES.first { it.first == "历史转账改成投资" }
-        assertTrue(edit.second.contains("本金自动带出"))
+        assertTrue(edit.second.contains("本金自动推导，不用手填"))
         val loan = AppFacts.CASE_STUDIES.first { it.first == "借款与还款怎么记" }
         assertTrue(loan.second.contains("台账:借款往来"))
 
