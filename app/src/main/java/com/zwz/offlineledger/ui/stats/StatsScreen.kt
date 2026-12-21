@@ -131,6 +131,13 @@ fun StatsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(text = "统计", style = MaterialTheme.typography.titleLarge)
+            if (state.includeInvestmentGain) {
+                Text(
+                    text = "含投资损益",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral
+                )
+            }
             Spacer(Modifier.width(6.dp))
             IconButton(onClick = { vm.shift(-1) }) { Text("◀") }
             // 第 145 批：接回第 41 批的公共年月浮层，跨年不再靠连点箭头。
@@ -189,11 +196,32 @@ fun StatsScreen(
                             .background(LedgerColors.Neutral.copy(alpha = 0.12f))
                     )
                     DropdownMenuItem(
+                        text = { Text(
+                            if (state.includeInvestmentGain) "投资损益：已并入（点击关闭）"
+                            else "投资损益：不含（点击并入）"
+                        ) },
+                        onClick = {
+                            menuExpanded = false
+                            vm.setIncludeInvestmentGain(!state.includeInvestmentGain)
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("统计口径与资产推算说明") },
                         onClick = { menuExpanded = false; showScopeInfo = true }
                     )
                 }
             }
+        }
+
+        // 第 186 批：独立「投资损益」卡，来自与整屏切换同一聚合出口。
+        if (state.investmentGainCents != 0L) {
+            Text(
+                text = "投资损益（已实现）：" +
+                    (if (state.investmentGainCents > 0L) "+" else "-") +
+                    formatCents(kotlin.math.abs(state.investmentGainCents)) + " 元",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
         }
 
         // 第 145 批：复用 YearMonthPickerDialog（明细页 / 记一笔 / 筛选面板同款）。

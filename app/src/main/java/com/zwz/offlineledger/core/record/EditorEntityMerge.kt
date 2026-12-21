@@ -13,7 +13,7 @@ import com.zwz.offlineledger.data.model.RecordType
  * `paymentGroupId`（权益合成三段消失）、`giftRecordId`（返红包关联消失）、
  * `currencyCode`（非 CNY 被重置成 CNY）。
  *
- * 本对象刻意只收 18 个可编辑字段，MUST NOT 把 8 列关联塞进
+ * 本对象刻意只收 19 个可编辑字段（第 186 批加 principalCents），MUST NOT 把 8 列关联塞进
  * [EditablePatch] 或 `EditorState` 逐个回填 —— 每加一列要改三处，
  * 正是第 128 批修完来源两列后仍漏掉关联列的根因。
  * `applyEditable` 内部用 `existing.copy(...)`，8 列由原实体原样带入；
@@ -46,7 +46,8 @@ object EditorEntityMerge {
         discountCents = patch.discountCents,
         feeCents = patch.feeCents,
         importSource = patch.importSource,
-        sourceId = patch.sourceId
+        sourceId = patch.sourceId,
+        principalCents = patch.principalCents
         // 第 164 批：linkedRecordId / currencyCode / costCents / costRecordId /
         // costCategoryId / costRootCategoryId / paymentGroupId / giftRecordId
         // MUST NOT 出现在这里，由 existing 原样带入。
@@ -71,12 +72,13 @@ object EditorEntityMerge {
         discountCents = patch.discountCents,
         feeCents = patch.feeCents,
         importSource = patch.importSource,
-        sourceId = patch.sourceId
+        sourceId = patch.sourceId,
+        principalCents = patch.principalCents
     )
 }
 
 /**
- * 第 164 批：编辑表单能改的 18 个字段。
+ * 第 164 批：编辑表单能改的 19 个字段（第 186 批加 principalCents）。
  * MUST NOT 含 8 列关联（见 [EditorEntityMerge] 注释）。
  * `importSource` / `sourceId` 是第 128 批已修的两列，仍属可编辑字段。
  */
@@ -98,5 +100,7 @@ data class EditablePatch(
     val discountCents: Long?,
     val feeCents: Long?,
     val importSource: String?,
-    val sourceId: String?
+    val sourceId: String?,
+    /** 第 186 批：仅 INVESTMENT 的本金快照，带默认值兼容旧构造点。 */
+    val principalCents: Long? = null
 )

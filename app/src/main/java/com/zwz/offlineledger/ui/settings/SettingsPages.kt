@@ -612,6 +612,26 @@ fun BackupSettingsScreen(
                             color = LedgerColors.Neutral
                         )
                     }
+                    // 第 186 批：投资行三列汇总 + 整体取消标记；确认前账本零改动。
+                    if (plan.investmentSummary.isNotEmpty()) {
+                        Text(
+                            text = "投资行识别（银行金额 / 本金 / 派生损益）：",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        plan.investmentSummary.forEach { c ->
+                            Text(
+                                text = "· " + c,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
+                        if (plan.investmentEnabled && plan.investmentAccountIds.isNotEmpty()) {
+                            TextButton(onClick = { vm.setBocInvestmentEnabled(false) }) {
+                                Text("取消投资标记（按普通收支导入）")
+                            }
+                        }
+                    }
                     if (plan.candidates.isNotEmpty()) {
                         Text(
                             text = "疑似匹配 " + plan.candidates.size +

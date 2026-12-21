@@ -202,6 +202,29 @@ object BocStatementCodec {
         currentCents - deltaCents
 
     /**
+     * 第 186 批：含投资行时 Δ_R 的单一出口 = 目标账户（活期卡）的净变动求和。
+     * 购买方向：活期侧 from 扣 principal；到期方向：活期侧 to 加 amount。
+     * 普通 EXPENSE / INCOME 仍按原方向；B₀ = B − Δ_R 与三道自检逐分守恒。
+     */
+    fun deltaCentsForInvestment(
+        statement: BocStatement,
+        buyIndexes: Set<Int>,
+        principals: Map<Int, Long>
+    ): Long {
+        var d = 0L
+        statement.rows.forEachIndexed { i, r ->
+            val amount = statement.amountCents[i]
+            d += when {
+                i in buyIndexes -> -(principals[i] ?: amount)
+                i in principals -> amount
+                r.type == "INCOME" -> amount
+                else -> -amount
+            }
+        }
+        return d
+    }
+
+    /**
      * 修正 1：导出区间是否跨过当前起算日。
      * 纯 JVM 单一出口，供预览与单测共用；重叠时第三道起点自检必拒，App MUST NOT 自动截断。
      */

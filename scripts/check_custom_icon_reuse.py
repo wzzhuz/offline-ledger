@@ -32,7 +32,7 @@ def main():
               "AccountCustomIcons.listRefs(context)", "localRefs = localRefs + it",
               "localRefs.chunked(5)", "if (showPreset) {",
               "iconRef, pendingDeleteRefs",
-              "List<String>, BillingCycleConfig?, Int?) -> Unit"]:
+              "List<String>, BillingCycleConfig?, Int?, String?) -> Unit"]:
         if k not in assets:
             e.append("AssetsScreen 缺第 153 批锚点：" + k)
     # 本机网格段：同构渲染、无内层滚动

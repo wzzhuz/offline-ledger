@@ -174,7 +174,8 @@ class AssetsViewModel(
         cardKind: String?,
         iconRef: String? = null,
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
-        initialBalanceDate: Int? = null
+        initialBalanceDate: Int? = null,
+        settlementTail4: String? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -203,7 +204,8 @@ class AssetsViewModel(
                 cardKind = cardKind,
                 iconRef = iconRef,
                 billing = billing,
-                initialBalanceDate = initialBalanceDate
+                initialBalanceDate = initialBalanceDate,
+                settlementTail4 = settlementTail4?.trim()?.ifBlank { null }
             )
             if (type != account.type) repository.updateAccountType(account.id, type)
             reload()

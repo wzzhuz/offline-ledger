@@ -1179,7 +1179,7 @@ private fun AddAccountDialog(
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?, String?) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -1201,6 +1201,8 @@ fun EditAccountDialog(
     var iconRef by remember { mutableStateOf(account.iconRef) }
     // 第 169 批：期初余额起算日回填，可清空。
     var initialBalanceDate by remember { mutableStateOf(account.initialBalanceDate) }
+    /** 第 186 批：券商结算卡尾 4（多值逗号分隔），仅 INVESTMENT 账户可见可维护。 */
+    var settlementTail4 by remember { mutableStateOf(account.settlementTail4 ?: "") }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
     // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
@@ -1257,7 +1259,8 @@ fun EditAccountDialog(
             name, type, initial, limit, currency, include, last4, cardKind,
             iconRef, pendingDeleteRefs,
             billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
-            initialBalanceDate
+            initialBalanceDate,
+            settlementTail4.trim().ifBlank { null }
         )
     }
 
@@ -1341,6 +1344,28 @@ fun EditAccountDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
+                        // 第 186 批：cardLast4 只是证券号码显示；识别中行银证转账
+                        // MUST 用券商结算卡尾 4，多个用逗号分隔。
+                        if (type == AccountType.INVESTMENT) {
+                            OutlinedTextField(
+                                value = settlementTail4,
+                                onValueChange = {
+                                    settlementTail4 = it
+                                        .filter { ch -> ch.isDigit() || ch == ',' || ch == '，' }
+                                        .take(64)
+                                },
+                                placeholder = {
+                                    Text("券商结算卡尾 4（多个用逗号分隔）",
+                                        style = MaterialTheme.typography.bodyMedium)
+                                },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number
+                                ),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            )
+                        }
                     }
 
                     // ── 组 2：账户类型（与新建页共用组件，一行 4 个均分）──

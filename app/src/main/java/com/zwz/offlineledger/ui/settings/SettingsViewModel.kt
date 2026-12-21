@@ -13,6 +13,7 @@ import com.zwz.offlineledger.backup.csv.BocParseResult
 import com.zwz.offlineledger.backup.csv.BocStatement
 import com.zwz.offlineledger.backup.csv.BocCategoryHint
 import com.zwz.offlineledger.backup.csv.BocStatementCodec
+import com.zwz.offlineledger.backup.csv.BocInvestmentHints
 import com.zwz.offlineledger.backup.csv.BocTransferMatcher
 import com.zwz.offlineledger.backup.csv.BocTransferPair
 import com.zwz.offlineledger.backup.csv.BocTransferScan
@@ -102,7 +103,13 @@ data class BocImportPlan(
     val expenseRoots: List<String>,
     val incomeRoots: List<String>,
     val expenseRoot: String,
-    val incomeRoot: String
+    val incomeRoot: String,
+    /** 第 186 批：投资行双证据识别结果（全部带默认值，旧构造点零改动）。 */
+    val investmentAccountIds: Map<Int, Long> = emptyMap(),
+    val investmentBuyIndexes: Set<Int> = emptySet(),
+    val investmentPrincipals: Map<Int, Long> = emptyMap(),
+    val investmentSummary: List<String> = emptyList(),
+    val investmentEnabled: Boolean = true
 )
 
 /**
@@ -1083,6 +1090,11 @@ class SettingsViewModel(
             return
         }
         val cardLast4 = acc.cardLast4 ?: ""
+        // 第 186 批：双证据识别投资行；本金建议取投资账户当前余额，预览可整体取消。
+        val invScan = BocInvestmentHints.scan(st.rows, all, !(prev?.investmentEnabled ?: true))
+        val invDelta = BocStatementCodec.deltaCentsForInvestment(
+            st, invScan.buyIndexes, invScan.principals
+        )
         val dup = withContext(Dispatchers.IO) {
             repository.bocDuplicateCount(cardLast4, st.sourceKeys)
         }
@@ -1106,7 +1118,7 @@ class SettingsViewModel(
         )
 
         val b0 = BocStatementCodec.newInitialBalanceCents(
-            acc.initialBalanceCents, st.deltaCents
+            acc.initialBalanceCents, invDelta
         )
         if (b0 != st.openingBeforeFirstCents) {
             _state.update { s -> s.copy(
@@ -1205,7 +1217,7 @@ class SettingsViewModel(
                 currentInitialDate = acc.initialBalanceDate,
                 b0Cents = b0,
                 d0 = st.earliestLocalDate,
-                deltaCents = st.deltaCents,
+                deltaCents = invDelta,
                 hasAnchor = acc.lastReconciledAt != null,
                 candidates = candidates,
                 skipRowIndexes = candidates.map { it.rowIndex }.toSet(),
@@ -1214,7 +1226,12 @@ class SettingsViewModel(
                 expenseRoots = expenseRoots,
                 incomeRoots = incomeRoots,
                 expenseRoot = expenseRoot,
-                incomeRoot = incomeRoot
+                incomeRoot = incomeRoot,
+                investmentAccountIds = invScan.accountIds,
+                investmentBuyIndexes = invScan.buyIndexes,
+                investmentPrincipals = invScan.principals,
+                investmentSummary = invScan.summary,
+                investmentEnabled = prev?.investmentEnabled ?: true
             )
         ) }
     }
@@ -1292,6 +1309,18 @@ class SettingsViewModel(
         }
     }
 
+    /** 第 186 批：预览可整体取消投资标记；取消后 MUST 重算 Δ_R 与 B₀。 */
+    fun setBocInvestmentEnabled(enabled: Boolean) {
+        val plan = _state.value.boc ?: return
+        if (plan.investmentEnabled == enabled) return
+        viewModelScope.launch {
+            buildBocPlan(
+                plan.statement, plan.accountId,
+                plan.copy(investmentEnabled = enabled), plan.notices
+            )
+        }
+    }
+
     /** 切换目标账户后 MUST 重算新期初与疑似匹配，MUST NOT 沿用旧账户的 B₀。 */
     fun selectBocAccount(id: Long) {
         val plan = _state.value.boc ?: return
@@ -1332,8 +1361,22 @@ class SettingsViewModel(
         val plan = _state.value.boc ?: return
         // 第 181 批：行与时间 MUST 用同一组保留下标过滤，避免错位写到别的记录上。
         val kept = plan.rows.indices.filter { it !in plan.skipRowIndexes }
-        val rows = kept.map { plan.rows[it] }
         val timestamps = kept.map { plan.timestamps[it] }
+        // 第 186 批：投资标记 MUST 与行、时间用同一组保留下标重映射，避免错位。
+        val oldToNew = kept.mapIndexed { new, old -> old to new }.toMap()
+        val invPrincipals = plan.investmentPrincipals.mapNotNull { (k, v) ->
+            oldToNew[k]?.let { it to v }
+        }.toMap()
+        val invAccounts = plan.investmentAccountIds.mapNotNull { (k, v) ->
+            oldToNew[k]?.let { it to v }
+        }.toMap()
+        val invBuy = plan.investmentBuyIndexes.mapNotNull { oldToNew[it] }.toSet()
+        // 标记命中的行改写成 INVESTMENT type（本金与账户由上面三个参数带过去）；
+        // rows 仍与 kept / timestamps 严格同序，MUST NOT 另起一套行列表。
+        val rows = kept.mapIndexed { i, old ->
+            val r = plan.rows[old]
+            if (i in invAccounts) r.copy(type = "INVESTMENT", categoryRoot = "", category = "") else r
+        }
         val skippedByUser = plan.rows.size - rows.size
         viewModelScope.launch {
             if (rows.isEmpty()) {
@@ -1347,7 +1390,8 @@ class SettingsViewModel(
                 val outcome = withContext(Dispatchers.IO) {
                     repository.importBocStatement(
                         plan.accountId, rows, timestamps,
-                        plan.b0Cents, plan.d0, plan.cardLast4
+                        plan.b0Cents, plan.d0, plan.cardLast4,
+                        invPrincipals, invAccounts, invBuy
                     )
                 }
                 DataRefreshBus.notifyChanged()

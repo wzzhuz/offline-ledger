@@ -22,6 +22,7 @@ import com.zwz.offlineledger.engine.InsightData
 import com.zwz.offlineledger.engine.SettlementNet
 import com.zwz.offlineledger.engine.CostNet
 import com.zwz.offlineledger.engine.ShareSlicePolicy
+import com.zwz.offlineledger.engine.InvestmentGain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,6 +89,10 @@ data class StatsUiState(
     /** 第 168 批：分类下钻分页。pageSize 固定 100，总数只供页脚显示。 */
     val drillPage: Int = 0,
     val drillTotalCount: Long = 0L,
+    /** 第 186 批：含投资损益整屏切换；不跨启动记忆，冷启动回「不含」。 */
+    val includeInvestmentGain: Boolean = false,
+    /** 第 186 批：独立只读聚合给出的当期已实现损益（分），可正可负。 */
+    val investmentGainCents: Long = 0L,
     /** 第 13 批：洞察总结卡与 Top5 排行。 */
     val recordCount: Int = 0,
     val averageCents: Long = 0L,
@@ -128,6 +133,13 @@ class StatsViewModel(
     val state: StateFlow<StatsUiState> = _state.asStateFlow()
 
     init { reload() }
+
+    /** 第 186 批：整屏同源切换，MUST 触发 reload 让所有展示出口一起重算。 */
+    fun setIncludeInvestmentGain(enabled: Boolean) {
+        if (_state.value.includeInvestmentGain == enabled) return
+        _state.value = _state.value.copy(includeInvestmentGain = enabled)
+        reload()
+    }
 
     fun setMode(mode: StatsMode) {
         _state.value = _state.value.copy(mode = mode, drillRootId = null)
@@ -368,8 +380,8 @@ class StatsViewModel(
                 CategoryDisplay.resolve(parentName, c?.name ?: "未分类")
             }
 
-            val totalExpense: Long
-            val totalIncome: Long
+            var totalExpense: Long
+            var totalIncome: Long
             val rootRows: List<Pair<Long?, Long>>
             val childRows: List<Pair<Long?, Long>>
             val yearTrend: List<com.zwz.offlineledger.data.local.dao.MonthTotalRow>
@@ -389,6 +401,17 @@ class StatsViewModel(
                     .toCategorySums()
                 childRows = recordDao.categoryTotalsForCurrency(from, to, cc)
                     .toCategorySums()
+            }
+
+            // 第 186 批：独立只读聚合 → 展示层单一真相。整屏同源的关键：
+            // 只在这里把 gain 并入 totalIncome / totalExpense 两个真相量，
+            // 后续趋势 / 结余 / 日均 / 排行分母 / 导出全部自动跟随，
+            // MUST NOT 新增第二套收支统计 SQL，净资产与账户余额不受影响。
+            val gainCents = recordDao.investmentGainByMonth(from, to)
+                .filter { it.currencyCode == cc }.sumOf { it.gainCents }
+            if (s.includeInvestmentGain && gainCents != 0L) {
+                totalIncome = InvestmentGain.incomeDisplay(totalIncome, gainCents)
+                totalExpense = InvestmentGain.expenseDisplay(totalExpense, gainCents)
             }
 
             // ───── 第 161 批：收入侧分类切片（与支出侧同构，但分类来自 INCOME 自身）─────
@@ -671,7 +694,8 @@ class StatsViewModel(
                 monthly = monthly,
                 yearly = yearly,
                 assetTrend = assetTrend,
-                loading = false
+                loading = false,
+                investmentGainCents = gainCents
             )
             // 第 167 批真机修复：drillRows 原是 openSliceRows 的一次性快照，
             // 编辑 / 退款 / 返红包 / 删除后 refreshTick 变化，reload() 只算聚合，

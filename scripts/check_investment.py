@@ -102,6 +102,59 @@ def main():
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_investment.py" not in C(wf):
             e.append("未挂双 workflow：" + wf)
+
+    # ---- 正面：双证据识别 / 整屏同源 / 预览 ----
+    hints = C(main_rel + "backup/csv/BocInvestmentHints.kt")
+    codec = C(main_rel + "backup/csv/BocStatementCodec.kt")
+    svm = C(main_rel + "ui/settings/SettingsViewModel.kt")
+    pages = C(main_rel + "ui/settings/SettingsPages.kt")
+    statvm = C(main_rel + "ui/stats/StatsViewModel.kt")
+    stats = C(main_rel + "ui/stats/StatsScreen.kt")
+    for k in ["object BocInvestmentHints", "settlementTail4", "KEYWORDS",
+              "manualRowIndexes"]:
+        if k not in hints:
+            e.append("双证据识别缺锚点：" + k)
+    if "fun deltaCentsForInvestment" not in codec:
+        e.append("缺 Δ_R 单一出口 deltaCentsForInvestment")
+    # KDoc 里说明「cardLast4 是证券号码、不能拿来认结算卡」属留痕文字，
+    # MUST 先剥注释再判断，否则自己把自己判失败（第 155 / 167 批同款教训）。
+    hint_code = "\n".join(
+        l for l in hints.splitlines()
+        if not l.lstrip().startswith("*") and not l.lstrip().startswith("//")
+    )
+    if "cardLast4" in hint_code:
+        e.append("MUST NOT 用 cardLast4 认券商结算卡")
+    for k in ["BocInvestmentHints.scan", "investmentAccountIds", "investmentBuyIndexes",
+              "setBocInvestmentEnabled"]:
+        if k not in svm:
+            e.append("中行预览缺投资行接线：" + k)
+    for k in ["investmentSummary", "setBocInvestmentEnabled(false)"]:
+        if k not in pages:
+            e.append("预览 UI 缺投资汇总 / 取消入口：" + k)
+    for k in ["includeInvestmentGain", "setIncludeInvestmentGain", "gainCents",
+              "InvestmentGain.incomeDisplay", "InvestmentGain.expenseDisplay"]:
+        if k not in statvm:
+            e.append("统计整屏同源缺锚点：" + k)
+    for k in ["含投资损益", "setIncludeInvestmentGain", "investmentGainCents"]:
+        if k not in stats:
+            e.append("统计页缺开关 / 标注 / 损益卡：" + k)
+    # 记一笔「投资」与账户编辑结算尾号入口
+    editor = C(main_rel + "ui/record/RecordEditorViewModel.kt")
+    dialog = C(main_rel + "ui/record/RecordEditorDialog.kt")
+    assets = C(main_rel + "ui/assets/AssetsScreen.kt")
+    avm = C(main_rel + "ui/assets/AssetsViewModel.kt")
+    merge = C(main_rel + "core/record/EditorEntityMerge.kt")
+    for k in ["principalExpr", "setPrincipalExpr", "principalCents"]:
+        if k not in editor:
+            e.append("记一笔缺本金输入接线：" + k)
+    if '"投资" to RecordType.INVESTMENT' not in dialog:
+        e.append("TypeTabs 缺「投资」入口")
+    for k in ["settlementTail4", "券商结算卡尾 4"]:
+        if k not in assets:
+            e.append("账户编辑页缺 settlementTail4 维护入口：" + k)
+    if "settlementTail4" not in avm or "principalCents" not in merge:
+        e.append("落库 / 合并出口缺新列")
+
     if not gradle_matches():
         e.append("gradle 与 version_contract 版本号不一致")
 

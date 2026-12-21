@@ -224,6 +224,24 @@ fun RecordEditorDialog(
                         style = MaterialTheme.typography.displaySmall,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
+                    // 第 186 批：投资类型的本金快照输入；金额仍是银行实际发生额。
+                    if (state.type == RecordType.INVESTMENT) {
+                        FormRow("本金") {
+                            OutlinedTextField(
+                                value = state.principalExpr,
+                                onValueChange = { vm.setPrincipalExpr(it) },
+                                placeholder = { Text("投入 / 回收的本金（元）") },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal
+                                ),
+                                colors = borderlessFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            )
+                        }
+                    }
+
                     // 日期时间本就是一行无标签小字，不算低频项，保留首屏（基线明文）。
                     DateTimeRow(
                         localDate = localDate,
@@ -492,7 +510,8 @@ private fun TypeTabs(current: RecordType, onSelect: (RecordType) -> Unit) {
     val items = listOf(
         "支出" to RecordType.EXPENSE,
         "收入" to RecordType.INCOME,
-        "转账" to RecordType.TRANSFER
+        "转账" to RecordType.TRANSFER,
+        "投资" to RecordType.INVESTMENT
     )
     TabRow(selectedTabIndex = items.indexOfFirst { it.second == current }.coerceAtLeast(0)) {
         items.forEach { (label, type) ->

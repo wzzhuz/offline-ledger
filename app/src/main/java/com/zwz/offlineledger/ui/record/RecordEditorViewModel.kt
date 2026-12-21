@@ -45,6 +45,8 @@ data class EditorState(
     val description: String = "",
     /** 第 67 批：附加金额输入（元字符串）。支出/收入=优惠，转账=手续费。 */
     val extraExpr: String = "",
+    /** 第 186 批：仅 INVESTMENT 有意义；本金（元字符串），保存时解析成分。 */
+    val principalExpr: String = "",
     /** 仅转账：true=转账优惠（落库为负 fee），false=手续费（正 fee）。 */
     val extraAsDiscount: Boolean = false,
     /** 第 75 批：一笔可挂多个标签，按名存储、保存时整体替换关联。 */
@@ -327,6 +329,13 @@ class RecordEditorViewModel(
     }
 
     /** 阶段 8：切换收支类型时 MUST 重置分类，禁止支出保留收入分类。 */
+    /** 第 186 批：本金输入只允许数字与小数点。 */
+    fun setPrincipalExpr(v: String) {
+        _state.value = _state.value.copy(
+            principalExpr = v.filter { it.isDigit() || it == '.' }
+        )
+    }
+
     fun setType(t: RecordType) {
         val s = _state.value
         val defaultAcc = lastAccountId ?: s.fromAccountId ?: s.toAccountId
@@ -661,6 +670,17 @@ class RecordEditorViewModel(
         }
         if (accountError != null) return accountError
 
+        // 第 186 批：INVESTMENT 的本金快照恒正；gain = amount - principal 只派生。
+        val principalCents: Long? = if (s.type == RecordType.INVESTMENT) {
+            val p = if (s.principalExpr.isBlank()) null else try {
+                Cents.fromYuan(s.principalExpr.trim()).value
+            } catch (e: IllegalArgumentException) {
+                return e.message ?: "本金格式非法"
+            }
+            if (p == null || p <= 0L) return "请填写大于 0 的本金"
+            p
+        } else null
+
         // 阶段 8：分类类型 MUST 与流水类型一致（模板下拉、分类网格、手工编辑共用此校验）。
         if (s.type != RecordType.TRANSFER && s.categoryId != null) {
             val chosen = categoryDao.all().firstOrNull { it.id == s.categoryId }
@@ -714,7 +734,8 @@ class RecordEditorViewModel(
             feeCents = feeCents,
             // 第 128 批：编辑态原样写回，详情页「来源 · 编号」与 CSV 导出不再丢失。
             importSource = normalizedSource.importSource,
-            sourceId = normalizedSource.sourceId
+            sourceId = normalizedSource.sourceId,
+            principalCents = principalCents
         )
         // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
         // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。
