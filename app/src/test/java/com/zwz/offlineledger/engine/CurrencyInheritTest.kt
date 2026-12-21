@@ -16,7 +16,8 @@ class CurrencyInheritTest {
 
     private fun currencyOf(type: RecordType, from: Acc?, to: Acc?): String = when (type) {
         RecordType.EXPENSE -> from?.currencyCode
-        RecordType.INCOME, RecordType.SETTLEMENT, RecordType.TRANSFER -> to?.currencyCode
+        RecordType.INCOME, RecordType.SETTLEMENT, RecordType.TRANSFER,
+        RecordType.INVESTMENT -> to?.currencyCode
     } ?: "HKD"
 
     @Test
