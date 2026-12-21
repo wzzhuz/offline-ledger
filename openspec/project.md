@@ -5424,3 +5424,20 @@ change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归�
   第 184 批当期（保留第 183 批）、`version_contract.py` 与 `build.gradle.kts` 升 `0.2.163`；
   新 change `polish-transfer-pair-row-detail-and-layout`，活文档 §7.175 记通用教训。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 184 批 6 项；CI 全绿不替代真机观感。
+
+### 第 184 批实测（v0.2.163）
+
+- 实现 `98b84ee31c9b948f2df3dc21fe6c78a65a4641ec` / push CI `50745889178` **success**
+  （静态 74 个脚本含翻转后的 2 个契约 / 纯 JVM 单测含 `AccountPairLabelTest` /
+  Debug APK / Release lintVital），一次转绿无修正 commit
+- release `50746651118` **success**：静态 / 单测 / R8 / 签名核对 / 建 tag `v0.2.163` /
+  Release 附件 / 坚果云上传（metrics `nsfalse`）全 success
+- 包 `offline-ledger-v0.2.163-release-98b84ee3.apk` **3,887,324 B**（Release 附件口径）；
+  release 制品 3,316,471 B、mapping 制品 4,724,747 B（actions zip 压缩后口径）
+- 坚果云 `/my-apps/offline-ledger-releases/` 下同名 APK；
+  零改表，从 `v0.2.162` 可直接覆盖安装；⚠️ 仍停留在 v0.2.134（DB 14）勿直接跳装
+- SHA256 本轮未取到：沙盒下载 release asset 与 Actions 日志均 403（网络策略限制），
+  MUST NOT 编造；包体积以 Release 附件 API 为准
+- 步骤 3 提案提交 `c3029f5c4cbf54a35cb30b0bb9a0a4d6ab014189` 的 CI `50745278459` 为
+  **cancelled**：实现提交紧随其后推送，被 workflow concurrency 取消，属中间态；
+  最终以实现提交 CI 与 release 两次 success 为准，如实留痕不包装成 success
