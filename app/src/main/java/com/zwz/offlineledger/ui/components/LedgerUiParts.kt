@@ -47,14 +47,19 @@ fun CategoryIcon(name: String?, colorHex: String?, size: Int = 40) {
  * 1dp / Neutral 0.10；水平内缩由调用方提供（明细页 16dp；
  * 外层已带 12dp 的列表页补 4dp，视觉基准统一为距屏幕 16dp）。
  * MUST NOT 在各页各画一遍 Box，避免颜色 / 厚度 / 内缩漂移。
+ *
+ * 第 182 批：增加 `strong` 形态表达**语义组界**（2dp / Neutral 0.20），
+ * 默认形态一字不变，全站既有 `ListDivider()` 调用点外观零回归。
+ * 组内细线弱化或移除、组界用 strong，是「数据与备份页 / 筛选面板」
+ * 共用的同一套分级口径。
  */
 @Composable
-fun ListDivider(modifier: Modifier = Modifier) {
+fun ListDivider(modifier: Modifier = Modifier, strong: Boolean = false) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(1.dp)
-            .background(LedgerColors.Neutral.copy(alpha = 0.10f))
+            .height(if (strong) 2.dp else 1.dp)
+            .background(LedgerColors.Neutral.copy(alpha = if (strong) 0.20f else 0.10f))
     )
 }
 

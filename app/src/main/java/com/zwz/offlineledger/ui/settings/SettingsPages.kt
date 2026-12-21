@@ -55,6 +55,7 @@ import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.ledgerFactory
 import com.zwz.offlineledger.ui.theme.LedgerColors
 import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.components.ListDivider
 
 /**
  * 第 176 批：设置页操作结果的**纯展示态**。
@@ -153,8 +154,19 @@ fun SettingsPageTopBar(
     }
 }
 
+/**
+ * 第 182 批：组内不再逐卡画等权横线（原来每张卡一条 1dp 线，组内组界同权重，
+ * 「导出加密备份 + 从文件恢复」「导出全量 CSV 包 + 从全量 CSV 包重建」看不出成组）。
+ * `boundary = true` 时由全站单一来源 `ListDivider(strong = true)` 画语义组界粗线；
+ * 组内靠卡片自身 14dp 纵向 padding 维持节奏，MUST NOT 再加标题或三级菜单。
+ */
 @Composable
-fun SettingGroupCard(title: String, summary: String, onClick: () -> Unit) {
+fun SettingGroupCard(
+    title: String,
+    summary: String,
+    boundary: Boolean = false,
+    onClick: () -> Unit
+) {
     Column {
         Row(
             modifier = Modifier
@@ -177,12 +189,9 @@ fun SettingGroupCard(title: String, summary: String, onClick: () -> Unit) {
                 tint = LedgerColors.Neutral
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(LedgerColors.Neutral.copy(alpha = 0.12f))
-        )
+        if (boundary) {
+            ListDivider(strong = true)
+        }
     }
 }
 
@@ -285,7 +294,9 @@ fun BackupSettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = LedgerColors.Neutral
         )
-        // 第 137 批：按语义归三段，全部行式卡片；不加组标题（第 96 批口径）。
+        // 第 137 批：全部行式卡片；不加组标题（第 96 批口径）。
+        // 第 182 批：按语义归四段（备份与恢复 / CSV 包 / 明文与第三方导入 /
+        // 已删数据与维护），段间由 ListDivider(strong = true) 画组界粗线，组内不再画线。
         // 行式顺带治两处老毛病：短文案居中留白、长文案 maxLines=1 被截。
         // 备份与恢复
         SettingGroupCard("导出加密备份", "选文件 → 设置口令 → 写入单个 .olbk") {
@@ -305,12 +316,15 @@ fun BackupSettingsScreen(
             checked = state.includeIcons,
             onChange = { vm.setIncludeIcons(it) }
         )
+        // 第 182 批：段 1「备份与恢复（含图标开关）」结束，画组界粗线。
+        ListDivider(strong = true)
         SettingGroupCard("导出全量 CSV 包", "单文件明文 ZIP · 账户 / 分类 / 流水 / 模板 / 预算") {
             if (!state.busy) fullCsvExportLauncher.launch(
                 "offline-ledger-full" + ".ledgercsv.zip"
             )
         }
-        SettingGroupCard("从全量 CSV 包重建", "按需新建体系 · 覆盖前二次确认 · 规则不迁移") {
+        SettingGroupCard("从全量 CSV 包重建", "按需新建体系 · 覆盖前二次确认 · 规则不迁移",
+            boundary = true) {
             if (!state.busy) fullCsvImportLauncher.launch(arrayOf("application/zip", "*/*"))
         }
         // 明文与第三方导入
@@ -329,7 +343,8 @@ fun BackupSettingsScreen(
         ) {
             if (!state.busy) vm.scanBocTransfers()
         }
-        SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射") {
+        SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射",
+            boundary = true) {
             onOpenFirefly()
         }
         // 已删数据与维护

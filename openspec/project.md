@@ -5312,3 +5312,23 @@ mapping 制品 4,721,554 B、release 制品 3,314,568 B（actions zip 压缩后�
 **真机未验**：`docs/真机验收待确认清单.md` 第 181 批 6 项仍留 `[ ]`，CI 全绿不替代。
 change `fix-boc-import-time-of-day` 仍进行中，真机组级确认后才归档。
 
+## 第 182 批（v0.2.161）：数据与备份页语义成组 + 筛选面板统一行壳（纯 UI 调优，零改表）
+
+- **反馈与根因**：二级页 12 张行式卡每张尾部一条等权 1dp 线，四段语义看不出成组；
+  筛选面板 `CompactField` 是 56dp 带外框 `OutlinedTextField`，`PickRow` / `ChipRow` /
+  `DateRangeRow` 是 40dp 纯行且各自尾部再画细线，时间模式说明又夹在段与段之间。
+- 范围（使用者拍板「按推荐来 / 接受 / 合一个 change，都是 ui 调优」）：
+  `ListDivider` 加 `strong` 形态（默认 1dp / 0.10 一字不动），`SettingGroupCard` 加
+  `boundary` 参数，数据页四段之间恰 3 条组界粗线、组内不再画线；
+  `FilterSheet` 新增 `FilterRowShell` 单一行壳（52dp 标签列 + `heightIn(min=40.dp)`），
+  文本输入改无外框 `BasicTextField`（无 `DecorationBox`、无 `contentPadding`），
+  按「时间 / 条件 / 文本」三段组织、段界用 `strong`、月份说明收进时间快捷段块内。
+  **不动** route / 入口数量与层级 / 4 Tab、筛选条件清单与 `activeCount` / `applyFilter` /
+  `clearFilter` / 回填 / UTC 日期锚点、picker 与 `TagFilterSheet`、任何写库逻辑、
+  CSV / 备份 / 快照格式、表结构（DB 仍 17）。
+- `check_settings_group_dividers.py` 与 `check_filter_sheet_grid.py` 挂双 workflow，
+  正/反面锁死分级与形态；`check_archive_state.py` 登记当期、`version_contract.py`
+  与 `build.gradle.kts` 升 `0.2.161`；两份 delta 合并回 `specs/reporting-ui/` 与
+  `specs/build-and-ci/`（1 份 MODIFIED 整块替换 + 3 条 ADDED）。新 change
+  `polish-settings-grouping-and-filter-sheet`；活文档 §7.173 记通用教训。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 182 批 6 项；CI 全绿不替代真机观感。

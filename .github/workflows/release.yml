@@ -133,6 +133,8 @@ jobs:
           python3 scripts/check_boc_accounts_refresh.py
           python3 scripts/check_detail_scroll_on_write.py
           python3 scripts/check_boc_import_time.py
+          python3 scripts/check_settings_group_dividers.py
+          python3 scripts/check_filter_sheet_grid.py
           python3 scripts/check_archive_state.py
           python3 scripts/check_auto_snapshot_schedule.py
           python3 scripts/check_stats_period_picker.py

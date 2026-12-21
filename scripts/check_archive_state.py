@@ -81,6 +81,8 @@ def main():
             "第 180 批当期（明细写操作后刷新保持滚动位置，零改表）",
         "fix-boc-import-time-of-day":
             "第 181 批当期（中行导入写入真实交易时间，零改表）",
+        "polish-settings-grouping-and-filter-sheet":
+            "第 182 批当期（数据页分组线 + 筛选面板统一行壳，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])

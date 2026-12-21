@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.core.time.YearMonthMath
+import com.zwz.offlineledger.ui.components.ListDivider
 import com.zwz.offlineledger.ui.components.YearMonthPickerDialog
 import com.zwz.offlineledger.ui.LedgerDi
 import com.zwz.offlineledger.ui.components.CategorySelectDialog
@@ -187,8 +190,10 @@ fun FilterSheet(
                         )
                     }
                 }
-                ThinLine()
+                // 第 182 批：标题下细线走全站单一来源，段界才用 strong。
+                ListDivider()
 
+                // ===== 段 1：时间 =====
                 // ≤4 项用 chip 单行铺开；更多则降级为整行弹层，绝不横滚。
                 ChipRow("类型", typeOptions, type) { type = it }
                 if (currencyOptions.size <= 4) {
@@ -237,6 +242,8 @@ fun FilterSheet(
                         )
                     }
                 }
+                // 第 182 批：月份 / 时间模式说明收进时间快捷段作段末小字（文案一字不改），
+                // 不再夹在条件行与输入框之间；后接组分隔线。
                 Text(
                     text = when (timePresetKey) {
                         "all" -> "全部记录：跨月一屏到底，顶部月份条只作定位"
@@ -248,8 +255,9 @@ fun FilterSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                ThinLine()
+                ListDivider(strong = true)
 
+                // ===== 段 2：条件 =====
                 PickRow("账户", displayLabel(accountOptions, accountId?.toString())) {
                     picker = "account"
                 }
@@ -257,7 +265,7 @@ fun FilterSheet(
                 // 点开是带搜索的全量单选弹层（一级 + 「一级 / 二级」）。
                 PickRow("分类", displayName ?: "全部分类") { picker = "category" }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterRowShell("金额") {
                     CompactField(
                         value = minText,
                         onChange = { minText = it },
@@ -273,15 +281,23 @@ fun FilterSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                ThinLine()
+                // 第 76 批：标签不再手输，与账户/分类/币种同一套整行 picker。
+                // 第 182 批：移入条件段末尾，与其它条件同段同壳。
+                PickRow("标签", displayLabel(tagOptions, tagText.takeIf { it.isNotBlank() })) {
+                    picker = "tag"
+                }
+                ListDivider(strong = true)
 
-                CompactField(
-                    value = partyText,
-                    onChange = { partyText = it },
-                    hint = "交易对方（含匹配）",
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = clearIcon(partyText) { partyText = "" }
-                )
+                // ===== 段 3：文本 =====
+                FilterRowShell("对方") {
+                    CompactField(
+                        value = partyText,
+                        onChange = { partyText = it },
+                        hint = "交易对方（含匹配）",
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = clearIcon(partyText) { partyText = "" }
+                    )
+                }
                 val suggestions = remember(partyText, counterparties) {
                     if (partyText.isBlank()) emptyList()
                     else counterparties
@@ -306,25 +322,25 @@ fun FilterSheet(
                     }
                 }
 
-                CompactField(
-                    value = noteText,
-                    onChange = { noteText = it },
-                    hint = "备注包含",
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = clearIcon(noteText) { noteText = "" }
-                )
-                CompactField(
-                    value = descText,
-                    onChange = { descText = it },
-                    hint = "描述包含",
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = clearIcon(descText) { descText = "" }
-                )
-                // 第 76 批：标签不再手输，与账户/分类/币种同一套整行 picker。
-                PickRow("标签", displayLabel(tagOptions, tagText.takeIf { it.isNotBlank() })) {
-                    picker = "tag"
+                FilterRowShell("备注") {
+                    CompactField(
+                        value = noteText,
+                        onChange = { noteText = it },
+                        hint = "备注包含",
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = clearIcon(noteText) { noteText = "" }
+                    )
                 }
-                ThinLine()
+                FilterRowShell("描述") {
+                    CompactField(
+                        value = descText,
+                        onChange = { descText = it },
+                        hint = "描述包含",
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = clearIcon(descText) { descText = "" }
+                    )
+                }
+                ListDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -594,14 +610,30 @@ private fun clearIcon(
         }
     }
 
+/**
+ * 第 182 批：筛选面板**唯一行壳**。
+ * 52dp 标签列 + ≥40dp 行高 + 值区；类型 / 币种 / 时间 / 账户 / 分类 / 金额 /
+ * 标签 / 文本输入全部走这里，MUST NOT 各组件自己再画行线。
+ * 分段由主体用 `ListDivider(strong = true)` 画组界，段内不画线。
+ */
 @Composable
-private fun ThinLine() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    )
+private fun FilterRowShell(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(52.dp)
+        )
+        content()
+    }
 }
 
 @Composable
@@ -611,16 +643,7 @@ private fun ChipRow(
     selected: String?,
     onSelect: (String?) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp)
-        )
+    FilterRowShell(label) {
         options.forEach { (text, value) ->
             FilterChip(
                 selected = value == selected,
@@ -633,24 +656,11 @@ private fun ChipRow(
             )
         }
     }
-    ThinLine()
 }
 
 @Composable
 private fun PickRow(label: String, value: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 40.dp)
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp)
-        )
+    FilterRowShell(label, Modifier.clickable(onClick = onClick)) {
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
@@ -664,7 +674,6 @@ private fun PickRow(label: String, value: String, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-    ThinLine()
 }
 
 @Composable
@@ -675,16 +684,7 @@ private fun DateRangeRow(
     onTo: () -> Unit,
     onClear: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            "时间",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp)
-        )
+    FilterRowShell("时间") {
         DateCell(Modifier.weight(1f), fromDate, "起始", onFrom)
         Text("—", style = MaterialTheme.typography.bodyMedium)
         DateCell(Modifier.weight(1f), toDate, "结束", onTo)
@@ -692,7 +692,6 @@ private fun DateRangeRow(
             TextButton(onClick = onClear) { Text("清除") }
         }
     }
-    ThinLine()
 }
 
 @Composable
@@ -717,6 +716,15 @@ private fun DateCell(
     }
 }
 
+/**
+ * 第 182 批：从 `OutlinedTextField`（默认 56dp 带外框）换成**无外框输入单元**，
+ * 放进 `FilterRowShell` 值区后与账户 / 分类 / 标签选择行同一量级。
+ * MUST NOT 用 `BasicTextField + DecorationBox` 自绘紧凑输入框（§3 T3：要接管
+ * 边框 / 焦点 / 清空，风险不值当），MUST NOT 用固定 `height` 裁 placeholder，
+ * MUST NOT 给 `String` 版 `OutlinedTextField` 加 `contentPadding` 命名参数。
+ * 焦点可见性由底线转语义色承担；清空仍复用既有 `clearIcon`。
+ * 弹层内搜索框直接复用本单元（不带 52dp 标签列），不另造第二套输入框。
+ */
 @Composable
 private fun CompactField(
     value: String,
@@ -726,24 +734,52 @@ private fun CompactField(
     numeric: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        // placeholder 默认是 bodyLarge，必须显式与输入文字同字号
-        placeholder = {
-            Text(hint, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        },
-        textStyle = MaterialTheme.typography.bodyMedium,
-        singleLine = true,
-        keyboardOptions = if (numeric) {
-            KeyboardOptions(keyboardType = KeyboardType.Number)
-        } else {
-            KeyboardOptions.Default
-        },
-        trailingIcon = trailingIcon,
-        // 只降官方 56dp 下限、不设上限 → 不裁 placeholder，也与其他行齐
-        modifier = modifier.heightIn(min = 40.dp)
-    )
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier = modifier.heightIn(min = 40.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
+                    // placeholder 与输入文字同字号；显式带语义色以适配深浅色。
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    singleLine = true,
+                    keyboardOptions = if (numeric) {
+                        KeyboardOptions(keyboardType = KeyboardType.Number)
+                    } else {
+                        KeyboardOptions.Default
+                    }
+                )
+            }
+            trailingIcon?.invoke()
+        }
+        if (focused) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
 }
 
 /** UTC 午夜锚点，保证 M3 DatePicker 的 millis 与 YYYYMMDD 往返是同一天。 */

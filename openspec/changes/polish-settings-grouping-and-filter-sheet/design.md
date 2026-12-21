@@ -27,10 +27,14 @@
 - `SettingGroupCard` 增加 `boundary: Boolean = false` 参数：
   - `boundary = true` → 尾部画 `ListDivider(strong = true)`；
   - `boundary = false` → **组内不再画线**（卡片自身 `padding(vertical = 14.dp)` 已提供节奏）。
-- `BackupSettingsScreen` 只在四段之间 3 处传 `boundary = true`
-  （「自动快照与恢复」/「从全量 CSV 包重建」/「导入 Firefly III」各为一段结束；
-  末段最后一张卡后不画线）。段序、卡片顺序、12 张卡与 1 个开关、所有文案与 launcher **一字不动**。
-- 静态断言口径：`boundary = true` 出现次数 = 段数 − 1 = 3；`SettingGroupCard` 内不再有逐卡 `Box(height(1.dp))`。
+- `BackupSettingsScreen` 四段之间恰 3 条组界：段 1 结束是 `SettingSwitchRow`
+  （图标开关），不是卡片，故在开关后直接画 `ListDivider(strong = true)`；
+  段 2 / 段 3 结束分别由「从全量 CSV 包重建」「导入 Firefly III」两张卡传
+  `boundary = true`（首行仍保持单行锚点 `SettingGroupCard("..."` 以兼容既有静态脚本）。
+  末段最后一张卡后不画线。段序、卡片顺序、12 张卡与 1 个开关、所有文案与 launcher **一字不动**。
+- 静态断言口径：代码行（过滤注释）中 `boundary = true` 恰 2 处 +
+  `BackupSettingsScreen` 主体 `ListDivider(strong = true)` 恰 1 处 = 段数 − 1 = 3 条组界；
+  `SettingGroupCard` 内不再有逐卡 `Box(height(1.dp))`。
 
 > 为什么不用组标题：§7.76 坑 1 已判定「层级乱误读成缺视觉分组」；本批问题是**同一层级内的视觉节奏**，
 > 恰好是分组标题适用的场景，但第 95 批的实测反馈是「冗余信息更多了」，
@@ -64,7 +68,8 @@
 ### 2.3 静态契约与版本（步骤 4 实施时落地）
 
 - 新增 `scripts/check_settings_group_dividers.py`：正面锁 `ListDivider(strong` 分级、
-  `boundary = true` 恰 3 处、`SettingGroupCard` 参数；反面锁逐卡 `Box(height(1.dp))`、
+  `boundary = true` 恰 2 处 + 开关后 1 条直接组界（合计 3 条）、`SettingGroupCard` 参数；
+  反面锁逐卡 `Box(height(1.dp))`、
   一级 `SectionTitle`、`check_settings_menu.py` 的 7 张卡与 route 全在。
 - 新增 `scripts/check_filter_sheet_grid.py`：正面锁 `FilterRowShell`、`heightIn(min = 40.dp)`、
   月份说明位于时间段块内、双 workflow 挂载；反面锁 `OutlinedTextField` / `DecorationBox` /
@@ -110,7 +115,7 @@
 | 风险 | 验证 / 防范 |
 |---|---|
 | `BasicTextField` 无 `DecorationBox` 后焦点态 / IME / 清空回退 | 行壳底线随焦点转语义色；`textStyle` / `singleLine` / `KeyboardOptions` / `clearIcon` 静态锁；真机待验输入聚焦与清空 |
-| `ListDivider(strong)` 影响全站外观 | 默认值 1dp / 0.10f 一字不动，静态断言保留原常量；仅设置页 3 处传 `strong = true` |
+| `ListDivider(strong)` 影响全站外观 | 默认值 1dp / 0.10f 一字不动，静态断言保留原常量；仅设置页 2 张 boundary 卡 + 开关后 1 处、筛选面板 2 处段界用 `strong` |
 | 活跃 delta 与 MODIFIED 撞 Requirement | 已全量比对 14 个活跃 delta 标题，无撞名；ADDED 一律新标题（§7.137 教训） |
 | 既有静态脚本锚点失效导致 CI 假红 | 同批适配 `check_archive_state.py` 等；`check_*.py` 全量跑零失败；`check_settings_menu.py` / `check_filter_chips.py` 零回归 |
 | 脚本生成 Kotlin 时 `\n` 被转义成真实换行 | 不拼接含转义的 Kotlin 字符串，整文件写入；`check_kotlin_strings.py` |
