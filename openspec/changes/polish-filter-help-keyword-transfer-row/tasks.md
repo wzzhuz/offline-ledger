@@ -1,7 +1,7 @@
 # 实施任务：时间说明归关于页 + 跨字段关键词 + 转账行双账户（第 183 批 / v0.2.162）
 
 > 阶段 0 完成、步骤 1 判定「需要建 change」且确认三项合一个 change；步骤 2 四件套已写完并经使用者确认。
-> 已按 tasks 实施并推送源码；出包与留痕见第 5 节，归档等使用者明确告知。
+> 已按 tasks 实施、出包并回填发版留痕；归档等使用者明确告知。
 
 ## 0. 流程关口
 - [x] 0.1 四件套（proposal / design / tasks / 两份 delta）交使用者确认
@@ -39,9 +39,9 @@
 
 ## 5. 推送、核验与发版
 - [x] 5.1 按 tasks 逐项完成并勾选；推送源码前回显目标仓库与本地源目录
-- [ ] 5.2 push CI 全绿 → Release（含 lintVital / R8）→ tag `v0.2.162` → 回填发版留痕
-- [ ] 5.3 按新 commit sha 用 Trees / Contents API 逐文件比对 blob sha；给出可点开的真实 commit sha + run id
-- [ ] 5.4 显式列出仍未验证的真机项，**不以「CI 全绿」代替观感 / 弹窗 / 性能验证**
+- [x] 5.2 push CI 全绿 → Release（含 lintVital / R8）→ tag `v0.2.162` → 回填发版留痕
+- [x] 5.3 按新 commit sha 用 Trees / Contents API 逐文件比对 blob sha；给出可点开的真实 commit sha + run id
+- [x] 5.4 显式列出仍未验证的真机项，**不以「CI 全绿」代替观感 / 弹窗 / 性能验证**
 
 ## 6. 归档（等使用者明确告知）
 - [ ] 6.1 合并 delta 回 specs + 本 change 与第 182 批 change 移入 `openspec/changes/archive/` + 校验 specs 已反映新行为
