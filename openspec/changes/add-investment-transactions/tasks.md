@@ -40,7 +40,7 @@
 
 - [x] 5.1 `RecordEditorViewModel` / `RecordEditorDialog`：记一笔加「投资」，`setType` / `save` 的 `when` 分支补齐，加「本金」数字键盘输入
 - [x] 5.2 `from/to` 账户按「投资账户 ↔ 资金账户」校验同币种；INVESTMENT 不带 `categoryId`
-- [ ] 5.3 `RecordDetailPage` / `RecordListRowCard` / `RecordRowCard`：`signedAmount` / `amountColor` / 箭头 / 类型文案 / 「本金·已实现损益」补齐
+- [x] 5.3 `RecordDetailPage` / `RecordListRowCard` / `RecordRowCard`：`signedAmount` / `amountColor` / 箭头 / 类型文案 / 「本金·已实现损益」补齐
 - [x] 5.4 账户编辑页 `settlementTail4` 维护入口（仅 INVESTMENT 账户可见），`cardLast4` 仍只作证券号码显示
 - [x] 5.5 4 Tab 骨架、主导航、虚拟账本切换器零改动核对
 
@@ -95,3 +95,13 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.166-release-d74cdd55.apk`；SHA256 `e9f473a021cc090c7899e84bfe4ace7d64a392a18bc95a614df80a6aeaf04eff`。
 - 本批三点：① 投资表单首屏写明「大数字＝银行实际扣款 / 到账」，本金框改「投入 / 收回本金」并实时显示派生损益；② 编辑态回填 `principalExpr`，类型切到「投资」自动带出本金（＝原转账金额）、不带分类、双方同币种校验，历史转账与中行导入的投资行均可改；③ 关于页案例由 6 条补到 10 条（定期一本通 / 股票清仓 / 历史转账改成投资 / 借款与还款）。
 - 5.3 仍留 `[ ]`：列表主标题、类型文案、箭头与配色已补齐，详情页「本金·已实现损益」尚未展示（`RecordRow` 投影未带该列）。
+
+
+## 第 188 批留痕（v0.2.167，DB 19 改表）
+
+- 实现提交：`1b6633e` → `025ae06` → `ede90db` → `5abbe7f`；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。中途因候选行 import、构造逗号、协程 import、案例锚点四处编译/单测假红，已逐一同步。
+- 发版 run：`50843547232`（workflow_dispatch），全步骤 success，含「上传到坚果云」；指标制品 `nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.167-release-5abbe7f6.apk`；SHA256 `7c8994c09f7b8ad1e612da691846883845132cc47d40033ee414f6afea63a947`。
+- 本批按讨论推荐落地：① 投资态记一笔改成「两张账户卡 + 金额硬标注 + 本金系统推导只读 + 到期/清仓结算开关 + 关联买入选择器」，去掉手填本金框；② `linkedInvestmentId` 显式互链（DB 18→19，含 trash / 备份 / 全量 CSV / 20 字段 EditablePatch），结算本金「关联买入优先、否则投资账户结算前余额」，LIFO / FIFO 交错顺序成立；③ 导入预览给唯一候选建议但默认不接受，人工确认才写库；④ 详情页显示本金 / 已实现损益 / 「这笔收益」与双向互链；⑤ 0 金额归零结算行开放；⑥ 资产页把投资账户余额说明为「当前投入本金」，关于页四条案例改新口径。
+- 股票具体标的、二级账户、券商税费四列、批次表整层挂起（使用者后续考虑）；本批只做股票账户整体转入 / 转出 / 结算。
+- 未勾选项：3.3 分类占比派生 / 3.5「投资损益」图例 / 3.6 账户详情累计收益、4.4 逐行改本金（现为整体取消 + 关联候选人工确认）、7.1 `check_boc_duplicate_direction.py` 断言补 INVESTMENT、7.4 BocStatementCodecTest 锁新 Δ_R、8.3 delta 合并回主 spec、9.1~9.6 真机验收。
