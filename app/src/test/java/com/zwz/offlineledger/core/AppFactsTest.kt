@@ -101,7 +101,7 @@ class AppFactsTest {
 
         // 第 187 批：投资类案例短行与关键数字
         val boc = AppFacts.CASE_STUDIES.first { it.first == "定期一本通怎么记" }
-        for (k in listOf("买定期 50000", "到期 50500", "结算卡尾 4",
+        for (k in listOf("买定期 50000", "到期 50500", "对方卡号尾 4",
                          "银行两笔 = 账本两笔", "净资产 +500")) {
             assertTrue("定期案例缺 " + k, boc.second.contains(k))
         }
