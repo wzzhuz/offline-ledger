@@ -167,3 +167,16 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.173-release-175e65af.apk`；SHA256 `7d3fb3d4f4bcc18ed60cda75bac185499d1ccc04cc9c8d6ed48374e749cc4048`。
 - 落地：① 编辑账户页说清两栏用途（「卡号后四位」仅显示用 / 「中行流水对方卡号尾 4」识别唯一依据），明确证券填券商结算卡尾 4、一本通填自己虚拟卡号尾 4、两栏同值属正常；② 新建投资账户后提示到编辑账户补填识别栏；③ 导入入口页、识别配置概览、未命中原因、关于页案例、`AccountEntity` / `BackupPayload` / `LedgerRepository` 注释、静态契约文案统一为「中行流水对方卡号尾 4」口径；④ `release.yml` v0.2.173 body 与 `version_contract.py` / `build.gradle.kts` 同步。**识别逻辑、字段、装包口径一行未动**。
 - 真机待验（沿用第 193 批）：一本通 `settlementTail4` 填 1228 + 识别词只配交易名称 / 对方开户行（不配本人姓名，避免同名他卡涌进待确认），确认「清户转入 / 转账收入」两笔自动命中；编辑账户页两栏文案可读性。
+
+
+## 第 195 批留痕（v0.2.174，零改表，成本池模型）
+
+- 使用者实查：中行灵活定期「取回笔数 > 买入笔数」（支持预约提前部分取回），且银行流水按年份倒序、脚本转时间正序后买入与取回可跨年；导入算下来负收益、本金被打穿，且预览没有编辑入口。手工核算投入与取回后收益为正。
+- 根因：`BocInvestmentHints.scan` 把每笔取回行 `principals[i] = a.balanceCents`（投资账户当前余额），多笔取回重复扣同一余额 → 负 gain + 余额规则 `from -= principal` 打穿账户；`suggestLinks` 只在本批找买入行、`investmentBuyCandidates` 只查已入库买入行，倒序跨年时候选为空，逐行「关联买入」下拉自然无可选；`countLinkedInvestment` 还写死「一笔买入最多一条到期关联」，与取回>买入天然冲突。
+- 方案（使用者确认）：废弃逐笔配对用于本金推算，改**账户级未收回本金池**；导入当下取回行一律 `principal = amount` 作安全默认；导入末尾按全库成本池时间正序重算收敛；自动判定「到账 ≥ 池余额 → 结算」+ 预览/编辑态可覆盖；累计收益率上限（默认 20%）+ Σgain>0 + 期末池=0 作只读诊断；接受成本法「利息集中到结算行」的归属简化。
+- 落地：① 新增纯 JVM `core/InvestmentPool.kt`（`recompute` / `endingPoolOf`）+ `InvestmentPoolTest` 8 场景；年份倒序中间态池<=0 时 MUST NOT 判结算、不扣池，避免巨额假收益与负池。② `RecordDao` 加 `investmentRowsForPool` / `updatePrincipalCents`；`investmentGainByAccount` 改按「哪一侧是 INVESTMENT 账户」JOIN 归户，修到期收益错归活期卡。③ `LedgerRepository` 加 `recomputeInvestmentPrincipalsInternal`（事务内共用）与公开 `rebuildInvestmentPrincipals`；导入末尾自动重算 + 新参数 `investmentFinalSettlementIndexes`；编辑态已确认结算行（`principal != amount`）作为强制结算保留。④ 识别侧本金安全默认，互链仅详情页展示、文案明确不影响本金与收益。⑤ 预览新增「投资成本池」只读推演卡（累计投入 / 到账 / 预计净收益 / 期末池 / 暂定值提示 / 警告）与逐行「部分取回 / 最终结算」覆盖；`BocRowOverride` 加 `finalSettlement`。⑥ 设置页新增「重算投资本金」幂等手动入口。⑦ 契约锁：`check_investment.py` 加成本池正反面锚点、`check_transaction_annotations.py` 登记新写方法、`check_boc_duplicate_direction.py` 单事务窗口同步放大（断言不变）。
+- 实现提交 `fbeeb15` → `f0b8c99`（首轮单测抓到 `endingPoolOf` 与池<=0 保护不同构、期末算出负池，已修）；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。
+- 发版 run `51048275360` 全步骤 success，含「上传到坚果云」；指标制品 `nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.174-release-f0b8c99f.apk`；SHA256 `7cafccf5cfa074819626ab39a583beb691fc3e1473a0605f6abe4d9f224d9351`。
+- 数值验证（与 InvestmentPool.recompute 等价独立复现）：① 买入 100000、分三次取回 30000/30000/41000 → 净收益 +1000.00、期末池 0、结算行本金 40000；② 使用者样例两笔买入 100000+400000 与两笔取回 100130.83+400523.33 → 净收益 **+654.16**、期末池 0；③ 只导最新年份取回行（倒序中间态）→ 净收益 0、期末池 0、提示「对应买入行尚未导入」，无假收益；④ 数据导全后自动收敛为 +654.16、期末池 0。
+- 真机待验：装新版后到 设置 → 重算投资本金 先修已写坏批次，再看统计页「含投资损益」是否为正、投资账户余额归零；继续按年份倒序导入更旧年份文件，观察成本池推演卡从「暂定值」收敛；逐行「最终结算」覆盖与恢复自动判定；手动重算可重复执行且结果稳定。
