@@ -130,6 +130,21 @@ fun BocImportEntryScreen(
                     "识别词在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里 OR 匹配。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
+            // 第 192 批：解析 / 起点自检失败时 error 会写回本页，MUST 显示出来，
+            // 否则「选完文件什么都没发生」。成功路径由 bocEntry=false 让位给预览页。
+            if (state.error.isNotBlank()) {
+                Text(
+                    text = state.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.ExpenseRed,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(LedgerColors.CardSurface).padding(10.dp)
+                )
+            }
+            if (state.busy) {
+                Text("正在解析中行流水…",
+                    style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            }
             if (state.message.isNotBlank()) {
                 Text("最近结果：" + state.message,
                     style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
@@ -137,8 +152,9 @@ fun BocImportEntryScreen(
         }
         Button(
             onClick = onPickFile,
+            enabled = !state.busy,
             modifier = Modifier.fillMaxWidth().padding(16.dp)
-        ) { Text("选择中行流水文件 → 逐行预览") }
+        ) { Text(if (state.busy) "正在解析…" else "选择中行流水文件 → 逐行预览") }
     }
     // 第 191 批：与记一笔 / 筛选 / 默认账户设置共用同一份账户选择器。
     // 网格 tile 自带「尾号 xxxx · 卡种 · 币种」与「当前：xxx」，且支持全局 / 分组切换。
@@ -160,7 +176,7 @@ fun BocImportEntryScreen(
  * 任何改动都经 ViewModel 整体重算 Δ_R / B₀ / 三道自检；确认前账本零改动。
  */
 @Composable
-fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan) {
+fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: SettingsState) {
     val willWrite = plan.rows.size - plan.skipRowIndexes.size
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -179,6 +195,11 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan) {
                 "目标账户：" + (targetAcc?.let { accountBaseLabel(it) } ?: plan.accountId.toString()),
                 style = MaterialTheme.typography.bodyMedium
             )
+            // 第 192 批：确认写库失败整体回滚但仍在预览页，error MUST 可见。
+            if (state.error.isNotBlank()) {
+                Text(state.error, style = MaterialTheme.typography.bodySmall,
+                    color = LedgerColors.ExpenseRed)
+            }
             Text("共 " + plan.rows.size + " 行，确认写入 " + willWrite + " 行。")
             Text(
                 "当前期初 " + formatCents(plan.currentInitialCents) +

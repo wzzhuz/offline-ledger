@@ -293,7 +293,7 @@ fun BackupSettingsScreen(
     }
     val bocPlan = state.boc
     if (bocPlan != null) {
-        BocImportPreviewScreen(vm, bocPlan)
+        BocImportPreviewScreen(vm, bocPlan, state)
         return
     }
 

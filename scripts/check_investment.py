@@ -182,6 +182,17 @@ def main():
         e.append("中行导入目标账户 MUST NOT 自建 DropdownMenu")
     if "目标账户：" not in boc_ui:
         e.append("逐行预览页缺目标账户尾号展示")
+    # 第 192 批：选完文件 MUST 从入口页让位到预览页，MUST NOT 被 bocEntry 挡住。
+    svm_text = C(main_rel + "ui/settings/SettingsViewModel.kt")
+    i = svm_text.find("boc = BocImportPlan(")
+    if i < 0 or "bocEntry = false" not in svm_text[max(0, i - 240):i]:
+        e.append("中行导入造 plan 时 MUST 同一次 update 关掉 bocEntry，否则预览页被挡")
+    j = svm_text.find("fun cancelBocImport()")
+    if j < 0 or "bocEntry = true" not in svm_text[j:j + 260]:
+        e.append("预览页返回 MUST 回到入口页（bocEntry = true）")
+    for k in ["正在解析中行流水", "state.error.isNotBlank()", "enabled = !state.busy"]:
+        if k not in boc_ui:
+            e.append("入口页缺解析错误 / 忙态反馈：" + k)
     for k in ["BocImportEntryScreen", "BocImportPreviewScreen", "openBocEntry",
               "setBocTargetAccount", "setBocOnlyTail4", "setBocRowOverride",
               "manualReasons", "buyCandidates", "investmentLinkRecordIds",

@@ -1311,6 +1311,9 @@ class SettingsViewModel(
         }
         _state.update { s -> s.copy(
             busy = false,
+            // 第 192 批：MUST 同一次 update 关掉入口页，否则 bocEntry 判断在前并 return，
+            // 预览页永远被挡住（表现为「选完文件就没了，再点又重新选一次」）。
+            bocEntry = false,
             boc = BocImportPlan(
                 statement = effStatement,
                 rows = rows,
@@ -1358,8 +1361,9 @@ class SettingsViewModel(
         ) }
     }
 
+    /** 第 192 批：返回入口页（可改目标账户 / 重选文件），MUST NOT 掉回设置首页。 */
     fun cancelBocImport() {
-        _state.update { st -> st.copy(boc = null) }
+        _state.update { st -> st.copy(boc = null, bocEntry = true, error = "", message = "") }
     }
 
     /**
