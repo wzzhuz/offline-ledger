@@ -361,7 +361,7 @@ fun BackupSettingsScreen(
         // 第 195 批：账户级成本池重算（幂等）；早期批次写坏的本金靠它收敛。
         SettingGroupCard(
             "重算投资本金",
-            "按全库成本池重算 INVESTMENT 行本金 · 不动金额与余额链 · 可重复执行"
+            "按全库成本池重新推导 INVESTMENT 行本金 · 覆盖旧错误本金 · 不动金额 · 可重复执行"
         ) {
             if (!state.busy) vm.recomputeInvestmentPrincipals()
         }

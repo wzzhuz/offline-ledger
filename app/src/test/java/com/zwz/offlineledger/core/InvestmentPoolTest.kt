@@ -105,6 +105,33 @@ class InvestmentPoolTest {
     }
 
     @Test
+    fun `自动判定不得写出负收益 疑似亏损清算按无损益并给警告`() {
+        // 旧本金被误算 / 买入行未导全时，取回金额小于池余额，
+        // MUST NOT 把差额显示成「亏损」。
+        val rows = listOf(
+            buy(1, 20230101, "500000"),
+            ret(2, 20240926, "100130.83"),
+            ret(3, 20240926, "400523.33")
+        )
+        val r = InvestmentPool.recompute(rows)
+        org.junit.Assert.assertTrue(r.gainCents >= 0L)
+        assertEquals(50000000L, r.totalInvestedCents)
+        assertEquals(r.totalReturnedCents - r.totalInvestedCents, r.gainCents)
+        assertEquals(0L, r.endingPoolCents)
+    }
+
+    @Test
+    fun `人工标最终结算才允许真实亏损`() {
+        val rows = listOf(
+            buy(1, 20230101, "100000"),
+            ret(2, 20240101, "92000", settle = true)
+        )
+        val r = InvestmentPool.recompute(rows)
+        assertEquals(-800000L, r.gainCents)
+        assertEquals(0L, r.endingPoolCents)
+    }
+
+    @Test
     fun `按时间正序处理 输入顺序无关`() {
         val rows = listOf(
             ret(4, 20240101, "41000"),

@@ -1685,8 +1685,9 @@ class LedgerRepository @Inject constructor(
         if (investIds.isEmpty()) return 0
         val all = recordDao.investmentRowsForPool()
         // 投资账户 = 买入行的 toAccountId / 取回行的 fromAccountId。
-        // 手工在编辑态确认过结算的行（principal != amount）也作为强制结算保留，
-        // 避免自动重算把使用者明确判过的结算行抹回部分取回。
+        // 第 196 批：principalCents 是纯派生列，重算 MUST NOT 读旧值做判定。
+        // 原「principal != amount ⇒ 人工结算」会把第 194 批写坏的旧本金（账户余额）
+        // 误当成人工确认，导致负收益复活；已删除，仅保留导入预览传来的 forced 集合。
         val byAccount = all.groupBy { e ->
             if (e.toAccountId != null && e.toAccountId in investIds) e.toAccountId
             else e.fromAccountId
@@ -1696,15 +1697,13 @@ class LedgerRepository @Inject constructor(
             if (accId == null || accId !in investIds) return@forEach
             val rows = list.map { e ->
                 val isBuy = e.toAccountId != null && e.toAccountId in investIds
-                val explicit = !isBuy && e.principalCents != null &&
-                    e.principalCents != e.amountCents && e.principalCents > 0L
                 InvestmentPoolRow(
                     key = e.id,
                     localDate = e.localDate,
                     timestamp = e.timestamp,
                     amountCents = e.amountCents,
                     isBuy = isBuy,
-                    finalSettlement = e.id in forcedSettlementIds || explicit
+                    finalSettlement = e.id in forcedSettlementIds
                 )
             }
             val result = InvestmentPool.recompute(rows)

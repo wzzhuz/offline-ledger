@@ -222,6 +222,16 @@ def main():
         if k not in pool:
             e.append("缺账户级成本池重算锚点：" + k)
     pool_test = C("app/src/test/java/com/zwz/offlineledger/core/InvestmentPoolTest.kt")
+    # 第 196 批：旧错误本金不得经人工结算通道复活；自动判定不得写出负收益。
+    if "finalSettlement = e.id in forcedSettlementIds || explicit" in repo:
+        e.append("重算 MUST NOT 读旧 principalCents 做人工结算判定")
+    if "e.id in forcedSettlementIds\n" not in repo and "e.id in forcedSettlementIds)" not in repo:
+        e.append("重算缺 forced 集合接线")
+    for k in ["自动判定 MUST NOT 写出负收益", "疑似亏损清算或买入行未导全"]:
+        if k not in pool:
+            e.append("成本池缺负收益硬保护：" + k)
+    if "疑似亏损清算按无损益并给警告" not in pool_test:
+        e.append("成本池单测缺负收益保护场景")
     for k in ["取回笔数大于买入笔数", "年份倒序中间态", "最终结算覆盖"]:
         if k not in pool_test:
             e.append("成本池单测缺场景：" + k)

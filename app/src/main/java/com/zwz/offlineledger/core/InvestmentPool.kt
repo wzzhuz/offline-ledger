@@ -82,13 +82,28 @@ object InvestmentPool {
                 warnings += "取回行 #" + r.key + " 对应买入行尚未导入，暂按无损益处理；待更旧年份导入后自动重算"
                 continue
             }
-            val settle = r.finalSettlement || r.amountCents >= pool
+            val autoSettle = r.amountCents >= pool
+            val settle = r.finalSettlement || autoSettle
             if (settle) {
                 val p = pool
-                principals[r.key] = p
-                gain += r.amountCents - p
-                pool = 0L
-                settlementKey = r.key
+                // 第 196 批：只有人工明确标「最终结算」才允许负 gain（真实亏损清算）。
+                // 自动判定 MUST NOT 写出负收益：amount < pool 说明数据未导全或历史本金被误算，
+                // 此时按安全默认处理并给警告，避免把「本金推算错误」显示成「亏钱」。
+                if (!autoSettle && !r.finalSettlement) {
+                    principals[r.key] = r.amountCents
+                    pool -= r.amountCents
+                    warnings += "取回行 #" + r.key + " 判定异常，已按无损益处理"
+                } else if (r.amountCents < p && !r.finalSettlement) {
+                    principals[r.key] = r.amountCents
+                    pool -= r.amountCents
+                    warnings += "取回行 #" + r.key +
+                        " 疑似亏损清算或买入行未导全，暂按无损益处理；确为亏损请在预览标「最终结算」"
+                } else {
+                    principals[r.key] = p
+                    gain += r.amountCents - p
+                    pool = 0L
+                    settlementKey = r.key
+                }
             } else {
                 // 部分取回：成本法不确认损益，本金等量扣减。
                 principals[r.key] = r.amountCents

@@ -1435,7 +1435,8 @@ class SettingsViewModel(
                 }
                 DataRefreshBus.notifyChanged()
                 _state.update { it.copy(
-                    message = "投资本金重算完成：更新 " + changed + " 条（成本池口径，余额已重算）"
+                    message = "投资本金重算完成：更新 " + changed +
+                        " 条（全量覆盖旧本金，成本池口径，余额已重算）"
                 ) }
             } catch (e: Exception) {
                 _state.update { it.copy(error = "重算失败（账本未改动）：" + (e.message ?: "")) }
