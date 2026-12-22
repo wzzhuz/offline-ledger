@@ -779,7 +779,7 @@ class LedgerRepository @Inject constructor(
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
         /** 第 169 批：期初余额起算业务日，null = 未指定。 */
         initialBalanceDate: Int? = null,
-        /** 第 186 批：券商结算卡尾 4（多值逗号分隔），null = 清空。 */
+        /** 第 186 批：中行流水对方卡号尾 4（多值逗号分隔），null = 清空。 */
         settlementTail4: String? = null,
         /** 第 189 批：投资行识别词（逗号分隔，OR 匹配），null = 清空。 */
         investmentMatchWords: String? = null

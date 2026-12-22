@@ -60,8 +60,9 @@ data class AccountEntity(
      *  null/空 = 无时间线，等价 v0.2.95。随加密备份往返。 */
     @ColumnInfo(name = "billingCycleTimelineRaw") val billingCycleTimelineRaw: String? = null,
     /**
-     * 第 186 批：券商结算卡 / 客户资金账户尾 4（可逗号分隔多个），仅 INVESTMENT 账户使用。
-     * MUST NOT 用 cardLast4（那是分配给使用者的证券号码）认中行流水里的券商结算卡。
+     * 第 186 批：中行流水「对方卡号/账号」尾 4（可逗号分隔多个），仅 INVESTMENT 账户使用。
+     * 证券账户填券商结算卡尾 4；定期一本通填自己的虚拟卡号尾 4。
+     * MUST NOT 用 cardLast4 做识别：它只是资产页显示名用的后四位。
      */
     @ColumnInfo(name = "settlementTail4") val settlementTail4: String? = null,
     /**

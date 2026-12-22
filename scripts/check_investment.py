@@ -4,7 +4,7 @@
 
 正面锁：INVESTMENT / principalCents / settlementTail4 / 两处余额算法等价锚点 /
         独立损益聚合 / 展示层单一真相 / 双证据识别 / 双 workflow 挂载 / 版本单一真相。
-反面锁：第二套统计 SQL / gain 落列 / 用 cardLast4 认券商结算卡 /
+反面锁：第二套统计 SQL / gain 落列 / 用 cardLast4 做投资行识别 /
         银行一笔拆两笔 / 注册 Migration / 破坏性迁移 / 改 StatRules 常量。
 """
 import re
@@ -135,7 +135,7 @@ def main():
         if not _skip:
             _out.append(_l)
     if "cardLast4" in "\n".join(_out):
-        e.append("MUST NOT 用 cardLast4 认券商结算卡")
+        e.append("MUST NOT 用 cardLast4 做投资行识别")
     for k in ["BocInvestmentHints.scan", "investmentAccountIds", "investmentBuyIndexes",
               "setBocInvestmentEnabled"]:
         if k not in svm:
@@ -184,6 +184,16 @@ def main():
     for k in ["DEFAULT_WORDS", "investmentMatchWords", "fun words(", "fun configSummary("]:
         if k not in C(main_rel + "backup/csv/BocInvestmentHints.kt"):
             e.append("缺账户级识别词能力：" + k)
+    # 第 194 批：编辑页 MUST 说清两个尾号字段的用途，避免以为只填卡号后四位。
+    assets_text = C(main_rel + "ui/assets/AssetsScreen.kt")
+    hints_text = C(main_rel + "backup/csv/BocInvestmentHints.kt")
+    for k in ["中行流水对方卡号尾 4（识别用，多个逗号分隔）",
+              "中行流水识别不读它", "定期一本通填自己的虚拟卡号尾 4",
+              "上下两栏填同一个数字", "建好后请到"]:
+        if k not in assets_text:
+            e.append("编辑页缺两字段用途说明：" + k)
+    if "中行流水对方卡号尾4" not in hints_text:
+        e.append("识别配置提示应统一为「中行流水对方卡号尾4」")
     # 第 191 批：目标账户 MUST 走统一选择器，MUST NOT 自建账户下拉。
     boc_ui = C(main_rel + "ui/settings/BocImportScreens.kt")
     for k in ["AccountSelectDialog", "accountBaseLabel", "accountSecondaryLabel",
@@ -207,7 +217,7 @@ def main():
             e.append("入口页缺解析错误 / 忙态反馈：" + k)
     # 第 193 批：两个尾号字段、单列布局、待确认清单、逐行状态提示。
     hints_text = C(main_rel + "backup/csv/BocInvestmentHints.kt")
-    for k in ["对方虚拟卡号尾4", "卡号后四位", "未填（识别用）"]:
+    for k in ["中行流水对方卡号尾4", "卡号后四位", "未填（识别用）"]:
         if k not in hints_text:
             e.append("识别配置提示 MUST 区分两个尾号字段：" + k)
     for k in ["ManualConfirmList", "item(key = \"boc-summary\")",
@@ -235,7 +245,7 @@ def main():
         if k not in C(main_rel + "backup/dto/BackupPayload.kt") and \
            k not in C(main_rel + "backup/csv/FullCsvCodec.kt"):
             e.append("备份 / CSV 缺新列：" + k)
-    for k in ["settlementTail4", "对方虚拟卡号尾 4"]:
+    for k in ["settlementTail4", "中行流水对方卡号尾 4"]:
         if k not in assets:
             e.append("账户编辑页缺 settlementTail4 维护入口：" + k)
     if "settlementTail4" not in avm or "principalCents" not in merge:

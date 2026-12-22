@@ -117,7 +117,7 @@ fun BocImportEntryScreen(
                         Text("卡号后四位 " +
                             (a.cardLast4?.takeIf { it.isNotBlank() } ?: "未填") + "（仅显示用）",
                             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
-                        Text("对方虚拟卡号尾 4（识别用）" +
+                        Text("中行流水对方卡号尾 4（识别用）" +
                             BocInvestmentHints.tails(a.settlementTail4)
                                 .joinToString("/").ifBlank { " 未填" },
                             style = MaterialTheme.typography.labelSmall,
@@ -137,8 +137,9 @@ fun BocImportEntryScreen(
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
             Text(
-                "注意：识别用的是「对方虚拟卡号尾 4」，不是账户列表显示的「卡号后四位」，两者是不同字段；" +
-                    "提示「未填」只指前者，请到 资产页 → 该账户 → ⋮ 编辑账户 里维护。",
+                "注意：识别用的是「中行流水对方卡号尾 4」，不是账户列表显示的「卡号后四位」，两者是不同字段；" +
+                    "证券账户填券商结算卡尾 4，定期一本通填自己的虚拟卡号尾 4；一本通两栏填同一个数字是正常的。" +
+                    "提示「未填」只指识别那一栏，请到 资产页 → 该账户 → ⋮ 编辑账户 里维护。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
             // 第 192 批：解析 / 起点自检失败时 error 会写回本页，MUST 显示出来，

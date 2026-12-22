@@ -1082,6 +1082,16 @@ private fun AddAccountDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
+                        // 第 194 批：新建页没有识别栏，MUST 指明建完去哪里补，
+                        // 否则使用者只填「卡号后四位」就以为配置完了。
+                        if (type == AccountType.INVESTMENT) {
+                            Text(
+                                text = "建好后请到 资产页 → 该账户 → ⋮ 编辑账户，补填" +
+                                    "「中行流水对方卡号尾 4（识别用）」；只填上面这栏不会被自动识别。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
 
                         AssetFormSectionTitle("账户类型")
                         AccountTypeChips(type) { type = it }
@@ -1202,7 +1212,7 @@ fun EditAccountDialog(
     var iconRef by remember { mutableStateOf(account.iconRef) }
     // 第 169 批：期初余额起算日回填，可清空。
     var initialBalanceDate by remember { mutableStateOf(account.initialBalanceDate) }
-    /** 第 186 批：对方虚拟卡号尾 4（多值逗号分隔），仅 INVESTMENT 账户可见可维护。
+    /** 第 186 批：中行流水对方卡号尾 4（识别用，多值逗号分隔），仅 INVESTMENT 账户可见可维护。
      *  第 189 批：文案通用化，券商结算卡 / 定期一本通共用同一列。 */
     var settlementTail4 by remember { mutableStateOf(account.settlementTail4 ?: "") }
     /** 第 189 批：投资行识别词（逗号分隔，OR 包含匹配），仅 INVESTMENT 账户可见。 */
@@ -1353,9 +1363,16 @@ fun EditAccountDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
-                        // 第 189 批：cardLast4 只是证券号码显示；识别中行投资行
-                        // MUST 用「对方虚拟卡号尾 4」，券商结算卡 / 一本通虚拟卡号都填这里。
+                        // 第 194 批：cardLast4 只作显示（证券号码 / 一本通虚拟卡号尾 4 都可填）；
+                        // 识别中行投资行 MUST 用下面「中行流水对方卡号尾 4」，两者是独立用途。
+                        // 使用者实查：以为只填上面这栏就能识别，故在投资态下直说。
                         if (type == AccountType.INVESTMENT) {
+                            Text(
+                                text = "上面这栏只用于资产页显示「账户名 (尾4)」区分同名账户，" +
+                                    "中行流水识别不读它；要能自动识别，请继续填下面一栏。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
                             OutlinedTextField(
                                 value = settlementTail4,
                                 onValueChange = {
@@ -1364,7 +1381,7 @@ fun EditAccountDialog(
                                         .take(64)
                                 },
                                 placeholder = {
-                                    Text("对方虚拟卡号尾 4（券商结算卡 / 定期一本通，多个逗号分隔）",
+                                    Text("中行流水对方卡号尾 4（识别用，多个逗号分隔）",
                                         style = MaterialTheme.typography.bodyMedium)
                                 },
                                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -1375,7 +1392,12 @@ fun EditAccountDialog(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                             )
                             Text(
-                                text = "每段必须恰好 4 位数字（如 1228,5678）；中行流水取「对方卡号/账号」最长数字串末 4 位。填完整卡号不会命中。",
+                                text = "识别的唯一依据：中行流水「对方卡号/账号」最长数字串末 4 位，" +
+                                    "须唯一等于这里某一段，且命中下方识别词；留空则此账户不会被自动识别。\n" +
+                                    "证券账户填券商结算卡尾 4；定期一本通填自己的虚拟卡号尾 4（活期卡视角看，对方就是它）。\n" +
+                                    "一本通只有一个虚拟卡号时，上下两栏填同一个数字（如 1228）是正常的：" +
+                                    "同一个卡号，一栏只管显示、一栏管识别。\n" +
+                                    "每段必须恰好 4 位数字（如 1228,5678），填完整卡号不会命中。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral
                             )
