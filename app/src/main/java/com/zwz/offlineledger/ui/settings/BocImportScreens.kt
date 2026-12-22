@@ -37,7 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.zwz.offlineledger.backup.csv.BocInvestmentHints
 import com.zwz.offlineledger.core.money.Cents
+import com.zwz.offlineledger.ui.components.AccountSelectDialog
+import com.zwz.offlineledger.ui.components.accountSecondaryLabel
 import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.assets.accountBaseLabel
 import com.zwz.offlineledger.ui.theme.LedgerColors
 
 /**
@@ -59,7 +62,8 @@ fun BocImportEntryScreen(
     val chosen = accounts.firstOrNull {
         it.id == (state.bocTargetAccountId ?: accounts.firstOrNull()?.id)
     }
-    var accountMenu by remember { mutableStateOf(false) }
+    // 第 191 批：目标账户 MUST 复用全 App 统一账户选择器；MUST NOT 自建 DropdownMenu。
+    var showAccountPicker by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
     ) {
@@ -77,21 +81,20 @@ fun BocImportEntryScreen(
                 style = MaterialTheme.typography.bodySmall, color = LedgerColors.Neutral
             )
             Text("目标账户（导入的活期卡）", style = MaterialTheme.typography.labelSmall)
-            Box {
-                TextButton(onClick = { accountMenu = true }) {
-                    Text(chosen?.name ?: "请选择账户")
-                }
-                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                    accounts.forEach { a ->
-                        DropdownMenuItem(
-                            text = { Text(a.name) },
-                            onClick = { vm.setBocTargetAccount(a.id); accountMenu = false }
-                        )
-                    }
-                }
+            TextButton(onClick = { showAccountPicker = true }) {
+                // 第 191 批：显示名走 accountBaseLabel（纯名 + (尾4)），同名卡不再分不清。
+                Text(chosen?.let { accountBaseLabel(it) } ?: "请选择账户 ›",
+                    style = MaterialTheme.typography.bodyLarge)
+            }
+            if (chosen != null) {
+                Text(
+                    text = accountSecondaryLabel(chosen),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral
+                )
             }
             Text(
-                "旧版固定取账户列表第一个，这里显式指定；期初与起算日只改这个账户。",
+                "点账户名打开账户选择器；期初与起算日只改这个账户。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,6 +140,18 @@ fun BocImportEntryScreen(
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         ) { Text("选择中行流水文件 → 逐行预览") }
     }
+    // 第 191 批：与记一笔 / 筛选 / 默认账户设置共用同一份账户选择器。
+    // 网格 tile 自带「尾号 xxxx · 卡种 · 币种」与「当前：xxx」，且支持全局 / 分组切换。
+    if (showAccountPicker) {
+        AccountSelectDialog(
+            accounts = accounts,
+            selectedId = chosen?.id,
+            allowNone = false,
+            title = "选择导入目标账户",
+            onSelect = { id -> if (id != null) vm.setBocTargetAccount(id) },
+            onDismiss = { showAccountPicker = false }
+        )
+    }
 }
 
 /**
@@ -158,6 +173,12 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan) {
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
+            // 第 191 批：预览页也直说目标账户是哪张卡（纯名 + 尾号）。
+            val targetAcc = plan.accounts.firstOrNull { it.id == plan.accountId }
+            Text(
+                "目标账户：" + (targetAcc?.let { accountBaseLabel(it) } ?: plan.accountId.toString()),
+                style = MaterialTheme.typography.bodyMedium
+            )
             Text("共 " + plan.rows.size + " 行，确认写入 " + willWrite + " 行。")
             Text(
                 "当前期初 " + formatCents(plan.currentInitialCents) +

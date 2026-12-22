@@ -172,6 +172,16 @@ def main():
     for k in ["DEFAULT_WORDS", "investmentMatchWords", "fun words(", "fun configSummary("]:
         if k not in C(main_rel + "backup/csv/BocInvestmentHints.kt"):
             e.append("缺账户级识别词能力：" + k)
+    # 第 191 批：目标账户 MUST 走统一选择器，MUST NOT 自建账户下拉。
+    boc_ui = C(main_rel + "ui/settings/BocImportScreens.kt")
+    for k in ["AccountSelectDialog", "accountBaseLabel", "accountSecondaryLabel",
+              "showAccountPicker", "选择导入目标账户"]:
+        if k not in boc_ui:
+            e.append("中行导入目标账户缺统一选择器锚点：" + k)
+    if "DropdownMenu(expanded = accountMenu" in boc_ui:
+        e.append("中行导入目标账户 MUST NOT 自建 DropdownMenu")
+    if "目标账户：" not in boc_ui:
+        e.append("逐行预览页缺目标账户尾号展示")
     for k in ["BocImportEntryScreen", "BocImportPreviewScreen", "openBocEntry",
               "setBocTargetAccount", "setBocOnlyTail4", "setBocRowOverride",
               "manualReasons", "buyCandidates", "investmentLinkRecordIds",
