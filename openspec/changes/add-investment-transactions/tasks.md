@@ -135,3 +135,14 @@
 - 使用者实测：导入中行流水入口页目标账户只显示账户名、无卡号，同名多卡分不清；且自建 `DropdownMenu`，未复用项目统一账户选择器。
 - 落地：① 目标账户点击打开 `AccountSelectDialog`（全 App 统一，网格 tile 自带布局切换 / 「当前：」/ 尾号 / 卡种 / 币种），删掉自建下拉。② 显示名统一走 `accountBaseLabel`（纯名 + (尾号)），副行 `accountSecondaryLabel`；入口页投资账户识别配置、逐行预览「标记为投资 →」、命中账户名三处一并统一。③ 逐行预览页顶部新增「目标账户：xxx (尾号)」，确认导入前可再核对。④ `check_investment.py` 加契约锁：MUST 含统一选择器锚点、MUST NOT 出现账户 `DropdownMenu`、预览页 MUST 带目标账户展示。
 - 真机待验：入口页点账户名弹网格选择器、同名两卡各自带尾号可区分、选完回填、预览页顶部账户与选中的一致。
+
+
+## 第 192 批留痕（v0.2.171，零改表 bug 修复）
+
+- 实现提交 `e39bdaf`；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。
+- 发版 run `50995998573` 全步骤 success，含「上传到坚果云」；指标制品 `nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.171-release-e39bdafd.apk`；SHA256 `6bb347de17a8a0df59b1a1caf586f2c8c9c29fd6c564e34bf5bf594e3d4fb40e`。
+- 使用者实查：导入中行流水「选择中行流水文件 → 逐行预览」选完文件无反应，再点又重新选一次文件。
+- 根因：`buildBocPlan` 解析成功只写 `boc = plan`，未关 `bocEntry`；而 `SettingsPages` 的 `if (state.bocEntry) { EntryScreen; return }` 判断在前，预览页永远被挡。同源问题：解析失败 / 起点自检拒绝写回 `error`，入口页却不显示，表现为「什么都没发生」。
+- 落地：① 造 plan 的同一次 `_state.update` 加 `bocEntry = false`；② `cancelBocImport` 改为 `bocEntry = true` 让「← 返回」回到入口页（可改账户 / 重选文件），并清掉旧错误；③ 入口页显示 `error`（红字卡片）、`busy` 解析中提示、按钮忙态禁用；④ 预览页接收 `SettingsState` 并显示确认写库失败的 `error`；⑤ `check_investment.py` 加契约锁：造 plan 必须同批关 `bocEntry`、返回必须开 `bocEntry`、入口页必须有错误 / 忙态反馈。
+- 真机待验：选完文件直接进逐行预览、故意选坏文件能看到错误原因、起点自检不通过有提示、预览页返回回入口页且目标账户保持、确认写库失败（如人为构造）错误可见。
