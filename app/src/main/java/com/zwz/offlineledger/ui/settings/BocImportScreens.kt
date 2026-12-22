@@ -114,9 +114,15 @@ fun BocImportEntryScreen(
                             .background(LedgerColors.CardSurface).padding(10.dp)
                     ) {
                         Text(accountBaseLabel(a), style = MaterialTheme.typography.bodyMedium)
-                        Text("尾4 " + BocInvestmentHints.tails(a.settlementTail4)
-                            .joinToString("/").ifBlank { "未填" },
+                        Text("卡号后四位 " +
+                            (a.cardLast4?.takeIf { it.isNotBlank() } ?: "未填") + "（仅显示用）",
                             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+                        Text("对方虚拟卡号尾 4（识别用）" +
+                            BocInvestmentHints.tails(a.settlementTail4)
+                                .joinToString("/").ifBlank { " 未填" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (BocInvestmentHints.tails(a.settlementTail4).isEmpty())
+                                LedgerColors.ExpenseRed else LedgerColors.Neutral)
                         Text("识别词 " + BocInvestmentHints.words(a.investmentMatchWords)
                             .joinToString("/").ifBlank { "未填" },
                             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
@@ -128,6 +134,11 @@ fun BocImportEntryScreen(
             Text(
                 "识别条件：对方卡号末 4 位唯一绑定到某个投资账户，且命中该账户任一识别词。" +
                     "识别词在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里 OR 匹配。",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
+            )
+            Text(
+                "注意：识别用的是「对方虚拟卡号尾 4」，不是账户列表显示的「卡号后四位」，两者是不同字段；" +
+                    "提示「未填」只指前者，请到 资产页 → 该账户 → ⋮ 编辑账户 里维护。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
             // 第 192 批：解析 / 起点自检失败时 error 会写回本页，MUST 显示出来，
@@ -185,10 +196,12 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: Se
             TextButton(onClick = { vm.cancelBocImport() }) { Text("← 返回") }
             Text("逐行预览", style = MaterialTheme.typography.titleLarge)
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
+        // 第 193 批：汇总与逐行 MUST 同一个 LazyColumn，MUST NOT 叠一个无 weight 的
+        // verticalScroll 汇总区 —— 那会把 weight(1f) 的逐行列表挤成「很小的滑动框」，
+        // 14 笔待确认一条都看不全（使用者实查）。
+        LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            item(key = "boc-summary") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // 第 191 批：预览页也直说目标账户是哪张卡（纯名 + 尾号）。
             val targetAcc = plan.accounts.firstOrNull { it.id == plan.accountId }
             Text(
@@ -280,9 +293,11 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: Se
                 "每行可改类型 / 取消标记 / 指定关联买入；改动会重算期初与三道自检。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
-        }
-        LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            items(plan.rows.indices.toList()) { i ->
+                }
+                // 第 193 批：待人工确认的每一笔直接列出来，不再只给一句「见下方」。
+                ManualConfirmList(plan)
+            }
+            items(plan.rows.indices.toList(), key = { it }) { i ->
                 BocPreviewRow(vm, plan, i)
             }
         }
@@ -300,6 +315,47 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: Se
     }
 }
 
+/**
+ * 第 193 批：把 `manualReasons` 真正列出来（行号 / 日期 / 金额 / 交易名称 / 原因），
+ * 默认展开可收起；只作只读说明，MUST NOT 在这里写任何识别状态或类型覆盖。
+ */
+@Composable
+private fun ManualConfirmList(plan: BocImportPlan) {
+    val entries = plan.manualReasons.entries.sortedBy { it.key }
+    if (entries.isEmpty()) return
+    var expanded by remember { mutableStateOf(true) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(LedgerColors.CardSurface).padding(10.dp)
+    ) {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text("待人工确认 " + entries.size + " 笔（不自动判、不整批拒）" +
+                if (expanded) " ▴" else " ▾")
+        }
+        if (expanded) {
+            entries.forEach { (i, why) ->
+                val r = plan.rows.getOrNull(i) ?: return@forEach
+                Text(
+                    "#" + (i + 2) + " · " + r.date + " · " + r.amountYuan + " 元 · " +
+                        r.description.ifBlank { "—" },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "原因：" + why,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            Text(
+                "上表是「未自动标记」的行；逐行列表里每笔状态也单独标出，可点「改类型 / 标记」人工指定。",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
+            )
+        }
+    }
+}
+
 @Composable
 private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
     val r = plan.rows[i]
@@ -312,6 +368,22 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
     val amount = BocInvestmentHints.centsOf(r.amountYuan)
     var typeMenu by remember { mutableStateOf(false) }
     var linkMenu by remember { mutableStateOf(false) }
+    // 第 193 批：每笔当前识别状态 MUST 一眼可见，且「改类型 / 标记」入口显示当前态。
+    val statusLabel = when {
+        i in plan.skipRowIndexes -> "已设跳过（候选重复）"
+        accId != null && ov?.type == "INVESTMENT" -> "✓ 已人工标记为投资 → " + accName
+        accId != null -> "✓ 已自动识别为投资 → " + accName
+        reason != null -> "⚠ 待人工确认"
+        ov?.type != null -> "已改类型：" + ov.type
+        else -> "普通收支行"
+    }
+    val shortStatus = when {
+        accId != null && ov?.type == "INVESTMENT" -> "人工标记投资"
+        accId != null -> "自动识别投资"
+        reason != null -> "待人工确认"
+        ov?.type != null -> "已改 " + ov.type
+        else -> "普通收支"
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -326,31 +398,30 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
         Text("对方：" + r.counterparty.ifBlank { "—" },
             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
-        when {
-            i in plan.skipRowIndexes -> Text("已设跳过（候选重复）",
+        Text(
+            text = statusLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (accId != null) MaterialTheme.colorScheme.primary
+                    else if (reason != null) LedgerColors.ExpenseRed else LedgerColors.Neutral
+        )
+        if (accId != null && p != null) {
+            val g = amount - p
+            Text("本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
+                (if (g >= 0) "+" else "-") + Cents(kotlin.math.abs(g)).toYuanString() + " 元",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
-            accId != null -> {
-                Text("✓ 自动/人工标记为投资 → " + accName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                if (p != null) {
-                    val g = amount - p
-                    Text("本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
-                        (if (g >= 0) "+" else "-") + Cents(kotlin.math.abs(g)).toYuanString() + " 元",
-                        style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
-                }
-            }
-            reason != null -> Text("待确认：" + reason,
+        }
+        if (reason != null) {
+            Text("原因：" + reason,
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
-            else -> Text("普通收支行", style = MaterialTheme.typography.labelSmall,
-                color = LedgerColors.Neutral)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
                 TextButton(onClick = { typeMenu = true }) {
-                    Text(if (ov?.type != null) "已改类型：" + ov.type else "改类型 / 标记")
+                    Text("改类型 / 标记（当前：" + shortStatus + "）")
                 }
                 DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
+                    DropdownMenuItem(text = { Text("当前状态：" + statusLabel) },
+                        onClick = {}, enabled = false)
                     DropdownMenuItem(text = { Text("沿用自动识别") },
                         onClick = { vm.setBocRowOverride(i, null); typeMenu = false })
                     plan.accounts.filter {

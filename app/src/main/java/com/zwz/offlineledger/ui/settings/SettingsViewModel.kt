@@ -1349,7 +1349,10 @@ class SettingsViewModel(
                 investmentLinkSummary = linkScan.summary,
                 investmentLinkAccepted = linkAccepted,
                 investmentLinkRowIndexes = effLinks,
-                manualReasons = invScan.manualReasons,
+                // 第 193 批：已被人工覆盖的行 MUST 从「待人工确认」清单里移除，
+                // 否则标记完仍列在待确认里（使用者实查）。
+                manualReasons = invScan.manualReasons.toMutableMap()
+                    .apply { overrides.keys.forEach { remove(it) } },
                 investmentConfigSummary = investAccounts.map {
                     BocInvestmentHints.configSummary(it)
                 },

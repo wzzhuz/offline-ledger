@@ -82,9 +82,17 @@ object BocInvestmentHints {
     }
 
     /** 给预览页的账户识别配置概览（尾4 + 词）。 */
+    /**
+     * 第 193 批：两个尾号是不同字段，MUST 在提示里分开说。
+     * `cardLast4` = 卡号后四位（资产页 / 账户列表显示的那个，仅作显示区分同名卡）；
+     * `settlementTail4` = 对方虚拟卡号尾 4（识别中行投资行时唯一使用的字段）。
+     * 使用者实查「账户列表看得到尾号、预览却说尾4未填」即由此而来。
+     */
     fun configSummary(account: AccountEntity): String =
-        account.name + "（尾4 " +
-            (tails(account.settlementTail4).joinToString("/").ifBlank { "未填" }) +
+        account.name + "（卡号后四位 " +
+            (account.cardLast4?.takeIf { it.isNotBlank() } ?: "未填") +
+            "；对方虚拟卡号尾4 " +
+            (tails(account.settlementTail4).joinToString("/").ifBlank { "未填（识别用）" }) +
             "；识别词 " + (words(account.investmentMatchWords).joinToString("/").ifBlank { "未填" }) + "）"
 
     fun centsOf(yuan: String): Long = try {
@@ -177,9 +185,11 @@ object BocInvestmentHints {
                     manual += i
                     reasons[i] = when {
                         bound.size > 1 -> "尾4 " + t + " 绑到 " + bound.size + " 个投资账户，需人工指定"
-                        bound.size == 1 -> "尾4 " + t + " 命中 " + bound.first().name +
-                            "，但未命中该账户识别词（可开「仅按尾 4 识别」或补词）"
-                        anyWord -> "命中识别词，但对方卡号尾4 " + (t ?: "无") + " 未绑定到投资账户"
+                        bound.size == 1 -> "对方虚拟卡号尾4 " + t + " 命中 " +
+                            bound.first().name + "，但未命中该账户识别词" +
+                            "（可开「仅按尾 4 识别」或补词）"
+                        anyWord -> "命中识别词（可能只是同名他卡），但对方卡号尾4 " +
+                            (t ?: "无") + " 未绑定到任何投资账户的「对方虚拟卡号尾 4」"
                         else -> "仅命中全局关键词，未绑定到投资账户"
                     }
                 }

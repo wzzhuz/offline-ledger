@@ -122,7 +122,19 @@ def main():
         l for l in hints.splitlines()
         if not l.lstrip().startswith("*") and not l.lstrip().startswith("//")
     )
-    if "cardLast4" in hint_code:
+    # 第 193 批：configSummary 只是**展示**卡号后四位以区分同名卡，不是识别；
+    # 反面锁只管识别逻辑，MUST 剥掉该函数体再判断，否则自己把自己判失败。
+    _lines = hint_code.splitlines()
+    _out, _skip = [], False
+    for _l in _lines:
+        if "fun configSummary(" in _l:
+            _skip = True
+            continue
+        if _skip and (_l.startswith("    fun ") or _l.startswith("    /**")):
+            _skip = False
+        if not _skip:
+            _out.append(_l)
+    if "cardLast4" in "\n".join(_out):
         e.append("MUST NOT 用 cardLast4 认券商结算卡")
     for k in ["BocInvestmentHints.scan", "investmentAccountIds", "investmentBuyIndexes",
               "setBocInvestmentEnabled"]:
@@ -193,6 +205,21 @@ def main():
     for k in ["正在解析中行流水", "state.error.isNotBlank()", "enabled = !state.busy"]:
         if k not in boc_ui:
             e.append("入口页缺解析错误 / 忙态反馈：" + k)
+    # 第 193 批：两个尾号字段、单列布局、待确认清单、逐行状态提示。
+    hints_text = C(main_rel + "backup/csv/BocInvestmentHints.kt")
+    for k in ["对方虚拟卡号尾4", "卡号后四位", "未填（识别用）"]:
+        if k not in hints_text:
+            e.append("识别配置提示 MUST 区分两个尾号字段：" + k)
+    for k in ["ManualConfirmList", "item(key = \"boc-summary\")",
+              "已自动识别为投资", "待人工确认", "当前状态："]:
+        if k not in boc_ui:
+            e.append("预览页缺单列布局 / 待确认清单 / 状态提示锚点：" + k)
+    # 入口页的 verticalScroll 合法；只锁预览页区段。
+    _pi = boc_ui.find("fun BocImportPreviewScreen(")
+    if _pi >= 0 and "verticalScroll(rememberScrollState())" in boc_ui[_pi:]:
+        e.append("预览页 MUST NOT 叠无 weight 的汇总滚动区（会挤掉逐行列表）")
+    if "overrides.keys.forEach { remove(it) }" not in svm_text:
+        e.append("待确认清单 MUST 跟随逐行覆盖移除已处理行")
     for k in ["BocImportEntryScreen", "BocImportPreviewScreen", "openBocEntry",
               "setBocTargetAccount", "setBocOnlyTail4", "setBocRowOverride",
               "manualReasons", "buyCandidates", "investmentLinkRecordIds",
