@@ -113,7 +113,7 @@ fun BocImportEntryScreen(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(LedgerColors.CardSurface).padding(10.dp)
                     ) {
-                        Text(a.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(accountBaseLabel(a), style = MaterialTheme.typography.bodyMedium)
                         Text("尾4 " + BocInvestmentHints.tails(a.settlementTail4)
                             .joinToString("/").ifBlank { "未填" },
                             style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
@@ -283,7 +283,8 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan) {
 private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
     val r = plan.rows[i]
     val accId = plan.investmentAccountIds[i]
-    val accName = plan.accounts.firstOrNull { it.id == accId }?.name ?: accId?.toString()
+    val accName = plan.accounts.firstOrNull { it.id == accId }
+        ?.let { accountBaseLabel(it) } ?: accId?.toString()
     val reason = plan.manualReasons[i]
     val p = plan.investmentPrincipals[i]
     val ov = plan.rowOverrides[i]
@@ -335,7 +336,7 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
                         !it.isArchived &&
                             it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
                     }.forEach { a ->
-                        DropdownMenuItem(text = { Text("标记为投资 → " + a.name) },
+                        DropdownMenuItem(text = { Text("标记为投资 → " + accountBaseLabel(a)) },
                             onClick = {
                                 vm.setBocRowOverride(i, BocRowOverride("INVESTMENT", a.id))
                                 typeMenu = false
