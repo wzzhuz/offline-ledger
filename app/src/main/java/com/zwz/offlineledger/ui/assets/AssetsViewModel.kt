@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zwz.offlineledger.core.installment.InstallmentCodec
 import com.zwz.offlineledger.core.installment.InstallmentMath
+import com.zwz.offlineledger.backup.csv.BocInvestmentHints
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
@@ -151,7 +152,10 @@ class AssetsViewModel(
                     repaymentValue = billing?.repaymentValue,
                     billingDayIncluded = billing?.billingDayIncluded ?: true,
                     billingCycleEnabled = billing != null,
-                    billingCutoffHour = billing?.cutoffHour
+                    billingCutoffHour = billing?.cutoffHour,
+                    // 第 189 批：新建投资账户预填全局默认识别词，之后可在编辑页改。
+                    investmentMatchWords = if (type == AccountType.INVESTMENT)
+                        BocInvestmentHints.DEFAULT_WORDS else null
                 )
             )
             reload()
@@ -175,7 +179,8 @@ class AssetsViewModel(
         iconRef: String? = null,
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
         initialBalanceDate: Int? = null,
-        settlementTail4: String? = null
+        settlementTail4: String? = null,
+        investmentMatchWords: String? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -205,7 +210,8 @@ class AssetsViewModel(
                 iconRef = iconRef,
                 billing = billing,
                 initialBalanceDate = initialBalanceDate,
-                settlementTail4 = settlementTail4?.trim()?.ifBlank { null }
+                settlementTail4 = settlementTail4?.trim()?.ifBlank { null },
+                investmentMatchWords = investmentMatchWords?.trim()?.ifBlank { null }
             )
             if (type != account.type) repository.updateAccountType(account.id, type)
             reload()

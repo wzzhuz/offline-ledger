@@ -103,7 +103,8 @@ object FullCsvPlanner {
                 billingCycleTimelineRaw = r.blankAsNull("billingCycleTimelineRaw"),
                 iconRef = r.blankAsNull("iconRef"),
                 initialBalanceDate = r.nullableInt("initialBalanceDate"),
-                settlementTail4 = r.blankAsNull("settlementTail4")
+                settlementTail4 = r.blankAsNull("settlementTail4"),
+                investmentMatchWords = r.blankAsNull("investmentMatchWords")
             )
         }
         return AccountBuild(rows, ids)

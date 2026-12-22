@@ -38,7 +38,9 @@ data class BackupAccount(
     /** 第 169 批：期初余额起算日；旧备份缺键按 null 兼容。 */
     val initialBalanceDate: Int? = null,
     /** 第 186 批：券商结算卡尾 4（可逗号分隔多个）；旧备份缺键按 null 兼容。 */
-    val settlementTail4: String? = null
+    val settlementTail4: String? = null,
+    /** 第 189 批：投资行识别词；旧备份缺键按 null（不按词命中）兼容。 */
+    val investmentMatchWords: String? = null
 )
 
 @Serializable

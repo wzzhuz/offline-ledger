@@ -71,6 +71,7 @@ import com.zwz.offlineledger.core.billing.BillingCycleConfig
 import com.zwz.offlineledger.core.billing.RepaymentMode
 import com.zwz.offlineledger.core.currency.LedgerCurrency
 import com.zwz.offlineledger.core.time.LedgerClock
+import com.zwz.offlineledger.backup.csv.BocInvestmentHints
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.data.local.entity.AccountEntity
@@ -1179,7 +1180,7 @@ private fun AddAccountDialog(
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?, String?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?, String?, String?) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -1201,8 +1202,13 @@ fun EditAccountDialog(
     var iconRef by remember { mutableStateOf(account.iconRef) }
     // 第 169 批：期初余额起算日回填，可清空。
     var initialBalanceDate by remember { mutableStateOf(account.initialBalanceDate) }
-    /** 第 186 批：券商结算卡尾 4（多值逗号分隔），仅 INVESTMENT 账户可见可维护。 */
+    /** 第 186 批：对方虚拟卡号尾 4（多值逗号分隔），仅 INVESTMENT 账户可见可维护。
+     *  第 189 批：文案通用化，券商结算卡 / 定期一本通共用同一列。 */
     var settlementTail4 by remember { mutableStateOf(account.settlementTail4 ?: "") }
+    /** 第 189 批：投资行识别词（逗号分隔，OR 包含匹配），仅 INVESTMENT 账户可见。 */
+    var investmentMatchWords by remember {
+        mutableStateOf(account.investmentMatchWords ?: "")
+    }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
     // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
@@ -1260,7 +1266,10 @@ fun EditAccountDialog(
             iconRef, pendingDeleteRefs,
             billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
             initialBalanceDate,
-            settlementTail4.trim().ifBlank { null }
+            // 第 189 批：只保留「恰好 4 位数字」的分段，与 BocInvestmentHints.tails 同口径；
+            // 填完整卡号会被静默忽略，这里显式规范化，避免识别不了又查不出原因。
+            BocInvestmentHints.tails(settlementTail4).joinToString(",").ifBlank { null },
+            investmentMatchWords.trim().ifBlank { null }
         )
     }
 
@@ -1344,8 +1353,8 @@ fun EditAccountDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
-                        // 第 186 批：cardLast4 只是证券号码显示；识别中行银证转账
-                        // MUST 用券商结算卡尾 4，多个用逗号分隔。
+                        // 第 189 批：cardLast4 只是证券号码显示；识别中行投资行
+                        // MUST 用「对方虚拟卡号尾 4」，券商结算卡 / 一本通虚拟卡号都填这里。
                         if (type == AccountType.INVESTMENT) {
                             OutlinedTextField(
                                 value = settlementTail4,
@@ -1355,7 +1364,7 @@ fun EditAccountDialog(
                                         .take(64)
                                 },
                                 placeholder = {
-                                    Text("券商结算卡尾 4（多个用逗号分隔）",
+                                    Text("对方虚拟卡号尾 4（券商结算卡 / 定期一本通，多个逗号分隔）",
                                         style = MaterialTheme.typography.bodyMedium)
                                 },
                                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -1364,6 +1373,27 @@ fun EditAccountDialog(
                                     keyboardType = KeyboardType.Number
                                 ),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            )
+                            Text(
+                                text = "每段必须恰好 4 位数字（如 1228,5678）；中行流水取「对方卡号/账号」最长数字串末 4 位。填完整卡号不会命中。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                            OutlinedTextField(
+                                value = investmentMatchWords,
+                                onValueChange = { investmentMatchWords = it.take(200) },
+                                placeholder = {
+                                    Text("投资行识别词（逗号分隔，任一命中即可）",
+                                        style = MaterialTheme.typography.bodyMedium)
+                                },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            )
+                            Text(
+                                text = "在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里找，OR 匹配。可填「清户转入,转账收入,中国银行南京方山支行」；留空则只按尾 4。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
                             )
                         }
                     }

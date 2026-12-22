@@ -85,7 +85,7 @@ def main():
                 e.append("BOC 写入既有锚点被改动：" + k)
 
     # 3. 预览传递
-    for k in ["val timestamps: List<Long>", "timestamps = st.timestamps",
+    for k in ["val timestamps: List<Long>", "timestamps = effStatement.timestamps",
               "kept.map { plan.timestamps[it] }"]:
         if k not in vm:
             e.append("SettingsViewModel 缺时间同序传递锚点：" + k)

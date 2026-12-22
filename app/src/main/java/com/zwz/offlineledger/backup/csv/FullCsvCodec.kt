@@ -59,7 +59,7 @@ object FullCsvCodec {
             "quickOrder", "cardKind", "billingDay", "repaymentMode", "repaymentValue",
             "billingDayIncluded", "billingCycleEnabled", "billingCutoffHour",
             "billingCycleTimelineRaw", "iconRef", "initialBalanceDate",
-            "settlementTail4"
+            "settlementTail4", "investmentMatchWords"
         ),
         CATEGORIES to listOf(
             "key", "presetId", "name", "parentKey", "type", "level",

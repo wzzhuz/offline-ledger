@@ -282,6 +282,21 @@ fun BackupSettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.readFullCsvPlan(context, uri) }
 
+    // 第 189 批：两级整页让位。进入任一层账本零改动，原 AlertDialog 汇总框不再出现。
+    if (state.bocEntry) {
+        BocImportEntryScreen(
+            state = state, vm = vm,
+            onPickFile = { bocImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*")) },
+            onBack = { vm.closeBocEntry() }
+        )
+        return
+    }
+    val bocPlan = state.boc
+    if (bocPlan != null) {
+        BocImportPreviewScreen(vm, bocPlan)
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -333,9 +348,9 @@ fun BackupSettingsScreen(
         }
         SettingGroupCard(
             "导入中行流水",
-            "本机转出的 UTF-8 文本 · 自动前移期初余额与起算日"
+            "选目标账户 / 看识别配置 → 选文件 → 逐行预览后确认"
         ) {
-            if (!state.busy) bocImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
+            if (!state.busy) vm.openBocEntry()
         }
         SettingGroupCard(
             "识别内部转账",

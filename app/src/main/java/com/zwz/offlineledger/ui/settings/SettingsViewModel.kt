@@ -115,8 +115,20 @@ data class BocImportPlan(
     val investmentLinkSummary: List<String> = emptyList(),
     /** 第 188 批：人工确认开关；MUST NOT 自动接受候选。 */
     val investmentLinkAccepted: Boolean = false,
-    /** 第 188 批：真正传给写库的互链；未确认时恒为空。 */
-    val investmentLinkRowIndexes: Map<Int, Int> = emptyMap()
+    /** 第 188 批：真正传给写库的互链（本批次内行下标）；未确认时恒为空。 */
+    val investmentLinkRowIndexes: Map<Int, Int> = emptyMap(),
+    /** 第 189 批：逐行未自动命中的可读原因，供预览页逐行展示。 */
+    val manualReasons: Map<Int, String> = emptyMap(),
+    /** 第 189 批：账户级识别配置概览（只读文案）。 */
+    val investmentConfigSummary: List<String> = emptyList(),
+    /** 第 189 批：临时开关「本次仅按尾 4 识别」，MUST NOT 写回账户配置。 */
+    val onlyTail4: Boolean = false,
+    /** 第 189 批：逐行人工覆盖，改动后 MUST 重算 Δ_R / B₀ / 三道自检。 */
+    val rowOverrides: Map<Int, BocRowOverride> = emptyMap(),
+    /** 第 189 批：投资账户 id → 全库可关联的买入行候选。 */
+    val buyCandidates: Map<Long, List<com.zwz.offlineledger.data.local.dao.InvestmentBuyCandidateRow>> = emptyMap(),
+    /** 第 189 批：到期行下标 → 已存在买入记录 id（跨批次关联），传给写库。 */
+    val investmentLinkRecordIds: Map<Int, Long> = emptyMap()
 )
 
 /**
@@ -128,6 +140,16 @@ data class BocTransferPlan(
     val scan: BocTransferScan,
     val accountNames: Map<Long, String>,
     val checked: Set<String>
+)
+
+/** 第 189 批：逐行人工覆盖；null 值表示该维度沿用自动识别结果。 */
+data class BocRowOverride(
+    /** "INVESTMENT" / "EXPENSE" / "INCOME"；null = 不改类型。 */
+    val type: String? = null,
+    /** 强制 / 改绑的投资账户 id；type=INVESTMENT 时有效。 */
+    val investmentAccountId: Long? = null,
+    /** 到期行指定的关联买入「已存在记录 id」；null = 不改。 */
+    val linkedBuyId: Long? = null
 )
 
 /** 第 22 批：Firefly III 导入预览状态，进入此状态时不写任何数据。 */
@@ -155,6 +177,12 @@ data class SettingsState(
     val csvPlan: CsvImportPlan? = null,
     /** 第 170 批：中行流水导入预览，非 null 时账本未改动。 */
     val boc: BocImportPlan? = null,
+    /** 第 189 批：第一级「导入中行流水」入口页开关。 */
+    val bocEntry: Boolean = false,
+    /** 第 189 批：入口页选的目标账户；null = 账户列表第一个（旧口径兜底）。 */
+    val bocTargetAccountId: Long? = null,
+    /** 第 189 批：入口页临时开关，不落库。 */
+    val bocOnlyTail4: Boolean = false,
     /** 修正 1 / 对齐 A：内部转账扫描预览，非 null 时账本未改动。 */
     val bocTransfer: BocTransferPlan? = null,
     val firefly: FireflyImportState? = null,
@@ -1067,7 +1095,10 @@ class SettingsViewModel(
                     ) }
                     return@launch
                 }
-                buildBocPlan(parsed.statement, accounts.first().id, null, parsed.notices)
+                val target = _state.value.bocTargetAccountId
+                    ?.let { id -> accounts.firstOrNull { it.id == id }?.id }
+                    ?: accounts.first().id
+                buildBocPlan(parsed.statement, target, null, parsed.notices)
             } catch (e: Exception) {
                 _state.update { st -> st.copy(
                     busy = false,
@@ -1097,15 +1128,82 @@ class SettingsViewModel(
             return
         }
         val cardLast4 = acc.cardLast4 ?: ""
-        // 第 186 批：双证据识别投资行；本金建议取投资账户当前余额，预览可整体取消。
-        val invScan = BocInvestmentHints.scan(st.rows, all, !(prev?.investmentEnabled ?: true))
-        val linkScan = BocInvestmentHints.suggestLinks(st.rows, invScan)
+        // 第 189 批：逐行人工覆盖先落到「有效行列表」，再统一走识别 / Δ_R / 三道自检。
+        // MUST NOT 在确认导入时临时拼类型，否则 B₀ 与余额链会和预览不一致。
+        val overrides = prev?.rowOverrides ?: emptyMap()
+        val onlyTail4 = prev?.onlyTail4 ?: _state.value.bocOnlyTail4
+        val effRows = st.rows.mapIndexed { i, r ->
+            val t = overrides[i]?.type
+            // 强制标记投资却没指定账户时 MUST NOT 改写 type，否则写库会整批拒。
+            if (t == "INVESTMENT" && overrides[i]?.investmentAccountId == null) r
+            else if (t != null && t != r.type) r.copy(type = t) else r
+        }
+        val effStatement = st.copy(rows = effRows)
+        val investAccounts = all.filter {
+            !it.isArchived && it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+        }
+        // 第 189 批：识别词是账户级 OR 整串匹配，尾 4 唯一绑定仍是硬条件。
+        val invScan = BocInvestmentHints.scan(
+            effRows, all, !(prev?.investmentEnabled ?: true), onlyTail4
+        )
+        val linkScan = BocInvestmentHints.suggestLinks(effRows, invScan)
         val linkAccepted = prev?.investmentLinkAccepted ?: false
         val invEnabled = prev?.investmentEnabled ?: true
-        // 第 188 批：Δ_R 与写库本金 MUST 同源；接受关联后到期行本金取关联买入行金额。
-        val effPrincipals = linkScan.principals
+        // 第 189 批：全库关联买入候选，按投资账户分组，供预览逐行指定。
+        val buyCandidates = investAccounts.associateWith { a ->
+            withContext(Dispatchers.IO) {
+                recordDao.investmentBuyCandidates(a.id, null)
+            }
+        }.mapKeys { it.key.id }
+        val candById = buyCandidates.values.flatten().associateBy { it.id }
+
+        // 应用逐行覆盖到最终识别结果；四个集合是写库唯一真相。
+        val effAccountIds = invScan.accountIds.toMutableMap()
+        val effPrincipals = linkScan.principals.toMutableMap()
+        val effBuy = invScan.buyIndexes.toMutableSet()
+        val effLinks = (if (linkAccepted && invEnabled) linkScan.links else emptyMap()).toMutableMap()
+        val effLinkRecordIds = LinkedHashMap<Int, Long>()
+        overrides.forEach { (i, ov) ->
+            val r = effRows[i]
+            val amount = BocInvestmentHints.centsOf(r.amountYuan)
+            when (ov.type) {
+                "INVESTMENT" -> {
+                    val aid = ov.investmentAccountId ?: effAccountIds[i]
+                    if (aid != null) {
+                        effAccountIds[i] = aid
+                        if (r.type == "EXPENSE") {
+                            effBuy += i
+                            effPrincipals[i] = amount
+                        } else {
+                            effBuy -= i
+                            val buyId = ov.linkedBuyId
+                            val linked = buyId?.let { candById[it] }
+                            val acc = investAccounts.firstOrNull { it.id == aid }
+                            effPrincipals[i] = linked?.amountCents
+                                ?: acc?.balanceCents ?: amount
+                            if (buyId != null) effLinkRecordIds[i] = buyId
+                        }
+                    }
+                }
+                "EXPENSE", "INCOME" -> {
+                    effAccountIds.remove(i)
+                    effPrincipals.remove(i)
+                    effBuy -= i
+                    effLinks.remove(i)
+                    effLinkRecordIds.remove(i)
+                }
+                else -> {
+                    val buyId = ov.linkedBuyId
+                    if (buyId != null && i in effAccountIds) {
+                        effLinkRecordIds[i] = buyId
+                        candById[buyId]?.let { effPrincipals[i] = it.amountCents }
+                    }
+                }
+            }
+        }
+        // 第 188/189 批：Δ_R 与写库本金 MUST 同源，且用有效行列表重算。
         val invDelta = BocStatementCodec.deltaCentsForInvestment(
-            st, invScan.buyIndexes, effPrincipals
+            effStatement, effBuy, effPrincipals
         )
         val dup = withContext(Dispatchers.IO) {
             repository.bocDuplicateCount(cardLast4, st.sourceKeys)
@@ -1132,7 +1230,7 @@ class SettingsViewModel(
         val b0 = BocStatementCodec.newInitialBalanceCents(
             acc.initialBalanceCents, invDelta
         )
-        if (b0 != st.openingBeforeFirstCents) {
+        if (b0 != effStatement.openingBeforeFirstCents) {
             _state.update { s -> s.copy(
                 busy = false, boc = null,
                 error = "起点校验不通过，整批未导入：当前期初 − 本批净变动 = " +
@@ -1160,7 +1258,7 @@ class SettingsViewModel(
         // categoryRoot 本来就是每行独立、写入层逐行查分类，所以不碰事务与公式。
         val hitRowIndexes = mutableSetOf<Int>()
         val categoryNotices = mutableListOf<String>()
-        val rows = st.rows.mapIndexed { i, r ->
+        val rows = effRows.mapIndexed { i, r ->
             val hint = st.hints.getOrNull(i)
             val type = RecordType.valueOf(r.type)
             val rootEntity = hint?.let { h ->
@@ -1205,7 +1303,7 @@ class SettingsViewModel(
             .filter { it.first in hitRowIndexes }
             .groupBy { label(it.second) }
             .forEach { (k, list) -> categorySummary += list.size.toString() + " 笔 → " + k }
-        categorySummary += (st.rows.size - hitRowIndexes.size).toString() +
+        categorySummary += (effRows.size - hitRowIndexes.size).toString() +
             " 笔未命中 → 当前默认根"
 
         val candidates = withContext(Dispatchers.IO) {
@@ -1214,10 +1312,10 @@ class SettingsViewModel(
         _state.update { s -> s.copy(
             busy = false,
             boc = BocImportPlan(
-                statement = st,
+                statement = effStatement,
                 rows = rows,
-                timestamps = st.timestamps,
-                hints = st.hints,
+                timestamps = effStatement.timestamps,
+                hints = effStatement.hints,
                 hitRowIndexes = hitRowIndexes,
                 categorySummary = categorySummary,
                 accounts = all,
@@ -1239,15 +1337,23 @@ class SettingsViewModel(
                 incomeRoots = incomeRoots,
                 expenseRoot = expenseRoot,
                 incomeRoot = incomeRoot,
-                investmentAccountIds = invScan.accountIds,
-                investmentBuyIndexes = invScan.buyIndexes,
+                investmentAccountIds = effAccountIds,
+                investmentBuyIndexes = effBuy,
                 investmentPrincipals = effPrincipals,
                 investmentSummary = invScan.summary,
                 investmentEnabled = invEnabled,
                 investmentLinkSuggestions = linkScan.links,
                 investmentLinkSummary = linkScan.summary,
                 investmentLinkAccepted = linkAccepted,
-                investmentLinkRowIndexes = if (linkAccepted && invEnabled) linkScan.links else emptyMap()
+                investmentLinkRowIndexes = effLinks,
+                manualReasons = invScan.manualReasons,
+                investmentConfigSummary = investAccounts.map {
+                    BocInvestmentHints.configSummary(it)
+                },
+                onlyTail4 = onlyTail4,
+                rowOverrides = overrides,
+                buyCandidates = buyCandidates,
+                investmentLinkRecordIds = effLinkRecordIds
             )
         ) }
     }
@@ -1322,6 +1428,31 @@ class SettingsViewModel(
                     busy = false, error = e.message ?: "配对失败，账本未改动"
                 ) }
             }
+        }
+    }
+
+    // 第 189 批：第一级入口页 + 逐行预览的只读 / 可改操作。
+    fun openBocEntry() { _state.update { it.copy(bocEntry = true, error = "") } }
+    fun closeBocEntry() { _state.update { it.copy(bocEntry = false) } }
+    fun setBocTargetAccount(id: Long) {
+        _state.update { it.copy(bocTargetAccountId = id) }
+    }
+    fun setBocOnlyTail4(v: Boolean) {
+        _state.update { it.copy(bocOnlyTail4 = v) }
+        val plan = _state.value.boc ?: return
+        viewModelScope.launch {
+            buildBocPlan(plan.statement, plan.accountId,
+                plan.copy(onlyTail4 = v), plan.notices)
+        }
+    }
+    /** 逐行覆盖 MUST 触发整体重算：Δ_R / B₀ / 三道自检 / 关联候选一起刷新。 */
+    fun setBocRowOverride(index: Int, override: BocRowOverride?) {
+        val plan = _state.value.boc ?: return
+        val next = if (override == null) plan.rowOverrides - index
+            else plan.rowOverrides + (index to override)
+        viewModelScope.launch {
+            buildBocPlan(plan.statement, plan.accountId,
+                plan.copy(rowOverrides = next), plan.notices)
         }
     }
 
@@ -1404,6 +1535,10 @@ class SettingsViewModel(
             val e = oldToNew[exit]; val b = oldToNew[buy]
             if (e != null && b != null) e to b else null
         }.toMap()
+        // 第 189 批：跨批次关联（到期行 → 全库已存在的买入记录 id）同组下标重映射。
+        val invLinkRecordIds = plan.investmentLinkRecordIds.mapNotNull { (exit, buyId) ->
+            oldToNew[exit]?.let { it to buyId }
+        }.toMap()
         // 标记命中的行改写成 INVESTMENT type（本金与账户由上面三个参数带过去）；
         // rows 仍与 kept / timestamps 严格同序，MUST NOT 另起一套行列表。
         val rows = kept.mapIndexed { i, old ->
@@ -1424,7 +1559,7 @@ class SettingsViewModel(
                     repository.importBocStatement(
                         plan.accountId, rows, timestamps,
                         plan.b0Cents, plan.d0, plan.cardLast4,
-                        invPrincipals, invAccounts, invBuy, invLinks
+                        invPrincipals, invAccounts, invBuy, invLinks, invLinkRecordIds
                     )
                 }
                 DataRefreshBus.notifyChanged()
@@ -1432,7 +1567,7 @@ class SettingsViewModel(
                 // accounts 快照，否则页面内紧接着导下一年的预览与账户下拉仍是旧值。
                 val freshAccounts = withContext(Dispatchers.IO) { accountDao.all() }
                 _state.update { st -> st.copy(
-                    busy = false, boc = null, accounts = freshAccounts,
+                    busy = false, boc = null, bocEntry = false, accounts = freshAccounts,
                     message = "中行流水导入完成：写入 " + outcome.written +
                         " 条、跳过 " + (outcome.skipped + skippedByUser) +
                         " 条；新期初 " + Cents(plan.b0Cents).toYuanString() +

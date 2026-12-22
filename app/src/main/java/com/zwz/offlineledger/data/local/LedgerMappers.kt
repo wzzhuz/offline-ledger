@@ -76,7 +76,8 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     billingCutoffHour = billingCutoffHour,
     billingCycleTimelineRaw = billingCycleTimelineRaw,
     iconRef = iconRef,
-    settlementTail4 = settlementTail4
+    settlementTail4 = settlementTail4,
+    investmentMatchWords = investmentMatchWords
 )
 
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
@@ -98,7 +99,8 @@ fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     billingCutoffHour = billingCutoffHour,
     billingCycleTimelineRaw = billingCycleTimelineRaw,
     iconRef = iconRef,
-    settlementTail4 = settlementTail4
+    settlementTail4 = settlementTail4,
+    investmentMatchWords = investmentMatchWords
 )
 
 fun CategoryEntity.toDto(): BackupCategory = BackupCategory(

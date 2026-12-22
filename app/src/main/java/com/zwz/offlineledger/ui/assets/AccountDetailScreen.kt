@@ -556,11 +556,11 @@ fun AccountDetailScreen(
         EditAccountDialog(
             account = acc,
             onDismiss = { showEdit = false },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing, initialBalanceDate, settlementTail4 ->
+            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing, initialBalanceDate, settlementTail4, investmentMatchWords ->
                 scope.launch {
                     val err = assetsVm.editAccount(
                         acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef,
-                        billing, initialBalanceDate, settlementTail4
+                        billing, initialBalanceDate, settlementTail4, investmentMatchWords
                     )
                     if (err == null) {
                         // 第 153 批：落库成功才尝试删；共享时引用计数会拦下。

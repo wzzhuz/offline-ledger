@@ -1,0 +1,361 @@
+package com.zwz.offlineledger.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.zwz.offlineledger.backup.csv.BocInvestmentHints
+import com.zwz.offlineledger.core.money.Cents
+import com.zwz.offlineledger.ui.components.formatCents
+import com.zwz.offlineledger.ui.theme.LedgerColors
+
+/**
+ * 第 189 批：中行流水导入第一级入口页。
+ * 取代「点卡片直接选文件」：先选目标账户 / 看识别配置 / 开排查开关，再选文件。
+ * 进入此页账本零改动。
+ */
+@Composable
+fun BocImportEntryScreen(
+    state: SettingsState,
+    vm: SettingsViewModel,
+    onPickFile: () -> Unit,
+    onBack: () -> Unit
+) {
+    val accounts = state.accounts.filter { !it.isArchived }
+    val invest = accounts.filter {
+        it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+    }
+    val chosen = accounts.firstOrNull {
+        it.id == (state.bocTargetAccountId ?: accounts.firstOrNull()?.id)
+    }
+    var accountMenu by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("← 返回") }
+            Text("导入中行流水", style = MaterialTheme.typography.titleLarge)
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "本机转出的 UTF-8 文本 · 先核对识别配置，再选文件进入逐行预览",
+                style = MaterialTheme.typography.bodySmall, color = LedgerColors.Neutral
+            )
+            Text("目标账户（导入的活期卡）", style = MaterialTheme.typography.labelSmall)
+            Box {
+                TextButton(onClick = { accountMenu = true }) {
+                    Text(chosen?.name ?: "请选择账户")
+                }
+                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                    accounts.forEach { a ->
+                        DropdownMenuItem(
+                            text = { Text(a.name) },
+                            onClick = { vm.setBocTargetAccount(a.id); accountMenu = false }
+                        )
+                    }
+                }
+            }
+            Text(
+                "旧版固定取账户列表第一个，这里显式指定；期初与起算日只改这个账户。",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = state.bocOnlyTail4, onCheckedChange = { vm.setBocOnlyTail4(it) })
+                Spacer(Modifier.height(0.dp))
+                Text("本次仅按尾 4 识别（排查用，不改账户配置）",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Text("投资账户识别配置", style = MaterialTheme.typography.labelSmall)
+            if (invest.isEmpty()) {
+                Text("· 尚无投资账户；请先到资产页新建「投资理财」账户",
+                    style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            } else {
+                invest.forEach { a ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(LedgerColors.CardSurface).padding(10.dp)
+                    ) {
+                        Text(a.name, style = MaterialTheme.typography.bodyMedium)
+                        Text("尾4 " + BocInvestmentHints.tails(a.settlementTail4)
+                            .joinToString("/").ifBlank { "未填" },
+                            style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+                        Text("识别词 " + BocInvestmentHints.words(a.investmentMatchWords)
+                            .joinToString("/").ifBlank { "未填" },
+                            style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+                        Text("到 资产页 → 该账户 → ⋮ 编辑账户 里维护",
+                            style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+                    }
+                }
+            }
+            Text(
+                "识别条件：对方卡号末 4 位唯一绑定到某个投资账户，且命中该账户任一识别词。" +
+                    "识别词在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里 OR 匹配。",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
+            )
+            if (state.message.isNotBlank()) {
+                Text("最近结果：" + state.message,
+                    style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            }
+        }
+        Button(
+            onClick = onPickFile,
+            modifier = Modifier.fillMaxWidth().padding(16.dp)
+        ) { Text("选择中行流水文件 → 逐行预览") }
+    }
+}
+
+/**
+ * 第 189 批：第二级逐行预览页。
+ * 取代原来的 AlertDialog 汇总框；逐行能看命中原因、改类型、取消标记、指定关联买入。
+ * 任何改动都经 ViewModel 整体重算 Δ_R / B₀ / 三道自检；确认前账本零改动。
+ */
+@Composable
+fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan) {
+    val willWrite = plan.rows.size - plan.skipRowIndexes.size
+    Column(
+        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.cancelBocImport() }) { Text("← 返回") }
+            Text("逐行预览", style = MaterialTheme.typography.titleLarge)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+            Text("共 " + plan.rows.size + " 行，确认写入 " + willWrite + " 行。")
+            Text(
+                "当前期初 " + formatCents(plan.currentInitialCents) +
+                    " 元 · 起算日 " + (plan.currentInitialDate ?: "未指定") +
+                    " · 净变动 Δ " + formatCents(plan.deltaCents) + " 元",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text("新期初 B₀ " + formatCents(plan.b0Cents) + " 元 · 新起算日 " + plan.d0,
+                style = MaterialTheme.typography.bodySmall)
+            Text("三道自检（任一失败整批拒绝）：", style = MaterialTheme.typography.labelSmall)
+            plan.checks.forEach { c ->
+                Text("· " + c, style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral)
+            }
+            // 第 189 批：保留原汇总框的「按收支类型套默认一级」能力，不因换页丢失。
+            var catMenu by remember { mutableStateOf(0) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    TextButton(onClick = { catMenu = 1 }) { Text("支出→" + plan.expenseRoot) }
+                    DropdownMenu(expanded = catMenu == 1, onDismissRequest = { catMenu = 0 }) {
+                        plan.expenseRoots.forEach { n ->
+                            DropdownMenuItem(text = { Text(n) }, onClick = {
+                                vm.setBocRoot(com.zwz.offlineledger.data.model.RecordType.EXPENSE, n)
+                                catMenu = 0
+                            })
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { catMenu = 2 }) { Text("收入→" + plan.incomeRoot) }
+                    DropdownMenu(expanded = catMenu == 2, onDismissRequest = { catMenu = 0 }) {
+                        plan.incomeRoots.forEach { n ->
+                            DropdownMenuItem(text = { Text(n) }, onClick = {
+                                vm.setBocRoot(com.zwz.offlineledger.data.model.RecordType.INCOME, n)
+                                catMenu = 0
+                            })
+                        }
+                    }
+                }
+            }
+            if (plan.categorySummary.isNotEmpty()) {
+                plan.categorySummary.forEach { c ->
+                    Text("· " + c, style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral)
+                }
+            }
+            if (plan.investmentSummary.isNotEmpty()) {
+                Text("投资行识别：", style = MaterialTheme.typography.labelSmall)
+                plan.investmentSummary.forEach { c ->
+                    Text("· " + c, style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral)
+                }
+            }
+            if (plan.investmentLinkSummary.isNotEmpty()) {
+                plan.investmentLinkSummary.forEach { c ->
+                    Text("· " + c, style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral)
+                }
+                if (plan.investmentLinkSuggestions.isNotEmpty()) {
+                    TextButton(onClick = {
+                        vm.setBocInvestmentLinkAccepted(!plan.investmentLinkAccepted)
+                    }) {
+                        Text(if (plan.investmentLinkAccepted) "取消关联（已接受建议）"
+                        else "接受关联建议（到期行关联对应买入行）")
+                    }
+                }
+            }
+            if (plan.investmentEnabled && plan.investmentAccountIds.isNotEmpty()) {
+                TextButton(onClick = { vm.setBocInvestmentEnabled(false) }) {
+                    Text("取消全部投资标记（按普通收支导入）")
+                }
+            } else if (!plan.investmentEnabled) {
+                TextButton(onClick = { vm.setBocInvestmentEnabled(true) }) {
+                    Text("恢复投资标记识别")
+                }
+            }
+            Text(
+                "每行可改类型 / 取消标记 / 指定关联买入；改动会重算期初与三道自检。",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
+            )
+        }
+        LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            items(plan.rows.indices.toList()) { i ->
+                BocPreviewRow(vm, plan, i)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextButton(onClick = { vm.cancelBocImport() }, modifier = Modifier.weight(1f)) {
+                Text("取消")
+            }
+            Button(onClick = { vm.confirmBocImport() }, modifier = Modifier.weight(1f)) {
+                Text("确认导入")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
+    val r = plan.rows[i]
+    val accId = plan.investmentAccountIds[i]
+    val accName = plan.accounts.firstOrNull { it.id == accId }?.name ?: accId?.toString()
+    val reason = plan.manualReasons[i]
+    val p = plan.investmentPrincipals[i]
+    val ov = plan.rowOverrides[i]
+    val amount = BocInvestmentHints.centsOf(r.amountYuan)
+    var typeMenu by remember { mutableStateOf(false) }
+    var linkMenu by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(LedgerColors.CardSurface).padding(10.dp)
+    ) {
+        Text(
+            "#" + (i + 2) + " " + r.date + " · " + r.amountYuan + " 元 · " +
+                (if (r.type == "EXPENSE") "支出方向" else "收入方向"),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text("交易名称：" + r.description.ifBlank { "—" },
+            style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+        Text("对方：" + r.counterparty.ifBlank { "—" },
+            style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+        when {
+            i in plan.skipRowIndexes -> Text("已设跳过（候选重复）",
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            accId != null -> {
+                Text("✓ 自动/人工标记为投资 → " + accName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                if (p != null) {
+                    val g = amount - p
+                    Text("本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
+                        (if (g >= 0) "+" else "-") + Cents(kotlin.math.abs(g)).toYuanString() + " 元",
+                        style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+                }
+            }
+            reason != null -> Text("待确认：" + reason,
+                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            else -> Text("普通收支行", style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box {
+                TextButton(onClick = { typeMenu = true }) {
+                    Text(if (ov?.type != null) "已改类型：" + ov.type else "改类型 / 标记")
+                }
+                DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
+                    DropdownMenuItem(text = { Text("沿用自动识别") },
+                        onClick = { vm.setBocRowOverride(i, null); typeMenu = false })
+                    plan.accounts.filter {
+                        !it.isArchived &&
+                            it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+                    }.forEach { a ->
+                        DropdownMenuItem(text = { Text("标记为投资 → " + a.name) },
+                            onClick = {
+                                vm.setBocRowOverride(i, BocRowOverride("INVESTMENT", a.id))
+                                typeMenu = false
+                            })
+                    }
+                    listOf("EXPENSE", "INCOME").forEach { t ->
+                        DropdownMenuItem(text = { Text("取消投资标记（" + t + "）") },
+                            onClick = {
+                                vm.setBocRowOverride(i, BocRowOverride(t))
+                                typeMenu = false
+                            })
+                    }
+                }
+            }
+            if (accId != null) {
+                Box {
+                    TextButton(onClick = { linkMenu = true }) {
+                        Text(if (ov?.linkedBuyId != null) "已选关联买入" else "关联买入")
+                    }
+                    DropdownMenu(expanded = linkMenu, onDismissRequest = { linkMenu = false }) {
+                        DropdownMenuItem(text = { Text("不关联（本金取账户当前投入）") },
+                            onClick = {
+                                vm.setBocRowOverride(i, BocRowOverride(null, accId, null))
+                                linkMenu = false
+                            })
+                        (plan.buyCandidates[accId] ?: emptyList()).forEach { c ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(c.localDate.toString() + " · " +
+                                        Cents(c.amountCents).toYuanString() + " 元")
+                                },
+                                onClick = {
+                                    vm.setBocRowOverride(i, BocRowOverride(null, accId, c.id))
+                                    linkMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+    }
+}

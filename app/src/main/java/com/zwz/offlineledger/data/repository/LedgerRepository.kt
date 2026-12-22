@@ -780,7 +780,9 @@ class LedgerRepository @Inject constructor(
         /** 第 169 批：期初余额起算业务日，null = 未指定。 */
         initialBalanceDate: Int? = null,
         /** 第 186 批：券商结算卡尾 4（多值逗号分隔），null = 清空。 */
-        settlementTail4: String? = null
+        settlementTail4: String? = null,
+        /** 第 189 批：投资行识别词（逗号分隔，OR 匹配），null = 清空。 */
+        investmentMatchWords: String? = null
     ) = db.withTransaction {
         require(name.isNotBlank()) { "账户名不能为空" }
         accountDao.updateAccountMeta(
@@ -788,7 +790,8 @@ class LedgerRepository @Inject constructor(
             initialBalanceCents, currencyCode, cardLast4, cardKind, iconRef,
             billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
             billing?.billingDayIncluded ?: true, billing != null,
-            billing?.cutoffHour, initialBalanceDate, settlementTail4
+            billing?.cutoffHour, initialBalanceDate, settlementTail4,
+            investmentMatchWords
         )
         rebuildAllBalancesInternal()
     }
@@ -1532,7 +1535,9 @@ class LedgerRepository @Inject constructor(
         /** 第 186 批：购买方向（活期→投资账户）的行下标；其余为到期 / 清仓方向。 */
         investmentBuyIndexes: Set<Int> = emptySet(),
         /** 第 188 批：到期行下标 → 买入行下标；导入预览人工确认后才传，MUST NOT 自动挑。 */
-        investmentLinkRowIndexes: Map<Int, Int> = emptyMap()
+        investmentLinkRowIndexes: Map<Int, Int> = emptyMap(),
+        /** 第 189 批：到期行下标 → 全库已存在的买入记录 id（跨批次关联）。 */
+        investmentLinkRecordIds: Map<Int, Long> = emptyMap()
     ): CsvImportOutcome = db.withTransaction {
         // 第 181 批：时间列表 MUST 与行列表严格同序等长，错位会让整批时间串到别的记录上。
         if (timestamps.size != rows.size) {
@@ -1649,6 +1654,11 @@ class LedgerRepository @Inject constructor(
             if (exitId != null && buyId != null) {
                 recordDao.updateLinkedInvestmentId(exitId, buyId)
             }
+        }
+        // 第 189 批：买入行不在本批次时，直接按已存在记录 id 互链。
+        investmentLinkRecordIds.forEach { (exitIdx, buyId) ->
+            val exitId = newIds[exitIdx] ?: return@forEach
+            recordDao.updateLinkedInvestmentId(exitId, buyId)
         }
         rebuildAllBalancesInternal()
         CsvImportOutcome(written, skipped)
@@ -2021,7 +2031,8 @@ class LedgerRepository @Inject constructor(
                 "billingCycleTimelineRaw" to s(a.billingCycleTimelineRaw),
                 "iconRef" to s(a.iconRef),
                 "initialBalanceDate" to n(a.initialBalanceDate?.toLong()),
-                "settlementTail4" to s(a.settlementTail4)
+                "settlementTail4" to s(a.settlementTail4),
+                "investmentMatchWords" to s(a.investmentMatchWords)
             )
         }
         val categoryRows = categories.map { c ->

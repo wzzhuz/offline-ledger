@@ -48,7 +48,7 @@ def main():
     ]:
         if k not in t:
             e.append("%s 缺 %s" % (label, k))
-    if "version = 19," not in db and "version = 19," not in db:
+    if "version = 20," not in db and "version = 20," not in db and "version = 20," not in db:
         e.append("AppDatabase.version MUST 为 18")
     if "emptyArray()" not in mig:
         e.append("稳定版前 Migrations.ALL MUST 仍为空")
@@ -168,11 +168,26 @@ def main():
               "setBocInvestmentLinkAccepted"]:
         if k not in svm:
             e.append("导入预览缺互链人工确认：" + k)
+    # 第 189 批：账户级识别词 + 两级预览页。
+    for k in ["DEFAULT_WORDS", "investmentMatchWords", "fun words(", "fun configSummary("]:
+        if k not in C(main_rel + "backup/csv/BocInvestmentHints.kt"):
+            e.append("缺账户级识别词能力：" + k)
+    for k in ["BocImportEntryScreen", "BocImportPreviewScreen", "openBocEntry",
+              "setBocTargetAccount", "setBocOnlyTail4", "setBocRowOverride",
+              "manualReasons", "buyCandidates", "investmentLinkRecordIds",
+              "BocRowOverride"]:
+        if k not in svm and k not in C(main_rel + "ui/settings/BocImportScreens.kt"):
+            e.append("缺两级预览 / 逐行改锚点：" + k)
+    for k in ["investmentMatchWords", "investmentLinkRecordIds"]:
+        if k not in C(main_rel + "backup/dto/BackupPayload.kt") and \
+           k not in C(main_rel + "backup/csv/FullCsvCodec.kt") and \
+           k not in repo:
+            e.append("备份 / CSV / 写库缺新列：" + k)
     for k in ["linkedInvestmentId", "linkedInvestmentRowKey"]:
         if k not in C(main_rel + "backup/dto/BackupPayload.kt") and \
            k not in C(main_rel + "backup/csv/FullCsvCodec.kt"):
             e.append("备份 / CSV 缺新列：" + k)
-    for k in ["settlementTail4", "券商结算卡尾 4"]:
+    for k in ["settlementTail4", "对方虚拟卡号尾 4"]:
         if k not in assets:
             e.append("账户编辑页缺 settlementTail4 维护入口：" + k)
     if "settlementTail4" not in avm or "principalCents" not in merge:

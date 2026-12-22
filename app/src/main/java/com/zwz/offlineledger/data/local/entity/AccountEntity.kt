@@ -63,5 +63,11 @@ data class AccountEntity(
      * 第 186 批：券商结算卡 / 客户资金账户尾 4（可逗号分隔多个），仅 INVESTMENT 账户使用。
      * MUST NOT 用 cardLast4（那是分配给使用者的证券号码）认中行流水里的券商结算卡。
      */
-    @ColumnInfo(name = "settlementTail4") val settlementTail4: String? = null
+    @ColumnInfo(name = "settlementTail4") val settlementTail4: String? = null,
+    /**
+     * 第 189 批：投资行识别词（逗号 / 换行分隔，OR 包含匹配，整串轻匹配）。
+     * 仅 INVESTMENT 账户使用；null / 空 = 不按词命中，只剩尾 4 单证据。
+     * 全局默认词表见 BocInvestmentHints.DEFAULT_WORDS，新建投资账户时预填。
+     */
+    @ColumnInfo(name = "investmentMatchWords") val investmentMatchWords: String? = null
 )

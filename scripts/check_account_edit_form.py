@@ -87,8 +87,8 @@ def main():
 
     # ---- 契约零改动 ----
     # 第 113 批 11 参数；第 169 批末尾加 initialBalanceDate → 12 参数。
-    if "iconRef, pendingDeleteRefs" not in seg or "List<String>, BillingCycleConfig?, Int?, String?) -> Unit" not in seg:
-        e.append("onConfirm MUST 为 13 参数（含 initialBalanceDate / settlementTail4）且把 billing 传出")
+    if "iconRef, pendingDeleteRefs" not in seg or "List<String>, BillingCycleConfig?, Int?, String?, String?) -> Unit" not in seg:
+        e.append("onConfirm MUST 为 14 参数（含 initialBalanceDate / settlementTail4 / investmentMatchWords）且把 billing 传出")
     if "onConfirm(name, type, initial, limit, currency, include, last4, cardKind, iconRef)" in seg:
         e.append("旧 9 参数调用 MUST 清除")
     if "fun editAccount(" not in read(MAIN + "ui/assets/AssetsViewModel.kt"):
