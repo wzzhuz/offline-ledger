@@ -215,6 +215,36 @@ def main():
     for k in ["正在解析中行流水", "state.error.isNotBlank()", "enabled = !state.busy"]:
         if k not in boc_ui:
             e.append("入口页缺解析错误 / 忙态反馈：" + k)
+    # 第 195 批：账户级成本池取代逐笔配对 / 导入当下推算本金。
+    pool = C(main_rel + "core/InvestmentPool.kt")
+    for k in ["object InvestmentPool", "fun recompute(", "endingPoolCents",
+              "尚未导入", "DEFAULT_MAX_CUMULATIVE_RATE"]:
+        if k not in pool:
+            e.append("缺账户级成本池重算锚点：" + k)
+    pool_test = C("app/src/test/java/com/zwz/offlineledger/core/InvestmentPoolTest.kt")
+    for k in ["取回笔数大于买入笔数", "年份倒序中间态", "最终结算覆盖"]:
+        if k not in pool_test:
+            e.append("成本池单测缺场景：" + k)
+    for k in ["investmentRowsForPool", "updatePrincipalCents"]:
+        if k not in C(main_rel + "data/local/dao/RecordDao.kt"):
+            e.append("DAO 缺成本池重算读写：" + k)
+    for k in ["recomputeInvestmentPrincipalsInternal", "rebuildInvestmentPrincipals",
+              "investmentFinalSettlementIndexes"]:
+        if k not in repo:
+            e.append("Repository 缺成本池重算接线：" + k)
+    # 反面锁：导入当下 MUST NOT 再取投资账户当前余额推算本金。
+    hints_code_now = C(main_rel + "backup/csv/BocInvestmentHints.kt")
+    if "principals[i] = if (buy) amount else a.balanceCents" in hints_code_now:
+        e.append("MUST NOT 用投资账户当前余额推算到期行本金")
+    if "linkScan.principals.toMutableMap()" in svm_text:
+        e.append("本金 MUST NOT 来自互链建议")
+    for k in ["poolSummary", "poolRowPrincipals", "finalSettlement",
+              "recomputeInvestmentPrincipals"]:
+        if k not in svm_text:
+            e.append("设置页缺成本池预测卡 / 结算覆盖 / 手动重算：" + k)
+    for k in ["投资成本池", "推演：", "结算判定：自动", "重算投资本金"]:
+        if k not in boc_ui and k not in C(main_rel + "ui/settings/SettingsPages.kt"):
+            e.append("预览 / 设置页缺成本池 UI 锚点：" + k)
     # 第 193 批：两个尾号字段、单列布局、待确认清单、逐行状态提示。
     hints_text = C(main_rel + "backup/csv/BocInvestmentHints.kt")
     for k in ["中行流水对方卡号尾4", "卡号后四位", "未填（识别用）"]:

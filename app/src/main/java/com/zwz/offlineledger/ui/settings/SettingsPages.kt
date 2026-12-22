@@ -358,6 +358,13 @@ fun BackupSettingsScreen(
         ) {
             if (!state.busy) vm.scanBocTransfers()
         }
+        // 第 195 批：账户级成本池重算（幂等）；早期批次写坏的本金靠它收敛。
+        SettingGroupCard(
+            "重算投资本金",
+            "按全库成本池重算 INVESTMENT 行本金 · 不动金额与余额链 · 可重复执行"
+        ) {
+            if (!state.busy) vm.recomputeInvestmentPrincipals()
+        }
         SettingGroupCard("导入 Firefly III", "Firefly III 导出 CSV · 分类与账户映射",
             boundary = true) {
             onOpenFirefly()

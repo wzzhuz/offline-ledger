@@ -281,6 +281,15 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: Se
                     }
                 }
             }
+            // 第 195 批：成本池推演卡（只读）。年份倒序中间态明确标暂定值。
+            if (plan.poolSummary.isNotEmpty()) {
+                Text("投资成本池", style = MaterialTheme.typography.labelSmall)
+                plan.poolSummary.forEach { c ->
+                    Text("· " + c, style = MaterialTheme.typography.labelSmall,
+                        color = if (c.startsWith("⚠️")) LedgerColors.ExpenseRed
+                                else LedgerColors.Neutral)
+                }
+            }
             if (plan.investmentEnabled && plan.investmentAccountIds.isNotEmpty()) {
                 TextButton(onClick = { vm.setBocInvestmentEnabled(false) }) {
                     Text("取消全部投资标记（按普通收支导入）")
@@ -291,7 +300,7 @@ fun BocImportPreviewScreen(vm: SettingsViewModel, plan: BocImportPlan, state: Se
                 }
             }
             Text(
-                "每行可改类型 / 取消标记 / 指定关联买入；改动会重算期初与三道自检。",
+                "每行可改类型 / 取消标记 / 标最终结算；改动会重算期初与三道自检。",
                 style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral
             )
                 }
@@ -364,11 +373,9 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
     val accName = plan.accounts.firstOrNull { it.id == accId }
         ?.let { accountBaseLabel(it) } ?: accId?.toString()
     val reason = plan.manualReasons[i]
-    val p = plan.investmentPrincipals[i]
     val ov = plan.rowOverrides[i]
     val amount = BocInvestmentHints.centsOf(r.amountYuan)
     var typeMenu by remember { mutableStateOf(false) }
-    var linkMenu by remember { mutableStateOf(false) }
     // 第 193 批：每笔当前识别状态 MUST 一眼可见，且「改类型 / 标记」入口显示当前态。
     val statusLabel = when {
         i in plan.skipRowIndexes -> "已设跳过（候选重复）"
@@ -405,11 +412,18 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
             color = if (accId != null) MaterialTheme.colorScheme.primary
                     else if (reason != null) LedgerColors.ExpenseRed else LedgerColors.Neutral
         )
-        if (accId != null && p != null) {
-            val g = amount - p
-            Text("本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
-                (if (g >= 0) "+" else "-") + Cents(kotlin.math.abs(g)).toYuanString() + " 元",
-                style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+        // 第 195 批：展示的是成本池推演值（只读），不是写入值；写入值恒为安全默认。
+        if (accId != null) {
+            val pp = plan.poolRowPrincipals[i]
+            val settle = i in plan.poolRowSettlements
+            if (pp != null) {
+                val g = amount - pp
+                Text("推演：" + (if (settle) "最终结算" else "部分取回") +
+                    " · 本金 " + Cents(pp).toYuanString() + " 元 · 损益 " +
+                    (if (g >= 0) "+" else "-") + Cents(kotlin.math.abs(g)).toYuanString() + " 元" +
+                    "（导入后由重算确定）",
+                    style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            }
         }
         if (reason != null) {
             Text("原因：" + reason,
@@ -444,30 +458,26 @@ private fun BocPreviewRow(vm: SettingsViewModel, plan: BocImportPlan, i: Int) {
                     }
                 }
             }
+            // 第 195 批：互链不再参与本金推算；逐行给「部分取回 / 最终结算」显式覆盖。
             if (accId != null) {
-                Box {
-                    TextButton(onClick = { linkMenu = true }) {
-                        Text(if (ov?.linkedBuyId != null) "已选关联买入" else "关联买入")
-                    }
-                    DropdownMenu(expanded = linkMenu, onDismissRequest = { linkMenu = false }) {
-                        DropdownMenuItem(text = { Text("不关联（本金取账户当前投入）") },
-                            onClick = {
-                                vm.setBocRowOverride(i, BocRowOverride(null, accId, null))
-                                linkMenu = false
-                            })
-                        (plan.buyCandidates[accId] ?: emptyList()).forEach { c ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(c.localDate.toString() + " · " +
-                                        Cents(c.amountCents).toYuanString() + " 元")
-                                },
-                                onClick = {
-                                    vm.setBocRowOverride(i, BocRowOverride(null, accId, c.id))
-                                    linkMenu = false
-                                }
-                            )
-                        }
-                    }
+                val cur = ov?.finalSettlement
+                val auto = i in plan.poolRowSettlements
+                TextButton(onClick = {
+                    val next = !(cur ?: auto)
+                    vm.setBocRowOverride(i,
+                        (plan.rowOverrides[i] ?: BocRowOverride()).copy(finalSettlement = next))
+                }) {
+                    Text(when {
+                        cur == true -> "最终结算（人工）· 点改回自动"
+                        cur == false -> "部分取回（人工）· 点改回自动"
+                        else -> "结算判定：自动（" + (if (auto) "最终结算" else "部分取回") + "）· 点覆盖"
+                    })
+                }
+                if (cur != null) {
+                    TextButton(onClick = {
+                        vm.setBocRowOverride(i,
+                            (plan.rowOverrides[i] ?: BocRowOverride()).copy(finalSettlement = null))
+                    }) { Text("恢复自动判定") }
                 }
             }
         }

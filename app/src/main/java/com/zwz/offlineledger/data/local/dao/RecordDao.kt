@@ -12,6 +12,16 @@ data class AccountDeltaRow(val accountId: Long, val deltaCents: Long)
 data class InvestmentGainRow(val yearMonth: Int, val currencyCode: String, val gainCents: Long)
 /** 第 186 批：按账户聚合的累计已实现损益行。 */
 data class InvestmentAccountGainRow(val accountId: Long, val gainCents: Long)
+/** 第 195 批：成本池重算用的全库 INVESTMENT 行投影（只读）。 */
+data class InvestmentPoolRowEntity(
+    val id: Long,
+    val localDate: Int,
+    val timestamp: Long,
+    val amountCents: Long,
+    val fromAccountId: Long?,
+    val toAccountId: Long?,
+    val principalCents: Long?
+)
 data class CategoryTotalRow(val categoryId: Long, val totalCents: Long)
 data class MonthTotalRow(val yearMonth: Int, val type: String, val totalCents: Long)
 
@@ -283,6 +293,20 @@ interface RecordDao {
     @Query("SELECT principalCents FROM records WHERE id = :id")
     suspend fun principalOf(id: Long): Long?
 
+    /** 第 195 批：成本池重算唯一读点，时间正序；MUST NOT 只查本批次。 */
+    @Query(
+        """
+        SELECT id, localDate, timestamp, amountCents, fromAccountId, toAccountId, principalCents
+          FROM records WHERE type = 'INVESTMENT'
+         ORDER BY localDate ASC, timestamp ASC, id ASC
+        """
+    )
+    suspend fun investmentRowsForPool(): List<InvestmentPoolRowEntity>
+
+    /** 第 195 批：单列回写本金；MUST NOT 走 update() 全量覆盖（会碰时间 / 账户 / 来源）。 */
+    @Query("UPDATE records SET principalCents = :p WHERE id = :id")
+    suspend fun updatePrincipalCents(id: Long, p: Long?)
+
     /** 第 186 批：投资损益独立只读聚合；与 StatRules.SQL_STAT_RELEVANT 完全分离。 */
     @Query(
         """
@@ -297,14 +321,21 @@ interface RecordDao {
     )
     suspend fun investmentGainByMonth(fromYm: Int, toYm: Int): List<InvestmentGainRow>
 
-    /** 第 186 批：账户详情「累计收益」用的独立只读聚合。 */
+    /**
+     * 第 186 批：账户详情「累计收益」用的独立只读聚合。
+     * 第 195 批修正：INVESTMENT 行的 toAccountId 在买入行是投资账户、在到期行是活期卡，
+     * 原按 toAccountId 分组会把到期收益归到活期卡名下。MUST 用「哪一侧是 INVESTMENT 账户」判定。
+     */
     @Query(
         """
-        SELECT toAccountId AS accountId,
-               SUM(amountCents - COALESCE(principalCents, amountCents)) AS gainCents
-          FROM records
-         WHERE type = 'INVESTMENT' AND excludeFromStats = 0 AND toAccountId IS NOT NULL
-         GROUP BY toAccountId
+        SELECT CASE WHEN ai.id IS NOT NULL THEN ai.id ELSE at.id END AS accountId,
+               SUM(r.amountCents - COALESCE(r.principalCents, r.amountCents)) AS gainCents
+          FROM records r
+          LEFT JOIN accounts ai ON ai.id = r.fromAccountId AND ai.type = 'INVESTMENT'
+          LEFT JOIN accounts at ON at.id = r.toAccountId AND at.type = 'INVESTMENT'
+         WHERE r.type = 'INVESTMENT' AND r.excludeFromStats = 0
+           AND (ai.id IS NOT NULL OR at.id IS NOT NULL)
+         GROUP BY accountId
         """
     )
     suspend fun investmentGainByAccount(): List<InvestmentAccountGainRow>

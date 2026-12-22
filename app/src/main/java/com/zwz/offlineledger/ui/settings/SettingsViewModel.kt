@@ -32,6 +32,8 @@ import com.zwz.offlineledger.backup.csv.resolveAccount
 import com.zwz.offlineledger.backup.csv.FireflyCategoryChoice
 import com.zwz.offlineledger.backup.csv.FireflyCsvCodec
 import com.zwz.offlineledger.core.money.Cents
+import com.zwz.offlineledger.core.InvestmentPool
+import com.zwz.offlineledger.core.InvestmentPoolRow
 import com.zwz.offlineledger.backup.csv.FireflyKind
 import com.zwz.offlineledger.backup.csv.FireflyOpeningPolicy
 import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
@@ -127,8 +129,14 @@ data class BocImportPlan(
     val rowOverrides: Map<Int, BocRowOverride> = emptyMap(),
     /** 第 189 批：投资账户 id → 全库可关联的买入行候选。 */
     val buyCandidates: Map<Long, List<com.zwz.offlineledger.data.local.dao.InvestmentBuyCandidateRow>> = emptyMap(),
-    /** 第 189 批：到期行下标 → 已存在买入记录 id（跨批次关联），传给写库。 */
-    val investmentLinkRecordIds: Map<Int, Long> = emptyMap()
+    /** 第 189 批：到期行下标 → 已存在买入记录 id（跨批次关联，仅详情页展示）。 */
+    val investmentLinkRecordIds: Map<Int, Long> = emptyMap(),
+    /** 第 195 批：成本池推演（只读，确认导入后由重算确定）。 */
+    val poolSummary: List<String> = emptyList(),
+    /** 本批行下标 → 推演本金（分），仅逐行展示，MUST NOT 直接写库。 */
+    val poolRowPrincipals: Map<Int, Long> = emptyMap(),
+    /** 推演判为最终结算的本批行下标。 */
+    val poolRowSettlements: Set<Int> = emptySet()
 )
 
 /**
@@ -148,8 +156,10 @@ data class BocRowOverride(
     val type: String? = null,
     /** 强制 / 改绑的投资账户 id；type=INVESTMENT 时有效。 */
     val investmentAccountId: Long? = null,
-    /** 到期行指定的关联买入「已存在记录 id」；null = 不改。 */
-    val linkedBuyId: Long? = null
+    /** 到期行指定的关联买入「已存在记录 id」；null = 不改（仅详情页展示用）。 */
+    val linkedBuyId: Long? = null,
+    /** 第 195 批：人工标「最终结算 / 清户」；null = 由成本池自动判定。 */
+    val finalSettlement: Boolean? = null
 )
 
 /** 第 22 批：Firefly III 导入预览状态，进入此状态时不写任何数据。 */
@@ -1159,7 +1169,8 @@ class SettingsViewModel(
 
         // 应用逐行覆盖到最终识别结果；四个集合是写库唯一真相。
         val effAccountIds = invScan.accountIds.toMutableMap()
-        val effPrincipals = linkScan.principals.toMutableMap()
+        // 第 195 批：本金 MUST NOT 来自互链建议；一律沿用识别侧安全默认（amount）。
+        val effPrincipals = invScan.principals.toMutableMap()
         val effBuy = invScan.buyIndexes.toMutableSet()
         val effLinks = (if (linkAccepted && invEnabled) linkScan.links else emptyMap()).toMutableMap()
         val effLinkRecordIds = LinkedHashMap<Int, Long>()
@@ -1309,6 +1320,49 @@ class SettingsViewModel(
         val candidates = withContext(Dispatchers.IO) {
             repository.findImportCandidates(rows)
         }
+        val skipped = candidates.map { it.rowIndex }.toSet()
+        // 第 195 批：成本池只读推演 = 全库已有 INVESTMENT 行 + 本批有效投资行。
+        // 年份倒序时买入行可能还没入库，故结果标注「暂定值」，写入值恒为安全默认。
+        val investIds = investAccounts.map { it.id }.toSet()
+        val dbPoolRows = withContext(Dispatchers.IO) { recordDao.investmentRowsForPool() }
+            .map { e ->
+                InvestmentPoolRow(
+                    key = e.id, localDate = e.localDate, timestamp = e.timestamp,
+                    amountCents = e.amountCents,
+                    isBuy = e.toAccountId != null && e.toAccountId in investIds
+                )
+            }
+        val batchPoolRows = effRows.mapIndexedNotNull { i, r ->
+            if (i in skipped || effAccountIds[i] == null) return@mapIndexedNotNull null
+            InvestmentPoolRow(
+                key = -(i.toLong() + 1L),
+                localDate = r.date.replace("-", "").toIntOrNull() ?: 0,
+                timestamp = effStatement.timestamps.getOrElse(i) { 0L },
+                amountCents = BocInvestmentHints.centsOf(r.amountYuan),
+                isBuy = i in effBuy,
+                finalSettlement = overrides[i]?.finalSettlement == true
+            )
+        }
+        val pool = InvestmentPool.recompute(dbPoolRows + batchPoolRows)
+        val poolRowPrincipals = pool.principals.mapNotNull { (k, v) ->
+            if (k < 0L) (-k - 1L).toInt() to v else null
+        }.toMap()
+        val poolSettlementRow = pool.settlementKey?.let { k ->
+            if (k < 0L) (-k - 1L).toInt() else null
+        }
+        val poolSummary = mutableListOf<String>()
+        poolSummary += "成本池推演（只读，写入值恒为安全默认，确认导入后由重算确定）"
+        poolSummary += "累计投入 " + Cents(pool.totalInvestedCents).toYuanString() +
+            " 元 · 累计到账 " + Cents(pool.totalReturnedCents).toYuanString() +
+            " 元 · 预计净收益 " + (if (pool.gainCents >= 0) "+" else "-") +
+            Cents(kotlin.math.abs(pool.gainCents)).toYuanString() + " 元"
+        poolSummary += "期末未收回本金 " + Cents(pool.endingPoolCents).toYuanString() +
+            " 元（正常收敛后应为 0）"
+        if (poolSettlementRow != null) {
+            poolSummary += "推演最终结算行：第 " + (poolSettlementRow + 2) + " 行"
+        }
+        pool.warnings.forEach { poolSummary += "⚠️ " + it }
+        poolSummary += "年份倒序导入时数据可能尚未导全，以上为暂定值；更旧年份导入后自动重算收敛"
         _state.update { s -> s.copy(
             busy = false,
             // 第 192 批：MUST 同一次 update 关掉入口页，否则 bocEntry 判断在前并 return，
@@ -1359,9 +1413,34 @@ class SettingsViewModel(
                 onlyTail4 = onlyTail4,
                 rowOverrides = overrides,
                 buyCandidates = buyCandidates,
-                investmentLinkRecordIds = effLinkRecordIds
+                investmentLinkRecordIds = effLinkRecordIds,
+                poolSummary = poolSummary,
+                poolRowPrincipals = poolRowPrincipals,
+                poolRowSettlements = poolSettlementRow?.let { setOf(it) } ?: emptySet()
             )
         ) }
+    }
+
+    /**
+     * 第 195 批：设置页手动「重算投资本金」。按全库成本池重算所有投资账户的
+     * INVESTMENT 行 principalCents，幂等；用于修正早期批次写坏的本金，
+     * 也给不继续导入旧年份文件的使用者一个收敛入口。
+     */
+    fun recomputeInvestmentPrincipals() {
+        viewModelScope.launch {
+            _state.update { it.copy(message = "", error = "") }
+            try {
+                val changed = withContext(Dispatchers.IO) {
+                    repository.rebuildInvestmentPrincipals()
+                }
+                DataRefreshBus.notifyChanged()
+                _state.update { it.copy(
+                    message = "投资本金重算完成：更新 " + changed + " 条（成本池口径，余额已重算）"
+                ) }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = "重算失败（账本未改动）：" + (e.message ?: "")) }
+            }
+        }
     }
 
     /** 第 192 批：返回入口页（可改目标账户 / 重选文件），MUST NOT 掉回设置首页。 */
@@ -1546,6 +1625,10 @@ class SettingsViewModel(
         val invLinkRecordIds = plan.investmentLinkRecordIds.mapNotNull { (exit, buyId) ->
             oldToNew[exit]?.let { it to buyId }
         }.toMap()
+        // 第 195 批：人工标的最终结算行按同一组保留下标重映射到写库行下标。
+        val forcedSettlements = plan.rowOverrides
+            .filterValues { it.finalSettlement == true }.keys
+            .mapNotNull { oldToNew[it] }.toSet()
         // 标记命中的行改写成 INVESTMENT type（本金与账户由上面三个参数带过去）；
         // rows 仍与 kept / timestamps 严格同序，MUST NOT 另起一套行列表。
         val rows = kept.mapIndexed { i, old ->
@@ -1566,7 +1649,8 @@ class SettingsViewModel(
                     repository.importBocStatement(
                         plan.accountId, rows, timestamps,
                         plan.b0Cents, plan.d0, plan.cardLast4,
-                        invPrincipals, invAccounts, invBuy, invLinks, invLinkRecordIds
+                        invPrincipals, invAccounts, invBuy, invLinks, invLinkRecordIds,
+                        forcedSettlements
                     )
                 }
                 DataRefreshBus.notifyChanged()

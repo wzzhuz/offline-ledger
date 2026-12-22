@@ -59,6 +59,8 @@ import com.zwz.offlineledger.backup.csv.FireflyOpeningPolicy
 import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.core.accountLabel
+import com.zwz.offlineledger.core.InvestmentPool
+import com.zwz.offlineledger.core.InvestmentPoolRow
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.PresetCategoryRow
 import com.zwz.offlineledger.core.ExistingCategoryRow
@@ -1536,8 +1538,10 @@ class LedgerRepository @Inject constructor(
         investmentBuyIndexes: Set<Int> = emptySet(),
         /** 第 188 批：到期行下标 → 买入行下标；导入预览人工确认后才传，MUST NOT 自动挑。 */
         investmentLinkRowIndexes: Map<Int, Int> = emptyMap(),
-        /** 第 189 批：到期行下标 → 全库已存在的买入记录 id（跨批次关联）。 */
-        investmentLinkRecordIds: Map<Int, Long> = emptyMap()
+        /** 第 189 批：到期行下标 → 全库已存在的买入记录 id（跨批次关联，仅展示用）。 */
+        investmentLinkRecordIds: Map<Int, Long> = emptyMap(),
+        /** 第 195 批：预览里人工标「最终结算」的行下标；重算时强制判为结算行。 */
+        investmentFinalSettlementIndexes: Set<Int> = emptySet()
     ): CsvImportOutcome = db.withTransaction {
         // 第 181 批：时间列表 MUST 与行列表严格同序等长，错位会让整批时间串到别的记录上。
         if (timestamps.size != rows.size) {
@@ -1551,18 +1555,12 @@ class LedgerRepository @Inject constructor(
         val aliases = aliasDao.all()
         var written = 0
         var skipped = 0
-        // 第 188 批：结算本金「关联买入优先、否则账户当前余额」。
-        // 导入时买入行还未入库，故先按行下标在内存里算出各 INVESTMENT 行的本金快照；
-        // 买入行本金恒 = 其金额，到期行有关联时取被关联买入行的金额。
-        // 交错顺序（买入1/买入2/到期2/到期1）靠显式下标成立，MUST NOT 按位置猜。
+        // 第 195 批：导入当下 MUST NOT 推算本金。年份倒序 + 跨年时买入行尚未入库，
+        // 任何「关联买入 / 取账户当前余额」都会算出假收益或打穿投资账户。
+        // 安全默认：所有 INVESTMENT 行 principal = amount（gain=0），
+        // 真正的本金由末尾 recomputeInvestmentPrincipalsInternal() 按全库成本池重算。
         val principalByIndex = rows.indices.associateWith { index ->
-            val amount = Cents.fromYuan(rows[index].amountYuan).value
-            val buyIdx = investmentLinkRowIndexes[index]
-            if (buyIdx != null && buyIdx in rows.indices) {
-                Cents.fromYuan(rows[buyIdx].amountYuan).value
-            } else {
-                investmentPrincipals[index] ?: amount
-            }
+            Cents.fromYuan(rows[index].amountYuan).value
         }
 
         // 真相源前移：与流水写入同事务，中途失败会一起回滚。
@@ -1660,8 +1658,64 @@ class LedgerRepository @Inject constructor(
             val exitId = newIds[exitIdx] ?: return@forEach
             recordDao.updateLinkedInvestmentId(exitId, buyId)
         }
+        // 第 195 批：每次导入末尾自动重算该账户成本池（幂等）。早期批次因买入行
+        // 还没导入仍是「暂定无损益」，等更旧年份文件导完自动收敛，无需人工干预。
+        val forced = investmentFinalSettlementIndexes.mapNotNull { newIds[it] }.toSet()
+        recomputeInvestmentPrincipalsInternal(forced)
         rebuildAllBalancesInternal()
         CsvImportOutcome(written, skipped)
+    }
+
+    /**
+     * 第 195 批：账户级成本池重算的公开入口（设置页手动触发）。
+     * 单事务：只读全库 INVESTMENT 行 → 纯 JVM 重算 → 单列回写 principalCents
+     * → rebuildAllBalancesInternal()。不动金额 / 账户 / 时间 / sourceId / 分类 / 口径列。
+     */
+    suspend fun rebuildInvestmentPrincipals(): Int = db.withTransaction {
+        val changed = recomputeInvestmentPrincipalsInternal(emptySet())
+        rebuildAllBalancesInternal()
+        changed
+    }
+
+    /** 事务内共用的重算实现；MUST NOT 自己开 withTransaction。 */
+    private suspend fun recomputeInvestmentPrincipalsInternal(forcedSettlementIds: Set<Long>): Int {
+        val investIds = accountDao.all()
+            .filter { it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT }
+            .map { it.id }.toSet()
+        if (investIds.isEmpty()) return 0
+        val all = recordDao.investmentRowsForPool()
+        // 投资账户 = 买入行的 toAccountId / 取回行的 fromAccountId。
+        // 手工在编辑态确认过结算的行（principal != amount）也作为强制结算保留，
+        // 避免自动重算把使用者明确判过的结算行抹回部分取回。
+        val byAccount = all.groupBy { e ->
+            if (e.toAccountId != null && e.toAccountId in investIds) e.toAccountId
+            else e.fromAccountId
+        }
+        var changed = 0
+        byAccount.forEach { (accId, list) ->
+            if (accId == null || accId !in investIds) return@forEach
+            val rows = list.map { e ->
+                val isBuy = e.toAccountId != null && e.toAccountId in investIds
+                val explicit = !isBuy && e.principalCents != null &&
+                    e.principalCents != e.amountCents && e.principalCents > 0L
+                InvestmentPoolRow(
+                    key = e.id,
+                    localDate = e.localDate,
+                    timestamp = e.timestamp,
+                    amountCents = e.amountCents,
+                    isBuy = isBuy,
+                    finalSettlement = e.id in forcedSettlementIds || explicit
+                )
+            }
+            val result = InvestmentPool.recompute(rows)
+            result.principals.forEach { (id, p) ->
+                if (recordDao.principalOf(id) != p) {
+                    recordDao.updatePrincipalCents(id, p)
+                    changed++
+                }
+            }
+        }
+        return changed
     }
 
     /**

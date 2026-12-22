@@ -32,6 +32,8 @@ WRITE_METHODS = [
     'importRecords',
     # 第 170 批：中行流水导入 + 期初前移（单事务）
     'importBocStatement', 'pairBocTransfers',
+    # 第 195 批：账户级成本池重算（单事务、单列回写）
+    'rebuildInvestmentPrincipals',
     # 第 22 批 Firefly III 迁移
     'importFirefly',
     # 阶段 7

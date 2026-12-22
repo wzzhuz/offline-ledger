@@ -26,7 +26,10 @@ data class BocInvestmentScan(
     val accountIds: Map<Int, Long>,
     /** 购买方向（活期 → 投资账户）行下标；其余为到期 / 清仓方向。 */
     val buyIndexes: Set<Int>,
-    /** 行下标 → 本金建议（分）：购买行 = amount，到期行 = 投资账户当前余额。 */
+    /**
+     * 行下标 → 本金建议（分）。第 195 批：恒等于 amount（gain=0）作安全默认；
+     * 真正本金由账户级成本池事后重算，MUST NOT 在此取投资账户当前余额。
+     */
     val principals: Map<Int, Long>,
     /** 尾4 / 识别词单证据或多绑定，需人工确认（MUST NOT 自动判）。 */
     val manualRowIndexes: Set<Int>,
@@ -141,8 +144,9 @@ object BocInvestmentHints {
         }
         val principals = scan.principals.toMutableMap()
         links.forEach { (e, b) -> principals[e] = centsOf(rows[b].amountYuan) }
-        val head = if (links.isEmpty()) "无自动关联建议，可导入后在详情页手动关联"
-            else "定期关联建议 ${links.size} 笔（人工确认后才生效）"
+        // 第 195 批：互链仅作详情页可选展示，MUST NOT 影响本金 / 收益 / Δ_R。
+        val head = if (links.isEmpty()) "无对应关系建议（不影响本金与收益）"
+            else "对应关系建议 ${links.size} 笔（仅详情页查看，不影响本金与收益）"
         return BocInvestmentLinkScan(links, principals, listOf(head) + notes)
     }
 
@@ -180,7 +184,8 @@ object BocInvestmentHints {
                     val amount = centsOf(r.amountYuan)
                     val buy = r.type == "EXPENSE"
                     if (buy) buyIndexes += i
-                    principals[i] = if (buy) amount else a.balanceCents
+                    // 第 195 批：导入当下不推算本金，一律 amount；删掉 a.balanceCents 错误来源。
+                    principals[i] = amount
                 }
                 bound.isNotEmpty() || anyWord || kw -> {
                     manual += i
