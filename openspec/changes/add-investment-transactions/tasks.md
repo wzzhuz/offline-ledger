@@ -180,3 +180,23 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.174-release-f0b8c99f.apk`；SHA256 `7cafccf5cfa074819626ab39a583beb691fc3e1473a0605f6abe4d9f224d9351`。
 - 数值验证（与 InvestmentPool.recompute 等价独立复现）：① 买入 100000、分三次取回 30000/30000/41000 → 净收益 +1000.00、期末池 0、结算行本金 40000；② 使用者样例两笔买入 100000+400000 与两笔取回 100130.83+400523.33 → 净收益 **+654.16**、期末池 0；③ 只导最新年份取回行（倒序中间态）→ 净收益 0、期末池 0、提示「对应买入行尚未导入」，无假收益；④ 数据导全后自动收敛为 +654.16、期末池 0。
 - 真机待验：装新版后到 设置 → 重算投资本金 先修已写坏批次，再看统计页「含投资损益」是否为正、投资账户余额归零；继续按年份倒序导入更旧年份文件，观察成本池推演卡从「暂定值」收敛；逐行「最终结算」覆盖与恢复自动判定；手动重算可重复执行且结果稳定。
+
+
+## 第 195 批留痕（v0.2.174，零改表，成本池模型）
+
+- 使用者实查：中行灵活定期「取回笔数 > 买入笔数」（支持预约提前部分取回），且银行流水按年份倒序、脚本转时间正序后买入与取回可跨年；导入算下来负收益、本金被打穿，且预览没有编辑入口。手工核算投入与取回后收益为正。
+- 根因：`BocInvestmentHints.scan` 把每笔取回行 `principals[i] = a.balanceCents`（投资账户当前余额），多笔取回重复扣同一余额 → 负 gain + 余额规则 `from -= principal` 打穿账户；`suggestLinks` 只在本批找买入行、`investmentBuyCandidates` 只查已入库买入行，倒序跨年时候选为空，逐行「关联买入」下拉自然无可选；`countLinkedInvestment` 还写死「一笔买入最多一条到期关联」，与取回>买入天然冲突。
+- 方案（使用者确认）：废弃逐笔配对用于本金推算，改**账户级未收回本金池**；导入当下取回行一律 `principal = amount` 作安全默认；导入末尾按全库成本池时间正序重算收敛；自动判定「到账 ≥ 池余额 → 结算」+ 预览/编辑态可覆盖；累计收益率上限（默认 20%）+ Σgain>0 + 期末池=0 作只读诊断；接受成本法「利息集中到结算行」的归属简化。
+- 落地：① 新增纯 JVM `core/InvestmentPool.kt` + `InvestmentPoolTest` 8 场景；年份倒序中间态池<=0 时 MUST NOT 判结算、不扣池。② `RecordDao` 加 `investmentRowsForPool` / `updatePrincipalCents`；`investmentGainByAccount` 改按「哪一侧是 INVESTMENT 账户」JOIN 归户。③ `LedgerRepository` 加 `recomputeInvestmentPrincipalsInternal` 与公开 `rebuildInvestmentPrincipals`；导入末尾自动重算 + `investmentFinalSettlementIndexes`。④ 识别侧本金安全默认，互链仅详情页展示。⑤ 预览新增「投资成本池」只读推演卡与逐行「部分取回 / 最终结算」覆盖；`BocRowOverride` 加 `finalSettlement`。⑥ 设置页新增「重算投资本金」幂等手动入口。⑦ 契约锁与 WRITE_METHODS 登记。
+- 实现提交 `fbeeb15` → `f0b8c99`（首轮单测抓到 `endingPoolOf` 与池<=0 保护不同构，已修）；`编译与校验` 全绿。发版 run `51048275360` success 含坚果云上传。
+- 坚果云：`offline-ledger-v0.2.174-release-f0b8c99f.apk`，SHA256 `7cafccf5cfa074819626ab39a583beb691fc3e1473a0605f6abe4d9f224d9351`。
+
+## 第 196 批留痕（v0.2.175，零改表，修复旧本金复活）
+
+- 使用者实查：装 v0.2.174 后银行定期仍算出负数。根因是重算器里 `explicit = !isBuy && principalCents != amountCents` 把**旧版写坏的本金**（`a.balanceCents`）误判成「人工确认过的结算行」强制保留，重算后负 gain 复活；即第 195 批已指出的缺陷，上批未硬修而推荐恢复重导，使用者未恢复重导即暴露。
+- 方案：`principalCents` 改为**纯派生列**，重算 MUST NOT 读旧值做判定；删 `explicit` 通道，只保留导入预览传来的 `forcedSettlementIds`。自动判定新增**负收益硬保护**：非人工标记且 `amount < 池` 时按无损益处理并警告（疑似亏损清算 / 买入行未导全），MUST NOT 把本金错误显示成亏钱；仅人工在预览标「最终结算」才允许真实亏损入账。手动重算文案改为「全量覆盖旧本金」。
+- 落地：`InvestmentPool.recompute` 加自动判定负 gain 保护与警告；`LedgerRepository.recomputeInvestmentPrincipalsInternal` 删 explicit、纯派生；`InvestmentPoolTest` 补 2 场景（共 10 场景）；`check_investment.py` 加反面锁；版本 v0.2.175 与 release body 同步。
+- 实现提交 `d3e8aaf`；`编译与校验` 全绿（单测 / Debug / Release lintVital / 签名核对 / 制品上传）。发版 run `51059442540` 全步骤 success，含「上传到坚果云」；指标制品 `nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.175-release-d3e8aaf7.apk`；SHA256 `9efb61f829f49179538bfe5c537e01838566a7a0a1f1c3c29e5a2838ba1e9df3`。
+- 数值验证（与 InvestmentPool.recompute 等价独立复现）：① 使用者实际数据（买入 100000+400000、取回 100130.83+400523.33）→ 净收益 **+654.16**、期末池 0、结算行本金 399869.17；② 取回>买入分批取回 → +1000、期末池 0；③ 倒序中间态只有取回行 → 收益 0、期末池 0、提示未导全，无假收益；④ 人工标最终结算的真实亏损 −8000 仍可入账。
+- 真机待验：装 v0.2.175 后点一次 设置 → 重算投资本金（无需恢复备份重导），看统计页「含投资损益」是否为正、投资账户余额归零；重复点重算结果稳定。
