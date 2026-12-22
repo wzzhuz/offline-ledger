@@ -132,7 +132,9 @@ object InvestmentPool {
         for (r in ordered) {
             val p = principals[r.key] ?: r.amountCents
             if (r.isBuy) pool += r.amountCents
-            else pool -= p
+            // 第 195 批：与 recompute 的「池<=0 不判结算、不扣池」保护严格同构，
+            // MUST NOT 在这里再扣一次把期末池算成负数。
+            else if (pool > 0L) pool -= p
         }
         return pool
     }
