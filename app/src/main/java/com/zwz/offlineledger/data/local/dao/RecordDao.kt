@@ -73,7 +73,13 @@ data class RecordRow(
     /** 第 188 批：投资本金快照，详情页展示「本金·已实现损益」。 */
     val principalCents: Long? = null,
     /** 第 188 批：定期到期行 → 买入行 id，详情页互链。 */
-    val linkedInvestmentId: Long? = null
+    val linkedInvestmentId: Long? = null,
+    /**
+     * 第 190 批：投资行方向，只读派生列（不落库、不进备份 / CSV）。
+     * 1 = 投入（资金账户 → 投资账户）；-1 = 收回（投资账户 → 资金账户）；0 = 非投资行 / 未知。
+     * 由 JOIN 到的账户类型算出，MUST NOT 用 principal == amount 猜（部分转回会撞）。
+     */
+    val investmentDirection: Int = 0
 )
 
 /**
@@ -347,7 +353,10 @@ interface RecordDao {
                          WHERE rt.recordId = r.id), '') AS tagNames,
                c.name AS categoryName, c.colorHex AS categoryColorHex,
                fa.name AS fromAccountName, ta.name AS toAccountName,
-               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
+               (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
+                     WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
+                     ELSE 0 END) AS investmentDirection
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -475,7 +484,10 @@ interface RecordDao {
                          WHERE rt.recordId = r.id), '') AS tagNames,
                c.name AS categoryName, c.colorHex AS categoryColorHex,
                fa.name AS fromAccountName, ta.name AS toAccountName,
-               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
+               (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
+                     WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
+                     ELSE 0 END) AS investmentDirection
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -663,7 +675,10 @@ interface RecordDao {
                          WHERE rt.recordId = r.id), '') AS tagNames,
                c.name AS categoryName, c.colorHex AS categoryColorHex,
                fa.name AS fromAccountName, ta.name AS toAccountName,
-               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
+               (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
+                     WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
+                     ELSE 0 END) AS investmentDirection
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -789,7 +804,10 @@ interface RecordDao {
                          WHERE rt.recordId = r.id), '') AS tagNames,
                c.name AS categoryName, c.colorHex AS categoryColorHex,
                fa.name AS fromAccountName, ta.name AS toAccountName,
-               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
+               (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
+                     WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
+                     ELSE 0 END) AS investmentDirection
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -826,7 +844,10 @@ interface RecordDao {
                          WHERE rt.recordId = r.id), '') AS tagNames,
                c.name AS categoryName, c.colorHex AS categoryColorHex,
                fa.name AS fromAccountName, ta.name AS toAccountName,
-               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4
+               fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
+               (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
+                     WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
+                     ELSE 0 END) AS investmentDirection
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id

@@ -63,14 +63,18 @@ fun RecordListRowCard(
     val category = row.categoryName ?: "未分类"
     val party = row.counterparty.takeIf { it.isNotBlank() }
     val desc = row.description.takeIf { it.isNotBlank() }
+    val invDir = row.investmentDirection
+    val invGain = row.principalCents?.let { row.amountCents - it }
     val primary = when {
         type == RecordType.TRANSFER -> "转账"
-        type == RecordType.INVESTMENT -> "投资"
+        type == RecordType.INVESTMENT -> InvestmentDisplay.label(invDir, invGain)
         desc != null -> desc
         party != null -> party
         else -> category
     }
     val secondary = listOfNotNull(
+        if (type == RecordType.INVESTMENT)
+            InvestmentDisplay.gainText(row.amountCents, row.principalCents) else null,
         category.takeIf { primary != category },
         party.takeIf { desc != null && it != primary },
         row.note.takeIf { it.isNotBlank() && it != primary }
@@ -80,14 +84,14 @@ fun RecordListRowCard(
         RecordType.INCOME -> LedgerColors.IncomeGreen
         RecordType.TRANSFER -> MaterialTheme.colorScheme.primary
         RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
-        RecordType.INVESTMENT -> MaterialTheme.colorScheme.primary
+        RecordType.INVESTMENT -> InvestmentDisplay.accent()
     }
     val arrow = when (type) {
         RecordType.EXPENSE -> "←"
         RecordType.INCOME -> "→"
         RecordType.TRANSFER -> "⇄"
         RecordType.SETTLEMENT -> "↩"
-        RecordType.INVESTMENT -> "⇄"
+        RecordType.INVESTMENT -> InvestmentDisplay.arrow(invDir)
     }
 
     Row(

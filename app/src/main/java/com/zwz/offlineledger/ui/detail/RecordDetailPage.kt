@@ -141,6 +141,11 @@ fun RecordDetailPage(
                     RecordType.SETTLEMENT -> "报销 / 退款"
                     RecordType.INVESTMENT -> "投资"
                 })
+                if (type == RecordType.INVESTMENT) {
+                    DetailLine("方向",
+                        com.zwz.offlineledger.ui.components.InvestmentDisplay
+                            .directionWord(row.investmentDirection))
+                }
                 DetailLine("时间", timeText)
                 // 第 99 批：按交易类型整块渲染。语义上不存在的字段
                 // MUST NOT 渲染（连标签都不显示），不再留一行 "-"/"—"。
