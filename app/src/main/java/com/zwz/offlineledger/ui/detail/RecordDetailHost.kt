@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.zwz.offlineledger.core.money.Cents
+import com.zwz.offlineledger.core.record.InvestmentLotSummary
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.ui.record.DateTimeRow
 import com.zwz.offlineledger.ui.record.LedgerDatePicker
