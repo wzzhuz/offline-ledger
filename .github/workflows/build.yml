@@ -89,6 +89,7 @@ jobs:
           python3 scripts/check_backup_folder_shortcut.py
           python3 scripts/check_version_single_source.py
           python3 scripts/check_investment.py scripts/check_record_links.py
+          python3 scripts/check_investment_analysis.py
           python3 scripts/check_static_contract_hygiene.py
           python3 scripts/check_import_result_feedback.py
           python3 scripts/check_boc_duplicate_direction.py

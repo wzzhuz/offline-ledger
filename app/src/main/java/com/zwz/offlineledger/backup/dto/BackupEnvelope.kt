@@ -37,7 +37,9 @@ object BackupSchema {
     // MIN_SUPPORTED 仍为 1，v14 及更早备份缺键按空列表兼容，
     // 旧 5 列由 FullCsvPlanner / 加密备份转换器补齐成组与成员。
     // 版本守卫：旧版读 v15 备份会得到「备份版本高于当前应用」可读提示。
-    const val CURRENT: Int = 15
+    // 第 199 批：投资分析层两段（knotPoints / securities），CURRENT 升 16；
+    // MIN_SUPPORTED 仍为 1，v15 及更早备份缺键按空列表兼容。
+    const val CURRENT: Int = 16
     const val MIN_SUPPORTED: Int = 1
 }
 

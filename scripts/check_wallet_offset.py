@@ -68,7 +68,7 @@ def main():
     for k in ["PAYMENT_SPLIT", "ROLE_SPLIT_MEMBER"]:
         if k not in C("app/src/main/java/com/zwz/offlineledger/core/record/RecordLinkRegistry.kt"):
             e.append("注册表缺同笔支付组锚点：" + k)
-    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db and "version = 21," not in db:
+    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db and "version = 21," not in db and "version = 22," not in db:
         e.append("AppDatabase.version MUST 为 16（第 163 批返红包改表）")
     if "val ALL: Array<Migration> = emptyArray()" not in mig:
         e.append("Migrations.ALL MUST 保持空数组（稳定版前既定口径）")

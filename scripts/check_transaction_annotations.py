@@ -36,6 +36,8 @@ WRITE_METHODS = [
     'rebuildInvestmentPrincipals',
     # 第 198 批：统一记录关联层写路径（单事务）
     'attachInvestmentLot', 'setInvestmentLotClosed',
+    # 第 199 批：投资分析层两表写路径（单事务，事务内只写分析表）
+    'saveKnotPoint', 'deleteKnotPoint', 'saveSecurityAnalysis', 'deleteSecurityAnalysis',
     # 第 22 批 Firefly III 迁移
     'importFirefly',
     # 阶段 7

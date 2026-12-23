@@ -442,6 +442,13 @@ fun AccountDetailScreen(
                     }
                 }
 
+                // ===== 第 199 批：投资分析层（仅 INVESTMENT 账户，三个只读区块） =====
+                if (acc.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT) {
+                    item {
+                        InvestmentAnalysisSection(accountId = accountId, onChanged = onChanged)
+                    }
+                }
+
                 // ===== 模块 4：最近流水 =====
                 item {
                     SectionCard {

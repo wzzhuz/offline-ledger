@@ -35,8 +35,8 @@ object FullCsvCodec {
     /** 第 143 批：与加密备份容器同款的可选图标条目，删掉它即可不带图标。 */
     const val ICONS = "icons.zip"
     const val FORMAT = "offline-ledger-full-csv"
-    /** 第 198 批：统一关联层两段新表；旧版 MUST 拒绝读并给可读提示。 */
-    const val VERSION = 2
+    /** 第 198 批：统一关联层两段新表；第 199 批：投资分析层两段 → VERSION 3。 */
+    const val VERSION = 3
     /** 明确不随本包迁移；规则 JSON 内嵌旧 id，重建后必须手工重配。 */
     const val NOT_INCLUDED =
         "rules,trash,balance_adjustments,installment_plans,virtual_books,preferences,custom_icons"
@@ -54,6 +54,9 @@ object FullCsvCodec {
     /** 第 198 批：统一关联层两段；VERSION=1 旧包缺这两张表时按空列表兼容。 */
     const val LINK_GROUPS = "link_groups.csv"
     const val LINK_MEMBERS = "link_members.csv"
+    /** 第 199 批：投资分析层两段；VERSION=1/2 旧包缺这两张表时按空列表兼容。 */
+    const val KNOT_POINTS = "knot_points.csv"
+    const val SECURITIES = "securities.csv"
 
     /** 每张表的列顺序即表头；缺列按空串兼容由 decodeTable 按列名映射保证。 */
     val SCHEMAS: Map<String, List<String>> = linkedMapOf(
@@ -96,7 +99,14 @@ object FullCsvCodec {
         ),
         ALIASES to listOf("pattern", "shortName"),
         LINK_GROUPS to listOf("groupKey", "kind", "status", "createdAt"),
-        LINK_MEMBERS to listOf("groupKey", "rowKey", "role", "sortOrder")
+        LINK_MEMBERS to listOf("groupKey", "rowKey", "role", "sortOrder"),
+        KNOT_POINTS to listOf(
+            "key", "accountKey", "knotAt", "remainingCents", "note", "createdAt"
+        ),
+        SECURITIES to listOf(
+            "key", "accountKey", "name", "buyAt", "sellAt", "buyAmountCents",
+            "clearAmountCents", "feeCents", "markValueCents", "markAt", "note", "createdAt"
+        )
     )
 
     private val ALLOWED: Set<String> = SCHEMAS.keys + MANIFEST + ICONS
@@ -172,15 +182,21 @@ object FullCsvCodec {
         require(mf["format"] == FORMAT) { "不是本 App 的全量 CSV 包" }
         val pkgVersion = mf["version"].orEmpty()
         // 第 198 批：新版 MUST 能读 VERSION=1 旧包（旧 5 列由集中转换器补齐）。
-        require(pkgVersion == VERSION.toString() || pkgVersion == "1") {
+        // 第 199 批：新版 MUST 能读 VERSION=1/2 旧包（缺分析两段按空列表兼容）。
+        require(pkgVersion == VERSION.toString() || pkgVersion == "1" || pkgVersion == "2") {
             "全量 CSV 包版本不支持：" + pkgVersion
         }
         val tables = LinkedHashMap<String, List<Map<String, String>>>()
-        val legacy = pkgVersion == "1"
+        val legacy = pkgVersion == "1" || pkgVersion == "2"
         SCHEMAS.forEach { (name, header) ->
             val blob = blobs[name]
             // 第 198 批：VERSION=1 旧包没有关联两段，按空列表兼容（新版 MUST 能读旧包）。
             if (blob == null && legacy && (name == LINK_GROUPS || name == LINK_MEMBERS)) {
+                tables[name] = emptyList()
+                return@forEach
+            }
+            // 第 199 批：VERSION=1/2 旧包没有分析两段，按空列表兼容。
+            if (blob == null && legacy && (name == KNOT_POINTS || name == SECURITIES)) {
                 tables[name] = emptyList()
                 return@forEach
             }

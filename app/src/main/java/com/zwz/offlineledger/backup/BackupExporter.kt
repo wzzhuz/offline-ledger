@@ -57,7 +57,10 @@ object BackupExporter {
                     virtualBooks = snapshot.virtualBooks,
                     // 第 198 批：统一关联层随加密备份往返。
                     linkGroups = snapshot.linkGroups,
-                    linkMembers = snapshot.linkMembers
+                    linkMembers = snapshot.linkMembers,
+                    // 第 199 批：投资分析层两段随加密备份往返。
+                    knotPoints = snapshot.knotPoints,
+                    securities = snapshot.securities
                 )
             )
         )

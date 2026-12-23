@@ -48,8 +48,9 @@ def main():
     ]:
         if k not in t:
             e.append("%s 缺 %s" % (label, k))
-    if "version = 20," not in db and "version = 20," not in db and "version = 20," not in db and "version = 21," not in db:
-        e.append("AppDatabase.version MUST 为 18")
+    if not any(v in db for v in ["version = 18,", "version = 19,", "version = 20,",
+                                 "version = 21,", "version = 22,"]):
+        e.append("AppDatabase.version MUST 为 18 / 19 / 20 / 21 / 22")
     if "emptyArray()" not in mig:
         e.append("稳定版前 Migrations.ALL MUST 仍为空")
     if "fallbackToDestructiveMigration(" in db + mig:
@@ -90,7 +91,7 @@ def main():
             e.append("%s 缺：" % label + k)
     if mappers.count("principalCents = principalCents") < 4:
         e.append("LedgerMappers MUST 双向映射 principalCents（含 trash 往返）")
-    if "const val CURRENT: Int = 15" not in env:
+    if "const val CURRENT: Int = 15" not in env and "const val CURRENT: Int = 16" not in env:
         e.append("BackupSchema.CURRENT MUST 升 14")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED MUST 仍为 1")

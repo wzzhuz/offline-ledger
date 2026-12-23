@@ -20,6 +20,7 @@ import com.zwz.offlineledger.data.local.dao.BudgetDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.CounterpartyAliasDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
+import com.zwz.offlineledger.data.local.dao.InvestmentAnalysisDao
 import com.zwz.offlineledger.data.local.dao.RecurringRuleDao
 import com.zwz.offlineledger.data.local.dao.TemplateDao
 import com.zwz.offlineledger.data.local.dao.TrashDao
@@ -116,6 +117,8 @@ class LedgerRepository @Inject constructor(
     private val categoryDao: CategoryDao,
     private val recordDao: RecordDao,
     private val recordLinkDao: com.zwz.offlineledger.data.local.dao.RecordLinkDao,
+    /** 第 199 批：投资分析层唯一 DAO。 */
+    private val investmentAnalysisDao: InvestmentAnalysisDao,
     private val adjustmentDao: BalanceAdjustmentDao,
     private val trashDao: TrashDao,
     private val templateDao: TemplateDao,
@@ -566,6 +569,19 @@ class LedgerRepository @Inject constructor(
             com.zwz.offlineledger.backup.dto.BackupLinkMember(
                 it.groupId, it.recordId, it.role, it.sortOrder
             )
+        },
+        // 第 199 批：两张分析表随加密备份往返。
+        knotPoints = investmentAnalysisDao.allKnots().map {
+            com.zwz.offlineledger.backup.dto.BackupKnotPoint(
+                it.id, it.accountId, it.knotAt, it.remainingCents, it.note, it.createdAt
+            )
+        },
+        securities = investmentAnalysisDao.allSecurities().map {
+            com.zwz.offlineledger.backup.dto.BackupSecurityAnalysis(
+                it.id, it.accountId, it.name, it.buyAt, it.sellAt,
+                it.buyAmountCents, it.clearAmountCents, it.feeCents,
+                it.markValueCents, it.markAt, it.note, it.createdAt
+            )
         }
     )
 
@@ -695,6 +711,9 @@ class LedgerRepository @Inject constructor(
         recordDao.clear()
         recordLinkDao.clearMembers()
         recordLinkDao.clearGroups()
+        // 第 199 批：全量替换语义，两张独立分析表随备份还原（旧备份缺键为空列表）。
+        investmentAnalysisDao.clearKnots()
+        investmentAnalysisDao.clearSecurities()
         trashDao.clear()
         adjustmentDao.clear()
         templateDao.clear()
@@ -761,6 +780,27 @@ class LedgerRepository @Inject constructor(
         file.payload.linkMembers.forEach { m ->
             recordLinkDao.insertMembers(
                 listOf(RecordLinkMemberEntity(m.groupId, m.recordId, m.role, m.sortOrder))
+            )
+        }
+        // 第 199 批：只写两张分析表，MUST NOT 参与余额 / 统计 / 流水重算。
+        file.payload.knotPoints.forEach { k ->
+            investmentAnalysisDao.insertKnots(
+                listOf(
+                    com.zwz.offlineledger.data.local.entity.InvestmentKnotPointEntity(
+                        k.id, k.accountId, k.knotAt, k.remainingCents, k.note, k.createdAt
+                    )
+                )
+            )
+        }
+        file.payload.securities.forEach { x ->
+            investmentAnalysisDao.insertSecurities(
+                listOf(
+                    com.zwz.offlineledger.data.local.entity.SecurityAnalysisEntity(
+                        x.id, x.accountId, x.name, x.buyAt, x.sellAt,
+                        x.buyAmountCents, x.clearAmountCents, x.feeCents,
+                        x.markValueCents, x.markAt, x.note, x.createdAt
+                    )
+                )
             )
         }
         file.payload.trash.forEach {
@@ -1789,6 +1829,25 @@ class LedgerRepository @Inject constructor(
      * 单事务：只读全库 INVESTMENT 行 → 纯 JVM 重算 → 单列回写 principalCents
      * → rebuildAllBalancesInternal()。不动金额 / 账户 / 时间 / sourceId / 分类 / 口径列。
      */
+    /**
+     * 第 199 批：分析层写路径。事务内只写两张独立分析表，
+     * MUST NOT 触碰 records / trash / accounts / balance_adjustments / 余额重算。
+     * 交叉验证结果一律纯会话派生，不入库。
+     */
+    suspend fun saveKnotPoint(k: com.zwz.offlineledger.data.local.entity.InvestmentKnotPointEntity): Long =
+        db.withTransaction { investmentAnalysisDao.insertKnot(k) }
+
+    suspend fun deleteKnotPoint(id: Long) = db.withTransaction {
+        investmentAnalysisDao.deleteKnot(id)
+    }
+
+    suspend fun saveSecurityAnalysis(s: com.zwz.offlineledger.data.local.entity.SecurityAnalysisEntity): Long =
+        db.withTransaction { investmentAnalysisDao.insertSecurity(s) }
+
+    suspend fun deleteSecurityAnalysis(id: Long) = db.withTransaction {
+        investmentAnalysisDao.deleteSecurity(id)
+    }
+
     suspend fun rebuildInvestmentPrincipals(): Int = db.withTransaction {
         val changed = recomputeInvestmentPrincipalsInternal(emptySet())
         rebuildAllBalancesInternal()
@@ -2302,6 +2361,35 @@ class LedgerRepository @Inject constructor(
         val aliasRows = aliases.map { a ->
             mapOf("pattern" to a.pattern, "shortName" to a.shortName)
         }
+        // 第 199 批：两段分析表走稳定键，不带数据库 rowid，与全量 CSV 包口径一致。
+        val knotRows = investmentAnalysisDao.allKnots().map { k ->
+            val ak = accountKey(k.accountId)
+            mapOf(
+                "key" to FullCsvKeys.knot(ak, k.knotAt),
+                "accountKey" to ak,
+                "knotAt" to k.knotAt.toString(),
+                "remainingCents" to k.remainingCents.toString(),
+                "note" to k.note,
+                "createdAt" to k.createdAt.toString()
+            )
+        }
+        val securityRows = investmentAnalysisDao.allSecurities().map { x ->
+            val ak = accountKey(x.accountId)
+            mapOf(
+                "key" to FullCsvKeys.security(ak, x.name, x.buyAt),
+                "accountKey" to ak,
+                "name" to x.name,
+                "buyAt" to x.buyAt.toString(),
+                "sellAt" to n(x.sellAt),
+                "buyAmountCents" to x.buyAmountCents.toString(),
+                "clearAmountCents" to n(x.clearAmountCents),
+                "feeCents" to x.feeCents.toString(),
+                "markValueCents" to n(x.markValueCents),
+                "markAt" to n(x.markAt),
+                "note" to x.note,
+                "createdAt" to x.createdAt.toString()
+            )
+        }
         val tables = mapOf(
             FullCsvCodec.ACCOUNTS to accountRows,
             FullCsvCodec.CATEGORIES to categoryRows,
@@ -2310,7 +2398,9 @@ class LedgerRepository @Inject constructor(
             FullCsvCodec.BUDGETS to budgetRows,
             FullCsvCodec.TEMPLATES to templateRows,
             FullCsvCodec.RECURRING_RULES to recurringRows,
-            FullCsvCodec.ALIASES to aliasRows
+            FullCsvCodec.ALIASES to aliasRows,
+            FullCsvCodec.KNOT_POINTS to knotRows,
+            FullCsvCodec.SECURITIES to securityRows
         )
         return FullCsvCodec.encode(tables, System.currentTimeMillis(), icons)
     }

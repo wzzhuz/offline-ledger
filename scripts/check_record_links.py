@@ -46,7 +46,7 @@ def main():
     if "VERSION = 2" not in codec: e.append("全量 CSV 包版本守卫缺 VERSION = 2")
     if 'pkgVersion == "1"' not in codec: e.append("新版 MUST 能读 VERSION=1 旧包")
     env = C(MAIN + "backup/dto/BackupEnvelope.kt")
-    if "CURRENT: Int = 15" not in env: e.append("备份格式版本守卫缺 CURRENT = 15")
+    if "CURRENT: Int = 15" not in env and "CURRENT: Int = 16" not in env: e.append("备份格式版本守卫缺 CURRENT = 15")
     # ---- 组卡 / 关联入口 ----
     math = C(MAIN + "core/record/InvestmentLotMath.kt")
     for k in ["fun summarize(", "annualRate", "首笔买入至末笔取回", "不把收益分摊"]:

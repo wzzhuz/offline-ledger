@@ -36,6 +36,8 @@ object FullCsvPlanner {
         val tags = buildTags(t)
         val records = buildRecords(t, accounts.ids, categories.ids, tags.names)
         val links = buildLinks(t, records)
+        val knotPoints = buildKnotPoints(t, accounts.ids)
+        val securities = buildSecurities(t, accounts.ids)
         val budgets = buildBudgets(t, categories.ids)
         val templates = buildTemplates(t, accounts.ids, categories.ids)
         val recurringRules = buildRecurringRules(t, accounts.ids, categories.ids)
@@ -66,10 +68,51 @@ object FullCsvPlanner {
                 recurringRules = recurringRules,
                 counterpartyAliases = aliases,
                 linkGroups = links.first,
-                linkMembers = links.second
+                linkMembers = links.second,
+                knotPoints = knotPoints,
+                securities = securities
             )
         )
     }
+
+    /** 第 199 批：打结点两段由稳定键翻成 BackupPayload（不带数据库 rowid）。 */
+    private fun buildKnotPoints(
+        t: Map<String, List<Map<String, String>>>,
+        accountIds: Map<String, Long>
+    ): List<com.zwz.offlineledger.backup.dto.BackupKnotPoint> =
+        (t[FullCsvCodec.KNOT_POINTS] ?: emptyList()).mapIndexed { i, r ->
+            com.zwz.offlineledger.backup.dto.BackupKnotPoint(
+                id = (i + 1).toLong(),
+                accountId = accountIds[r["accountKey"].orEmpty()]
+                    ?: throw IllegalArgumentException("knot_points.csv 的 accountKey 找不到账户"),
+                knotAt = r.long("knotAt"),
+                remainingCents = r.long("remainingCents"),
+                note = r["note"].orEmpty(),
+                createdAt = r.long("createdAt")
+            )
+        }
+
+    private fun buildSecurities(
+        t: Map<String, List<Map<String, String>>>,
+        accountIds: Map<String, Long>
+    ): List<com.zwz.offlineledger.backup.dto.BackupSecurityAnalysis> =
+        (t[FullCsvCodec.SECURITIES] ?: emptyList()).mapIndexed { i, r ->
+            com.zwz.offlineledger.backup.dto.BackupSecurityAnalysis(
+                id = (i + 1).toLong(),
+                accountId = accountIds[r["accountKey"].orEmpty()]
+                    ?: throw IllegalArgumentException("securities.csv 的 accountKey 找不到账户"),
+                name = r["name"].orEmpty(),
+                buyAt = r.long("buyAt"),
+                sellAt = r.nullableLong("sellAt"),
+                buyAmountCents = r.long("buyAmountCents"),
+                clearAmountCents = r.nullableLong("clearAmountCents"),
+                feeCents = r.long("feeCents"),
+                markValueCents = r.nullableLong("markValueCents"),
+                markAt = r.nullableLong("markAt"),
+                note = r["note"].orEmpty(),
+                createdAt = r.long("createdAt")
+            )
+        }
 
     private data class AccountBuild(val rows: List<BackupAccount>, val ids: Map<String, Long>)
     private data class CategoryBuild(val rows: List<BackupCategory>, val ids: Map<String, Long>)

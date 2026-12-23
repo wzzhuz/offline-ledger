@@ -63,14 +63,16 @@ def main():
 
     # ---- P0：版本 ----
     env = C("app/src/main/java/com/zwz/offlineledger/backup/dto/BackupEnvelope.kt")
-    if "const val CURRENT: Int = 14" not in env and "const val CURRENT: Int = 15" not in env:
-        e.append("备份 CURRENT MUST 为 14")
+    if not any(v in env for v in ["const val CURRENT: Int = 14",
+                                  "const val CURRENT: Int = 15",
+                                  "const val CURRENT: Int = 16"]):
+        e.append("备份 CURRENT MUST 为 14 / 15 / 16")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED MUST 仍为 1")
     db = C("app/src/main/java/com/zwz/offlineledger/data/local/AppDatabase.kt")
 # 第 149 批：本金回收改表 → Room version 14；历史断言放宽为 13 / 14 兼容。
-    if not any(v in db for v in ["version = 13,", "version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,", "version = 19,", "version = 20,", "version = 21,"]):
-        e.append("DB version MUST 为 13 / 14 / 15（第 158 批权益钱包改表）")
+    if not any(v in db for v in ["version = 13,", "version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,", "version = 19,", "version = 20,", "version = 21,", "version = 22,"]):
+        e.append("DB version MUST 为 13 起的当期口径")
     mig = C("app/src/main/java/com/zwz/offlineledger/data/local/Migrations.kt")
     if "emptyArray" not in mig:
         e.append("稳定版前 MUST NOT 注册 Migration")

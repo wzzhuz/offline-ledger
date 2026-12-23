@@ -15,6 +15,7 @@ import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.CounterpartyAliasDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
 import com.zwz.offlineledger.data.local.dao.RecordLinkDao
+import com.zwz.offlineledger.data.local.dao.InvestmentAnalysisDao
 import com.zwz.offlineledger.data.local.dao.RecurringRuleDao
 import com.zwz.offlineledger.data.local.dao.TemplateDao
 import com.zwz.offlineledger.data.local.dao.TrashDao
@@ -69,6 +70,9 @@ object DatabaseModule {
     @Provides fun provideRecordDao(db: AppDatabase): RecordDao = db.recordDao()
     /** 第 198 批：统一关联层唯一真相。 */
     @Provides fun provideRecordLinkDao(db: AppDatabase): RecordLinkDao = db.recordLinkDao()
+    /** 第 199 批：投资分析层两表唯一绑定。 */
+    @Provides fun provideInvestmentAnalysisDao(db: AppDatabase): InvestmentAnalysisDao =
+        db.investmentAnalysisDao()
     @Provides fun provideAdjustmentDao(db: AppDatabase): BalanceAdjustmentDao = db.balanceAdjustmentDao()
     @Provides fun provideTrashDao(db: AppDatabase): TrashDao = db.trashDao()
     @Provides fun provideTemplateDao(db: AppDatabase): TemplateDao = db.templateDao()

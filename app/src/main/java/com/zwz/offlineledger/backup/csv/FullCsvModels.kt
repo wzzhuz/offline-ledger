@@ -22,4 +22,11 @@ object FullCsvKeys {
         else type + "|" + parentName.trim() + "|" + name.trim()
 
     fun tag(name: String): String = name.trim()
+
+    /** 第 199 批：分析两段的包内稳定键，只由可读字段组成，不含数据库 rowid。 */
+    fun knot(accountKey: String, knotAt: Long): String =
+        "KP|" + accountKey + "|" + knotAt
+
+    fun security(accountKey: String, name: String, buyAt: Long): String =
+        "SA|" + accountKey + "|" + name.trim() + "|" + buyAt
 }

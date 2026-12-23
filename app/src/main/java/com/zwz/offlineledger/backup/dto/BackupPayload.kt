@@ -172,7 +172,10 @@ data class BackupPayload(
     val virtualBooks: BackupVirtualBooks? = null,
     /** 第 198 批：统一关联层；旧备份缺键按空列表兼容（由旧 5 列转换器补齐）。 */
     val linkGroups: List<BackupLinkGroup> = emptyList(),
-    val linkMembers: List<BackupLinkMember> = emptyList()
+    val linkMembers: List<BackupLinkMember> = emptyList(),
+    /** 第 199 批：投资分析层两段；v15 及更早备份缺键按空列表兼容。 */
+    val knotPoints: List<BackupKnotPoint> = emptyList(),
+    val securities: List<BackupSecurityAnalysis> = emptyList()
 )
 
 /**
@@ -194,6 +197,37 @@ data class BackupLinkMember(
     val recordId: Long,
     val role: String,
     val sortOrder: Int = 0
+)
+
+/**
+ * 第 199 批：打结点随加密备份往返（缺键按空列表兼容旧备份）。
+ * 独立分析表，MUST NOT 参与余额 / 统计 / 流水重算。
+ */
+@Serializable
+data class BackupKnotPoint(
+    val id: Long,
+    val accountId: Long,
+    val knotAt: Long,
+    val remainingCents: Long,
+    val note: String = "",
+    val createdAt: Long = 0L
+)
+
+/** 第 199 批：单股票分析随加密备份往返；市值与估值日一并带走。 */
+@Serializable
+data class BackupSecurityAnalysis(
+    val id: Long,
+    val accountId: Long,
+    val name: String = "",
+    val buyAt: Long = 0L,
+    val sellAt: Long? = null,
+    val buyAmountCents: Long = 0L,
+    val clearAmountCents: Long? = null,
+    val feeCents: Long = 0L,
+    val markValueCents: Long? = null,
+    val markAt: Long? = null,
+    val note: String = "",
+    val createdAt: Long = 0L
 )
 
 /** 顶层信封。BackupEnvelope 的四项头部字段一个字不改。 */
@@ -227,6 +261,9 @@ data class LedgerSnapshot(
     /** 第 198 批：导出时采集关联层，写进 payload；纯 JVM 单测缺值按空列表。 */
     val linkGroups: List<BackupLinkGroup> = emptyList(),
     val linkMembers: List<BackupLinkMember> = emptyList(),
+    /** 第 199 批：导出时采集分析层两段；纯 JVM 单测缺值按空列表。 */
+    val knotPoints: List<BackupKnotPoint> = emptyList(),
+    val securities: List<BackupSecurityAnalysis> = emptyList(),
     val exportedAtEpochMilli: Long = 0L,
     val currencyCode: String = "HKD",
     val schemaVersion: Int = BackupSchema.CURRENT

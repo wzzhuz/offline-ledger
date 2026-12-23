@@ -26,6 +26,9 @@ import com.zwz.offlineledger.data.local.entity.TagEntity
 import com.zwz.offlineledger.data.local.entity.RecordEntity
 import com.zwz.offlineledger.data.local.entity.RecordLinkGroupEntity
 import com.zwz.offlineledger.data.local.entity.RecordLinkMemberEntity
+import com.zwz.offlineledger.data.local.entity.InvestmentKnotPointEntity
+import com.zwz.offlineledger.data.local.entity.SecurityAnalysisEntity
+import com.zwz.offlineledger.data.local.dao.InvestmentAnalysisDao
 import com.zwz.offlineledger.data.local.entity.RuleEntity
 import com.zwz.offlineledger.data.local.entity.RuleGroupEntity
 import com.zwz.offlineledger.data.local.entity.RecordTemplateEntity
@@ -82,7 +85,10 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
         RecordTagCrossRef::class,
         // 第 198 批：统一记录关联层两表；不注册会让 KSP 报 MissingType。
         RecordLinkGroupEntity::class,
-        RecordLinkMemberEntity::class
+        RecordLinkMemberEntity::class,
+        // 第 199 批：投资分析层两张独立表，不入流水、不参与统计。
+        InvestmentKnotPointEntity::class,
+        SecurityAnalysisEntity::class
     ],
     // 第 82 批：accounts 增 iconRef 列 → version 9。
     // 第 113 批 1B：accounts 增账单周期 5 列 → version 10。使用者明确「当前还在
@@ -102,7 +108,9 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // MUST 卸载重装再导入加密备份，装前先导出（Release body MUST 写明）。
     // 第 198 批：统一记录关联层两表 + 主表删 5 个关联列 → version 21。
     // Migrations.ALL 仍空，覆盖安装 v0.2.176 会开库失败，MUST 卸载重装并恢复备份。
-    version = 21,
+    // 第 199 批：投资分析层两表 → version 22。Migrations.ALL 仍空，
+    // 覆盖安装 v0.2.177 会开库失败，MUST 卸载重装并恢复备份。
+    version = 22,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -112,6 +120,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
     /** 第 198 批：统一记录关联层唯一真相。 */
     abstract fun recordLinkDao(): RecordLinkDao
+    /** 第 199 批：投资分析层唯一 DAO（两表 + 只读 netIn）。 */
+    abstract fun investmentAnalysisDao(): InvestmentAnalysisDao
     abstract fun balanceAdjustmentDao(): BalanceAdjustmentDao
     abstract fun trashDao(): TrashDao
     abstract fun templateDao(): TemplateDao

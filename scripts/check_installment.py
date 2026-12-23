@@ -27,7 +27,7 @@ def main():
     # 第 117 批修订：规则时间线改表 → version 11→12、CURRENT 10→11；允许三者。
     # 第 132 批修订：锚点快照改表 → version 12→13、CURRENT 11→12；允许四者。
     # 第 134 批修订：备份格式 CURRENT 12→13（零改表）；允许五者。
-    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12, 13, 14, 15)):
+    if not any(("const val CURRENT: Int = %d" % v) in env for v in (9, 10, 11, 12, 13, 14, 15, 16)):
         e.append("BackupSchema.CURRENT MUST 为 9 / 10 / 11 / 12 / 13")
     if "const val MIN_SUPPORTED: Int = 1" not in env:
         e.append("MIN_SUPPORTED 必须保持 1（旧备份缺键按默认值兼容）")
