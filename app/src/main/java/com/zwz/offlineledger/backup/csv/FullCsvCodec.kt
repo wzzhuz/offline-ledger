@@ -218,7 +218,10 @@ object FullCsvCodec {
             .filter { r -> r.any { c -> c.isNotBlank() } }
             .map { r ->
                 val m = LinkedHashMap<String, String>()
-                header.forEach { c -> m[c] = r.getOrElse(idx.getValue(c)) { "" } }
+                // 第 198 批：旧包的多余列（旧 5 个关联列）MUST 保留在 map 里，
+                // 否则 FullCsvPlanner 的集中转换器读不到、关联会静默丢失。
+                head.forEachIndexed { i, c -> m[c] = r.getOrElse(i) { "" } }
+                header.forEach { c -> if (c !in m) m[c] = "" }
                 m
             }
     }

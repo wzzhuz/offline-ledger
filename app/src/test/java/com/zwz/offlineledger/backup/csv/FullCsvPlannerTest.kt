@@ -127,7 +127,9 @@ class FullCsvPlannerTest {
         assertEquals("TRANSFER", r2.type)
         assertEquals(1L, r2.fromAccountId!!)
         assertEquals(2L, r2.toAccountId!!)
-        assertEquals(1L, r2.linkedRecordId!!)
+        // 第 198 批：旧 linkedRowKey 转成统一关联组，主表零关联列。
+        assertTrue(p.linkGroups.any { it.kind == "SETTLEMENT_ORIGINAL" })
+        assertTrue(p.linkMembers.any { it.role == "SETTLEMENT" })
     }
 
     @Test
@@ -182,9 +184,11 @@ class FullCsvPlannerTest {
         )
         val prize = file.payload.records.first { it.type == "INCOME" }
         assertEquals(1000L, prize.costCents)
-        assertEquals(1L, prize.costRecordId)
         assertEquals(1L, prize.costCategoryId)
         assertEquals(1L, prize.costRootCategoryId)
+        // 第 198 批：旧 costRowKey 转成 PRIZE_RETURN 关联组。
+        assertTrue(file.payload.linkGroups.any { it.kind == "PRIZE_RETURN" })
+        assertTrue(file.payload.linkMembers.any { it.role == "PRIZE_INCOME" && it.recordId == 2L })
         // 中奖 5 / 成本 10：收入不显示负数，净支出 5
         assertEquals(0L, CostNet.incomeDisplay(prize.amountCents, prize.amountCents, 1000L))
         assertEquals(500L, CostNet.netExpense(prize.amountCents, 1000L))

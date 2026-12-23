@@ -10,6 +10,7 @@ import com.zwz.offlineledger.data.local.dao.BudgetDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.CounterpartyAliasDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
+import com.zwz.offlineledger.data.local.dao.RecordLinkDao
 import com.zwz.offlineledger.data.local.dao.RuleDao
 import com.zwz.offlineledger.data.local.dao.RecurringRuleDao
 import com.zwz.offlineledger.data.local.dao.TemplateDao
@@ -23,6 +24,8 @@ import com.zwz.offlineledger.data.local.entity.CounterpartyAliasEntity
 import com.zwz.offlineledger.data.local.entity.RecordTagCrossRef
 import com.zwz.offlineledger.data.local.entity.TagEntity
 import com.zwz.offlineledger.data.local.entity.RecordEntity
+import com.zwz.offlineledger.data.local.entity.RecordLinkGroupEntity
+import com.zwz.offlineledger.data.local.entity.RecordLinkMemberEntity
 import com.zwz.offlineledger.data.local.entity.RuleEntity
 import com.zwz.offlineledger.data.local.entity.RuleGroupEntity
 import com.zwz.offlineledger.data.local.entity.RecordTemplateEntity
@@ -76,7 +79,10 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
         RuleGroupEntity::class,
         RuleEntity::class,
         TagEntity::class,
-        RecordTagCrossRef::class
+        RecordTagCrossRef::class,
+        // 第 198 批：统一记录关联层两表；不注册会让 KSP 报 MissingType。
+        RecordLinkGroupEntity::class,
+        RecordLinkMemberEntity::class
     ],
     // 第 82 批：accounts 增 iconRef 列 → version 9。
     // 第 113 批 1B：accounts 增账单周期 5 列 → version 10。使用者明确「当前还在

@@ -44,8 +44,7 @@ class BackupV2CompatTest {
         )
         val settlement = BackupRecord(
             id = 9, type = "SETTLEMENT", amountCents = 3850L,
-            timestamp = 1L, localDate = 20261113, yearMonth = 202611,
-            linkedRecordId = 4L
+            timestamp = 1L, localDate = 20261113, yearMonth = 202611
         )
         val snapshot = LedgerSnapshot(
             accounts = listOf(BackupAccount(1, "微信", "ASSET", 10000L, 10000L)),
@@ -54,13 +53,23 @@ class BackupV2CompatTest {
             balanceAdjustments = emptyList(),
             templates = listOf(BackupTemplate(7, "午餐", "EXPENSE", 3500L)),
             budgets = listOf(budget),
+            linkGroups = listOf(com.zwz.offlineledger.backup.dto.BackupLinkGroup(
+                1L, "g-1", "SETTLEMENT_ORIGINAL", "OPEN", 0L
+            )),
+            linkMembers = listOf(com.zwz.offlineledger.backup.dto.BackupLinkMember(
+                1L, 4L, "ORIGINAL", 0
+            ), com.zwz.offlineledger.backup.dto.BackupLinkMember(
+                1L, 9L, "SETTLEMENT", 1
+            )),
             exportedAtEpochMilli = 3L
         )
         val decoded = BackupImporter.decode(BackupExporter.encode(snapshot))
         assertEquals(BackupSchema.CURRENT, decoded.envelope.schemaVersion)
         assertEquals(1, decoded.envelope.counts.budgets)
         assertEquals(budget, decoded.payload.budgets.single())
-        assertEquals(4L, decoded.payload.records.single().linkedRecordId)
+        assertEquals(1, decoded.payload.linkGroups.size)
+        assertEquals(2, decoded.payload.linkMembers.size)
+        assertEquals("SETTLEMENT_ORIGINAL", decoded.payload.linkGroups.single().kind)
     }
 
     @Test

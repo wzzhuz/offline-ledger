@@ -54,7 +54,10 @@ object BackupExporter {
                     installmentPlans = snapshot.installmentPlans,
                     installmentTrashPlans = snapshot.installmentTrashPlans,
                     preferences = snapshot.preferences,
-                    virtualBooks = snapshot.virtualBooks
+                    virtualBooks = snapshot.virtualBooks,
+                    // 第 198 批：统一关联层随加密备份往返。
+                    linkGroups = snapshot.linkGroups,
+                    linkMembers = snapshot.linkMembers
                 )
             )
         )
