@@ -296,6 +296,88 @@ extend-icon
         assertEquals("40.00", b.originalYuan)
     }
 
+    // ───── 第 197 批：支付宝一屏多项优惠真机样本 ─────
+
+    private val qingguMultiDiscount = """
+南京青谷酒店管理有限公司
+-13.70
+交易成功
+订单金额
+14.00
+碰一下立减
+-0.10
+到店支付红包
+-0.20
+支付时间
+2026-12-22 12:11:48
+付款方式
+交通银行信用卡(2203)
+商品说明
+南京-华为软件基地-N7-1F-青谷-Z06SJ1-餐线-中卡6号02
+支付奖励
+已领取4积分
+收单机构
+北京海科融通支付服务有限公司
+清算机构
+中国银联股份有限公司
+收款方全称
+南京青谷酒店管理有限公司
+订单号
+2026122222001455461411136942
+商家订单号
+商家可扫码退款或查询交易
+7895273955463326
+7895 ****** 点击查看订单号
+账单管理
+已解锁"家居数码"贴纸，去兑换好礼
+账单分类
+数码电器
+标签
+请选择
+使用记账本，查看自定义分类、标签统计
+计入收支
+备注
+添加
+AA收款
+查看往来记录
+对此订单有疑问
+""".trimIndent()
+
+    @Test
+    fun `multi discount block sums to discountCents and stays strict ready`() {
+        val p = TextIntakeInspector.from("send", qingguMultiDiscount)
+        assertTrue("missing=" + p.missing, p.readyForAutoCommit)
+        assertTrue(p.missing.isEmpty())
+        val d = p.commitDraft!!
+        assertEquals(1370L, d.amountCents)
+        assertEquals("13.70", d.amountYuan)
+        assertEquals("14.00", d.originalYuan)
+        assertEquals(30L, d.discountCents)
+        assertEquals("-0.30", d.discountYuan)
+        assertEquals("碰一下立减", d.discountLabel)
+        assertEquals(20261222, d.localDate)
+        assertEquals("2026122222001455461411136942", d.sourceId)
+        assertEquals("南京青谷酒店管理有限公司", d.counterparty)
+        assertTrue(p.warnings.any { it.contains("多项优惠") })
+    }
+
+    @Test
+    fun `multi discount with missing amount still degrades to draft`() {
+        val broken = qingguMultiDiscount.replace("-0.20\n支付时间", "支付时间")
+        val p = TextIntakeInspector.from("send", broken)
+        assertFalse(p.readyForAutoCommit)
+        assertTrue(p.missing.any { it.contains("优惠算术未通过") })
+        assertEquals(null, p.commitDraft!!.discountCents)
+    }
+
+    @Test
+    fun `single discount keeps original negative amount text`() {
+        val p = TextIntakeInspector.from("send", youfude)
+        assertTrue(p.readyForAutoCommit)
+        assertEquals("-0.30", p.commitDraft!!.discountYuan)
+        assertTrue(p.warnings.none { it.contains("多项优惠") })
+    }
+
     @Test
     fun `account strips card kind and keeps last four`() {
         val a = TextIntakeInspector.from("send", qinggu).commitDraft!!

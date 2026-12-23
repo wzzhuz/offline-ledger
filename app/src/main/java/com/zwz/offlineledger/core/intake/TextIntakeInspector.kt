@@ -137,19 +137,35 @@ object TextIntakeInspector {
         var originalYuan = ""
         var discountYuan = ""
         var discountLabel = ""
+        var discountPartCount = 0
         if (statusIdx >= 0) {
             val originalIdx = (statusIdx + 1 until clean.size).firstOrNull { clean[it] == "订单金额" }
             if (originalIdx != null) {
                 originalYuan = findValueAfterLabel(clean, "订单金额", 4) { MONEY_LINE.matches(it) && !it.startsWith("-") }
             }
-            val discountIdx = (statusIdx + 1 until clean.size).firstOrNull { i ->
+            // 第 197 批：同一屏可能出现多项优惠（碰一下立减 / 到店支付红包 等）。
+            // 旧逻辑只取第一条优惠词后的第一个金额，恒等式被误判不成立而降级草稿；
+            // 这里把状态锚点后所有优惠词行都收进同一优惠块，金额行按索引去重，
+            // 再按整数分求和。护栏不放宽：仍只认窗口 4 行内的负号独立两位小数金额行，
+            // MUST NOT 跨到状态锚点之前，MUST NOT 猜值。
+            val discountIdxs = (statusIdx + 1 until clean.size).filter { i ->
                 val l = clean[i]
                 l != "订单金额" && rules.discountWords.any { w -> l.contains(w) }
             }
-            if (discountIdx != null) {
-                discountLabel = clean[discountIdx]
-                discountYuan = findFirstMoneyAfter(clean, discountIdx + 1, 4)
+            val usedMoneyIdx = mutableSetOf<Int>()
+            val parts = mutableListOf<String>()
+            for (idx in discountIdxs) {
+                val moneyIdx = findFirstDiscountMoneyIndex(clean, idx + 1, 4)
+                if (moneyIdx >= 0 && usedMoneyIdx.add(moneyIdx)) parts += clean[moneyIdx]
             }
+            discountPartCount = parts.size
+            if (discountIdxs.isNotEmpty()) discountLabel = clean[discountIdxs.first()]
+            val partCents = parts.mapNotNull { yuanToCentsAbs(it) }
+            // 单项时与原文文本一致；多项时写成同构的负号两位小数合计，
+            // 草稿「优惠」行、discountCents 与算术护栏三者口径一致。
+            discountYuan = if (partCents.isNotEmpty() && partCents.size == parts.size) {
+                "-" + centsToYuanText(partCents.sum())
+            } else parts.firstOrNull().orEmpty()
         }
 
         val originalCents = yuanToCentsAbs(originalYuan)
@@ -172,6 +188,9 @@ object TextIntakeInspector {
             discountCents = null
         }
 
+        if (discountPartCount > 1) {
+            warnings += "检测到多项优惠（$discountPartCount 项），已按整数分合计校验"
+        }
         if (amountCandidates.size > 1) {
             warnings += "存在多个金额候选，已由状态锚点选主金额"
         }
@@ -311,12 +330,18 @@ object TextIntakeInspector {
         return ""
     }
 
-    private fun findFirstMoneyAfter(lines: List<String>, start: Int, window: Int): String {
+    /**
+     * 第 197 批：优惠词行后窗口内第一条「负号独立金额行」的索引。
+     * 返回索引而非文本，便于多项优惠按索引去重，MUST NOT 把同一金额算两遍；
+     * MONEY_LINE 严格两位小数不放宽，找不到返回 -1，由算术护栏降级草稿。
+     */
+    private fun findFirstDiscountMoneyIndex(lines: List<String>, start: Int, window: Int): Int {
         val end = minOf(lines.size, start + window)
         for (i in start until end) {
-            if (MONEY_LINE.matches(lines[i])) return lines[i]
+            val l = lines[i]
+            if (MONEY_LINE.matches(l) && l.startsWith("-")) return i
         }
-        return ""
+        return -1
     }
 
     private fun findOrderId(lines: List<String>): String {

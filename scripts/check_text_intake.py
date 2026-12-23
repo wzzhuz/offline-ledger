@@ -507,13 +507,41 @@ def main():
         if k160 not in C(p160):
             e.append("文档未登记第 160 批：" + p160)
 
+    # ---- 第 197 批：支付宝一屏多项优惠按整数分合计（真机样本回归） ----
+    ins197 = C("app/src/main/java/com/zwz/offlineledger/core/intake/TextIntakeInspector.kt")
+    for k in ["findFirstDiscountMoneyIndex", "usedMoneyIdx", "discountPartCount",
+              "discountIdxs", 'centsToYuanText(partCents.sum())',
+              "检测到多项优惠", "MONEY_LINE.matches(l) && l.startsWith(\"-\")"]:
+        if k not in ins197:
+            e.append("Inspector 缺第 197 批多项优惠锚点：" + k)
+    # 旧「只取第一条优惠词后的第一个金额」通道 MUST NOT 复活；
+    # 算术护栏、主金额锚点、落入 ExtraAmountRules 的规则一条不放宽。
+    if "findFirstMoneyAfter" in ins197:
+        e.append("第 197 批：单条优惠抽取 findFirstMoneyAfter MUST NOT 复活")
+    for k in ["原价 / 优惠 / 实付算术不成立", "ExtraAmountRules.validate",
+              "未找到负号主金额", "readyForAutoCommit = ready"]:
+        if k not in ins197:
+            e.append("第 197 批护栏被放宽：" + k)
+    t197 = C("app/src/test/java/com/zwz/offlineledger/core/intake/TextIntakeInspectorTest.kt")
+    for k in ["multi discount block sums to discountCents and stays strict ready",
+              "multi discount with missing amount still degrades to draft",
+              "single discount keeps original negative amount text",
+              "2026122222001455461411136942", "assertEquals(30L, d.discountCents)"]:
+        if k not in t197:
+            e.append("单测缺第 197 批真机样本/护栏：" + k)
+    for p197, k197 in [("openspec/project.md", "第 197 批"),
+                       ("docs/真机验收待确认清单.md", "第 197 批"),
+                       ("docs/自动记账规则生成提示词.md", "多项优惠")]:
+        if k197 not in C(p197):
+            e.append("文档未登记第 197 批：" + p197)
+
     if e:
         print("check_text_intake: FAIL")
         for x in e:
             print("  -", x)
         return 1
     print("check_text_intake: PASS（B 方案 / 严格充分条件 / 规则覆盖层 / 自动落库 / "
-          "撤销 / 去重 / 留痕 / 文档 / 第160批创建时间多标签）")
+          "撤销 / 去重 / 留痕 / 文档 / 第160批创建时间多标签 / 第197批多项优惠合计）")
     return 0
 
 
