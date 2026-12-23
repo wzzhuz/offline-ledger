@@ -28,8 +28,11 @@ class InvestmentAnalysisZeroWriteTest {
     }
 
     @Test fun resultsArePureData() {
+        // 用「股票累计盈亏 = 打结点收益」的一致场景，避免超阈值归因干扰断言。
+        val closed = SecurityRow(1L, 9L, "股票", 0L, 900L, 10000000L, 10800000L,
+            0L, null, null)
         val c = InvestmentAnalysisEngine.crossCheck(
-            KnotPointRow(1L, 9L, 1000L, 10800000L), 10000000L, emptyList()
+            KnotPointRow(1L, 9L, 1000L, 10800000L), 10000000L, listOf(closed)
         )
         // 只读派生：结果类不含任何 DAO / withTransaction 句柄
         val names = CrossCheck::class.java.declaredFields.map { it.type.name }
