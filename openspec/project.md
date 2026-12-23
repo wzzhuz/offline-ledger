@@ -5493,3 +5493,13 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
   增补正反面锚点，`TextIntakeInspectorTest` 补 3 个纯 JVM 场景。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 197 批；CI 全绿不替代真机观感。
 
+
+### 第 198 批实测（v0.2.177，DB 20→21，统一记录关联层）
+
+- 使用者诉求：把 4 类既有关联字段与新增「定期买入↔取回」关联一起做成通用能力，主表不再随关联类型膨胀；CSV 往返收编后零冗余字段；卸载重装可接受；导入预览不做关联入口。
+- 落地：主表 / Trash / 备份 DTO 删 5 个关联列，改 `record_link_groups` / `record_link_members` 两表 + `RecordLinkRegistry`（5 种 kind 的 role 基数 / 展示模板 / 边界）；CSV 包 VERSION=2 加两段表、`FullCsvPlanner.buildLinks` 一处集中转换旧 5 列，加密备份 `BackupSchema.CURRENT` 15 双通道同款兼容。
+- 新能力：详情页手动「关联买入」（时间严格更早、同投资账户、组未 CLOSED、不自动挑），组卡展示累计投入 / 累计到账 / 已实现收益 / 持有天数 / 简化年化（首笔买入至末笔取回），「标记完全取回」后置 CLOSED 候选消失；关联只读，不参与本金推算、余额与统计。
+- 基数规则后续可调整：新增 kind / 放宽基数只改注册表，不改表不重装；收紧基数需存量豁免策略；触及净额模型即越出关联层、属统计口径变更。
+- 迁移清单见 `openspec/changes/unify-record-links/design.md` §7；装前 MUST 导出全量 CSV 包 + 加密备份各一份并传出手机，装回 v0.2.176 可用旧格式备份回退。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 198 批；CI 全绿不替代真机观感。
+
