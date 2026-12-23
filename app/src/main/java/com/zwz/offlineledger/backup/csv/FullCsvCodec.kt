@@ -171,7 +171,8 @@ object FullCsvCodec {
             .associate { it.substringBefore('=') to it.substringAfter('=') }
         require(mf["format"] == FORMAT) { "不是本 App 的全量 CSV 包" }
         val pkgVersion = mf["version"].orEmpty()
-        require(pkgVersion == VERSION.toString()) {
+        // 第 198 批：新版 MUST 能读 VERSION=1 旧包（旧 5 列由集中转换器补齐）。
+        require(pkgVersion == VERSION.toString() || pkgVersion == "1") {
             "全量 CSV 包版本不支持：" + pkgVersion
         }
         val tables = LinkedHashMap<String, List<Map<String, String>>>()
