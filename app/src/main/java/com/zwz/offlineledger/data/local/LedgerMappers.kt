@@ -31,7 +31,7 @@ fun RecordEntity.toTrash(deletedAt: Long, tagNames: String = ""): TrashEntryEnti
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
-    costCents = costCents
+    costCents = costCents,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     principalCents = principalCents,
     tagNames = tagNames, deletedAt = deletedAt
@@ -46,7 +46,7 @@ fun TrashEntryEntity.toRecord(): RecordEntity = RecordEntity(
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
-    costCents = costCents
+    costCents = costCents,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     principalCents = principalCents
 )
@@ -118,7 +118,7 @@ fun RecordEntity.toDto(): BackupRecord = BackupRecord(
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
-    costCents = costCents
+    costCents = costCents,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     principalCents = principalCents
 )
@@ -132,7 +132,7 @@ fun BackupRecord.toEntity(): RecordEntity = RecordEntity(
     counterparty = counterparty, importSource = importSource,
     description = description, sourceId = sourceId,
     discountCents = discountCents, feeCents = feeCents,
-    costCents = costCents
+    costCents = costCents,
     costCategoryId = costCategoryId, costRootCategoryId = costRootCategoryId,
     // 第 198 批：关联一律走统一关联表，主表 / DTO 零关联字段。
     principalCents = principalCents
