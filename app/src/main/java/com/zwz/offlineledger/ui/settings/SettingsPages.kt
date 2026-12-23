@@ -117,7 +117,7 @@ internal fun settingsVm(): SettingsViewModel {
         factory = ledgerFactory(context) { ep ->
             SettingsViewModel(
                 ep.ledgerRepository(), ep.categoryDao(), ep.accountDao(),
-                ep.recordDao(), LedgerPrefs(context)
+                ep.recordDao(), LedgerPrefs(context), ep.recordLinkDao()
             )
         }
     )

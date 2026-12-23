@@ -23,6 +23,7 @@ import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.data.repository.LedgerRepository
 import com.zwz.offlineledger.engine.SettlementNet
 import com.zwz.offlineledger.engine.CostNet
+import com.zwz.offlineledger.core.record.InvestmentLotSummary
 import com.zwz.offlineledger.ui.stats.StatsDrillRange
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -140,7 +141,8 @@ class DetailViewModel(
     private val recordDao: RecordDao,
     private val accountDao: AccountDao,
     private val categoryDao: CategoryDao,
-    private val repository: LedgerRepository
+    private val repository: LedgerRepository,
+    private val recordLinkDao: com.zwz.offlineledger.data.local.dao.RecordLinkDao
 ) : ViewModel() {
 
     private val _filter = MutableStateFlow(RecordFilter.currentMonth())
@@ -441,9 +443,51 @@ class DetailViewModel(
         viewModelScope.launch { _counterparties.value = recordDao.allCounterparties() }
     }
 
-    /** 第 188 批：买入行反查到期行，详情页双向互链。 */
-    suspend fun investmentExitsFor(id: Long): List<com.zwz.offlineledger.data.local.dao.InvestmentExitRow> =
-        recordDao.investmentExitsForBuy(id)
+    /**
+     * 第 198 批：INVESTMENT_LOT 组汇总卡。组内一行也能看整笔定期的
+     * 累计投入 / 到账 / 已实现收益 / 持有天数 / 简化年化；只读，不写库。
+     */
+    suspend fun investmentLotSummary(id: Long): InvestmentLotSummary? {
+        val R = com.zwz.offlineledger.core.record.RecordLinkRegistry
+        val group = recordLinkDao.groupsOfRecord(id)
+            .firstOrNull { it.kind == R.INVESTMENT_LOT } ?: return null
+        val members = recordLinkDao.groupsOfRecord(id)
+            .filter { it.groupId == group.groupId }
+        suspend fun rows(role: String) = members.filter { it.role == role }
+            .mapNotNull { m ->
+                recordDao.byId(m.recordId)?.let {
+                    com.zwz.offlineledger.core.record.LotRecordRow(
+                        it.id, it.localDate, it.amountCents, it.principalCents, it.timestamp
+                    )
+                }
+            }
+        return com.zwz.offlineledger.core.record.InvestmentLotMath.summarize(
+            group.groupId, group.status, rows(R.ROLE_BUY), rows(R.ROLE_EXIT)
+        )
+    }
+
+    /** 第 198 批：关联候选；时间严格更早、同投资账户、组未 CLOSED、不自动挑。 */
+    suspend fun linkBuyCandidates(
+        id: Long
+    ): List<com.zwz.offlineledger.data.local.dao.LinkBuyCandidateRow> {
+        val r = recordDao.byId(id) ?: return emptyList()
+        val R = com.zwz.offlineledger.core.record.RecordLinkRegistry
+        // 投资账户 = 取回行的 fromAccountId（资金来自投资账户）。
+        val acc = r.fromAccountId ?: return emptyList()
+        val already = recordLinkDao.groupsOfRecord(id).any { it.kind == R.INVESTMENT_LOT }
+        if (already) return emptyList()
+        return recordLinkDao.linkBuyCandidates(acc, r.localDate, r.timestamp)
+    }
+
+    /** 第 198 批：人工关联；由 Repository 单事务写组与成员。 */
+    suspend fun attachInvestmentLot(exitId: Long, buyId: Long): Boolean =
+        repository.attachInvestmentLot(exitId, buyId) != null
+
+    /** 第 198 批：「标记完全取回」→ 组 status = CLOSED，买入行从候选消失。 */
+    suspend fun setInvestmentLotClosed(groupId: Long, closed: Boolean) {
+        repository.setInvestmentLotClosed(groupId, closed)
+        bumpRevision()
+    }
 
     /** 第 150 批：同一原支出最多一条返款；无则 null，供详情页决定入口是否可见。 */
     suspend fun prizeReturnSummary(id: Long): PrizeReturnSummary? {
@@ -476,15 +520,18 @@ class DetailViewModel(
         )
     }
 
-    /** 第 158 批：按 paymentGroupId 查同组两条并合成；非同组返回 null。 */
+    /** 第 198 批：按统一关联表找 PAYMENT_SPLIT 组的两条并合成；非同组返回 null。 */
     suspend fun walletOffsetSummary(id: Long): WalletOffsetSummary? {
-        val row = recordDao.byId(id) ?: return null
-        val group = row.paymentGroupId ?: return null
-        val siblings = recordDao.recordsByPaymentGroup(group)
-        if (siblings.size < 2) return null
-        // Repository 先插权益条再插实付条，ORDER BY id ASC 保证顺序稳定。
-        val wallet = siblings.first()
-        val actual = siblings.last()
+        val group = recordLinkDao.groupsOfRecord(id).firstOrNull {
+            it.kind == com.zwz.offlineledger.core.record.RecordLinkRegistry.PAYMENT_SPLIT
+        } ?: return null
+        val ids = recordLinkDao.membersOfGroup(
+            group.groupId,
+            com.zwz.offlineledger.core.record.RecordLinkRegistry.ROLE_SPLIT_MEMBER
+        )
+        if (ids.size < 2) return null
+        val wallet = recordDao.byId(ids.first()) ?: return null
+        val actual = recordDao.byId(ids.last()) ?: return null
         return WalletOffsetSummary(
             originalCents = wallet.amountCents + actual.amountCents,
             walletCents = wallet.amountCents,
@@ -493,20 +540,13 @@ class DetailViewModel(
     }
 
     /**
-     * 第 163 批：四类关联的反向展示单一出口（纯只读）。
-     *
-     * - SETTLEMENT → linkedRecordId → 被冲减的原支出
-     * - 中奖返款 INCOME → costRecordId → 成本支出
-     * - 返红包 INCOME → giftRecordId → 产生红包的原支出
-     * - 同组两条 → paymentGroupId（UUID，按 gid 且排除自身）
-     * - 原支出侧正向：按 giftRecordId 列出全部「返红包记录」（可多条）
-     *
-     * MUST NOT 套中奖返款的 LIMIT 1，MUST NOT 用 byId 查 paymentGroupId。
+     * 第 198 批：关联记录统一反向展示（纯只读）。
+     * 按 kind 分流：四类沿用迁移前逐字等价的标签；INVESTMENT_LOT 由组卡单独展示。
      */
     suspend fun relatedRecordSummary(id: Long): RelatedRecordSummary? {
         val entity = recordDao.byId(id) ?: return null
+        val R = com.zwz.offlineledger.core.record.RecordLinkRegistry
         val rows = mutableListOf<RelatedLinkRow>()
-
         suspend fun link(targetId: Long, label: String) {
             val t = recordDao.byId(targetId) ?: return
             val accId = t.toAccountId ?: t.fromAccountId
@@ -514,30 +554,35 @@ class DetailViewModel(
             val accName = acc?.let {
                 it.name + (it.cardLast4?.takeIf { x -> x.isNotBlank() }?.let { x -> "($x)" } ?: "")
             } ?: "—"
-            rows += RelatedLinkRow(
-                recordId = t.id,
-                label = label,
-                amountCents = t.amountCents,
-                timestamp = t.timestamp,
-                accountLabel = accName
-            )
+            rows += RelatedLinkRow(t.id, label, t.amountCents, t.timestamp, accName)
         }
-
-        when (entity.type) {
-            RecordType.SETTLEMENT -> entity.linkedRecordId?.let { link(it, "被冲减的原支出") }
-            RecordType.INCOME -> {
-                entity.costRecordId?.let { link(it, "中奖返款的成本支出") }
-                entity.giftRecordId?.let { link(it, "产生红包的原支出") }
+        val flat = recordLinkDao.groupsOfRecord(id)
+        flat.groupBy { it.groupId }.values.forEach { members ->
+            val self = members.firstOrNull { it.recordId == id } ?: return@forEach
+            when (self.kind) {
+                R.SETTLEMENT_ORIGINAL -> {
+                    if (self.role == R.ROLE_SETTLEMENT)
+                        members.filter { it.role == R.ROLE_ORIGINAL }
+                            .forEach { link(it.recordId, "被冲减的原支出") }
+                }
+                R.PRIZE_RETURN -> {
+                    if (self.role == R.ROLE_PRIZE_INCOME)
+                        members.filter { it.role == R.ROLE_ORIGINAL }
+                            .forEach { link(it.recordId, "中奖返款的成本支出") }
+                }
+                R.GIFT_REBATE -> {
+                    if (self.role == R.ROLE_GIFT_INCOME)
+                        members.filter { it.role == R.ROLE_ORIGINAL }
+                            .forEach { link(it.recordId, "产生红包的原支出") }
+                    if (self.role == R.ROLE_ORIGINAL && entity.type == RecordType.EXPENSE)
+                        members.filter { it.role == R.ROLE_GIFT_INCOME }
+                            .forEach { link(it.recordId, "返红包") }
+                }
+                R.PAYMENT_SPLIT ->
+                    members.filter { it.role == R.ROLE_SPLIT_MEMBER && it.recordId != id }
+                        .forEach { link(it.recordId, "同组流水") }
+                else -> Unit
             }
-            else -> Unit
-        }
-        entity.paymentGroupId?.let { gid ->
-            recordDao.recordsByPaymentGroup(gid)
-                .filter { it.id != id }
-                .forEach { link(it.id, "同组流水") }
-        }
-        if (entity.type == RecordType.EXPENSE) {
-            recordDao.giftRebateLinksFor(id).forEach { link(it.id, "返红包") }
         }
         return if (rows.isEmpty()) null else RelatedRecordSummary(rows)
     }

@@ -24,8 +24,10 @@ class SeedCallback(private val context: Context) : RoomDatabase.Callback() {
         db.execSQL(
             "UPDATE records SET excludeFromStats = 0 " +
                 "WHERE type = 'EXPENSE' AND excludeFromStats = 1 " +
-                "AND id IN (SELECT costRecordId FROM records " +
-                "WHERE type = 'INCOME' AND costRecordId IS NOT NULL)"
+                // 第 198 批：成本关联已收编进统一关联表，主表零关联列。
+                "AND id IN (SELECT m.recordId FROM record_link_members m " +
+                "JOIN record_link_groups g ON g.id = m.groupId " +
+                "WHERE g.kind = 'PRIZE_RETURN' AND m.role = 'ORIGINAL')"
         )
     }
 

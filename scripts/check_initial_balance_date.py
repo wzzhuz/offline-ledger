@@ -58,7 +58,7 @@ def main():
         e.append("账户详情 MUST 展示起算日且 null 显示「未指定」")
     if "initialBalanceDate" not in seed:
         e.append("SeedData 注释 MUST 留痕可空列取 NULL")
-    if "version = 20," not in db and "version = 20," not in db and "version = 20," not in db:
+    if "version = 20," not in db and "version = 20," not in db and "version = 20," not in db and "version = 21," not in db:
         e.append("第 169 批改表 MUST 为 version = 17")
     if "emptyArray()" not in migrations:
         e.append("Migrations.ALL MUST 保持空（稳定版前零注册）")

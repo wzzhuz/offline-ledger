@@ -98,7 +98,7 @@ def main():
             e.append("写方法 MUST NOT 改动成本支出的排除标记")
         if "require(incomeCents >= costCents)" in seg:
             e.append("写方法 MUST NOT 拒绝到账 < 成本")
-        for k in ["costCents = original.amountCents", "costRecordId = originalId",
+        for k in ["costCents = original.amountCents", "RecordLinkRegistry.PRIZE_RETURN",
                   "costCategoryId = original.categoryId",
                   "costRootCategoryId = original.rootCategoryId",
                   "prizeReturnFor(originalId)", "bindTags(id, tagNames)"]:
@@ -130,17 +130,18 @@ def main():
     if "onOpen(db: SupportSQLiteDatabase)" not in seed or \
        "UPDATE records SET excludeFromStats = 0" not in seed:
         e.append("SeedCallback 缺第 150 批幂等修复")
-    cols = ["costCents", "costRecordId", "costCategoryId", "costRootCategoryId"]
+    # 第 198 批：costRecordId 收编进关联表，其余三列仍是返款净额快照。
+    cols = ["costCents", "costCategoryId", "costRootCategoryId"]
     for label, text in [("RecordEntity", ent), ("BackupPayload", dto),
                         ("LedgerMappers", mappers)]:
         for c in cols:
             if c not in text:
                 e.append("%s 本批零改表，四列 MUST 保留：%s" % (label, c))
     # 全量 CSV 用稳定键列名，与实体字段名不同（MUST NOT 写回数据库 id）
-    for c in ["costCents", "costRowKey", "costCategoryKey", "costRootKey"]:
+    for c in ["costCents", "costCategoryKey", "costRootKey", "LINK_GROUPS"]:
         if c not in codec:
             e.append("FullCsvCodec 本批零改表，CSV 四列 MUST 保留：" + c)
-    if not any(v in src("data/local/AppDatabase.kt") for v in ["version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,", "version = 19,", "version = 20,"]):
+    if not any(v in src("data/local/AppDatabase.kt") for v in ["version = 14,", "version = 15,", "version = 16,", "version = 17,", "version = 18,", "version = 19,", "version = 20,", "version = 21,"]):
         e.append("DB version MUST 为 14 / 15 / 16 / 17 / 17（第 163 批返红包改表后兼容）")
 
     # ---- 7. 关于页文案 ----

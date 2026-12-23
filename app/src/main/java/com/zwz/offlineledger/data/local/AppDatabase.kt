@@ -94,8 +94,9 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // 沿用稳定版前既定口径：Migrations.ALL 仍为空、
     // MigrationContractTest.ALL.isEmpty() 零改动；覆盖安装会开库失败，
     // MUST 卸载重装再导入加密备份，装前先导出（Release body MUST 写明）。
-    version = 20,  // 第 186 批：投资类交易两列改表。稳定版前不注册 Migration
-                 //（ALL 仍为空），测试数据 MUST 卸载重装、装前先导出。
+    // 第 198 批：统一记录关联层两表 + 主表删 5 个关联列 → version 21。
+    // Migrations.ALL 仍空，覆盖安装 v0.2.176 会开库失败，MUST 卸载重装并恢复备份。
+    version = 21,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -103,6 +104,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun categoryDao(): CategoryDao
     abstract fun recordDao(): RecordDao
+    /** 第 198 批：统一记录关联层唯一真相。 */
+    abstract fun recordLinkDao(): RecordLinkDao
     abstract fun balanceAdjustmentDao(): BalanceAdjustmentDao
     abstract fun trashDao(): TrashDao
     abstract fun templateDao(): TemplateDao

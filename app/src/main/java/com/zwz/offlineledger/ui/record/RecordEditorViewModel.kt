@@ -17,7 +17,6 @@ import com.zwz.offlineledger.core.record.EditorEntityMerge
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
-import com.zwz.offlineledger.data.local.dao.InvestmentBuyCandidateRow
 import com.zwz.offlineledger.data.local.entity.AccountEntity
 import com.zwz.offlineledger.data.local.entity.CategoryEntity
 import com.zwz.offlineledger.data.local.entity.RecordEntity
@@ -51,11 +50,8 @@ data class EditorState(
     /** 第 188 批：投资「到期 / 清仓结算」勾选；false＝部分转回。 */
     val settleInvestment: Boolean = false,
     /** 第 188 批：到期行显式关联买入行 id；null＝股票账户级。 */
-    val linkedInvestmentId: Long? = null,
     /** 第 188 批：被关联买入行的本金（分），选候选时带出，避免再读库。 */
-    val linkedInvestmentPrincipalCents: Long? = null,
     /** 第 188 批：可关联的买入行候选。 */
-    val investmentBuyCandidates: List<InvestmentBuyCandidateRow> = emptyList(),
     /** 第 188 批：只读推导结果，MUST NOT 由用户手填。 */
     val investmentPrincipalCents: Long? = null,
     /** 仅转账：true=转账优惠（落库为负 fee），false=手续费（正 fee）。 */
@@ -305,8 +301,7 @@ class RecordEditorViewModel(
                         // 第 188 批：本金不手填，编辑态按行内值推导结算开关；
                         // MUST NOT 重取账户当前余额（余额早已含本行影响）。
                         settleInvestment = r.type == RecordType.INVESTMENT &&
-                            r.principalCents != null && r.principalCents != r.amountCents,
-                        linkedInvestmentId = r.linkedInvestmentId
+                            r.principalCents != null && r.principalCents != r.amountCents
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -326,16 +321,7 @@ class RecordEditorViewModel(
                         } else null
                     editingOriginalFromInvestment = iacc != null && r.fromAccountId == iacc.id
                     editingOriginalPrincipalCents = r.principalCents
-                    if (r.linkedInvestmentId != null) {
-                        _state.value = derive(_state.value.copy(
-                            linkedInvestmentPrincipalCents = withContext(Dispatchers.IO) {
-                                recordDao.principalOf(r.linkedInvestmentId!!)
-                            }
-                        ))
-                    } else {
-                        _state.value = derive(_state.value)
-                    }
-                    refreshInvestmentCandidates()
+                    _state.value = derive(_state.value)
                 }
             }
         }
@@ -380,9 +366,6 @@ class RecordEditorViewModel(
             categoryId = if (t == RecordType.TRANSFER || t == RecordType.INVESTMENT) null
             else (current ?: visible.firstOrNull()),
             settleInvestment = if (t == RecordType.INVESTMENT) s.settleInvestment else false,
-            linkedInvestmentId = if (t == RecordType.INVESTMENT) s.linkedInvestmentId else null,
-            linkedInvestmentPrincipalCents = if (t == RecordType.INVESTMENT)
-                s.linkedInvestmentPrincipalCents else null,
             expandedRootId = null,
             fromAccountId = s.fromAccountId ?: defaultAcc,
             toAccountId = s.toAccountId ?: defaultAcc,
@@ -390,7 +373,6 @@ class RecordEditorViewModel(
             extraExpr = "",
             extraAsDiscount = false
         ))
-        if (t == RecordType.INVESTMENT || s.type == RecordType.INVESTMENT) refreshInvestmentCandidates()
         // 切收支类型后重新按对方推断，避免沿用上一类型的一级兜底。
         _state.value.counterparty.trim().takeIf { it.isNotBlank() }
             ?.let { inferCategoryFor(it) }
@@ -432,13 +414,11 @@ class RecordEditorViewModel(
     fun setFromAccount(id: Long) {
         lastAccountId = id
         _state.value = derive(_state.value.copy(fromAccountId = id))
-        refreshInvestmentCandidates()
     }
 
     fun setToAccount(id: Long) {
         lastAccountId = id
         _state.value = derive(_state.value.copy(toAccountId = id))
-        refreshInvestmentCandidates()
     }
 
     fun shiftDay(days: Int) {
@@ -611,7 +591,6 @@ class RecordEditorViewModel(
         val principal = when {
             isBuy -> amount
             !s.settleInvestment -> amount
-            s.linkedInvestmentPrincipalCents != null -> s.linkedInvestmentPrincipalCents
             else -> before
         }
         return s.copy(investmentPrincipalCents = principal)
@@ -623,34 +602,9 @@ class RecordEditorViewModel(
                 it.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
         }
 
-    /** 第 188 批：候选只在投资态、按当前投资账户刷新；编辑态排除自身。 */
-    private fun refreshInvestmentCandidates() {
-        val s = _state.value
-        val acc = if (s.type == RecordType.INVESTMENT) investmentAccountOf(s) else null
-        viewModelScope.launch {
-            val list = if (acc == null) emptyList() else withContext(Dispatchers.IO) {
-                recordDao.investmentBuyCandidates(acc.id, editingId)
-            }
-            _state.value = derive(_state.value.copy(investmentBuyCandidates = list))
-        }
-    }
-
-    /** 第 188 批：结算勾选入口。 */
+    /** 第 188 批：结算勾选入口；第 198 批起不再携带旧互链字段。 */
     fun setSettleInvestment(v: Boolean) {
-        _state.value = derive(_state.value.copy(
-            settleInvestment = v,
-            linkedInvestmentId = if (v) _state.value.linkedInvestmentId else null,
-            linkedInvestmentPrincipalCents = if (v) _state.value.linkedInvestmentPrincipalCents else null
-        ))
-    }
-
-    /** 第 188 批：显式关联买入行；MUST NOT firstOrNull 自动挑。 */
-    fun selectLinkedInvestment(id: Long?) {
-        val p = if (id == null) null else
-            _state.value.investmentBuyCandidates.firstOrNull { it.id == id }?.amountCents
-        _state.value = derive(_state.value.copy(
-            linkedInvestmentId = id, linkedInvestmentPrincipalCents = p
-        ))
+        _state.value = derive(_state.value.copy(settleInvestment = v))
     }
 
     suspend fun save(): String? {
@@ -793,11 +747,6 @@ class RecordEditorViewModel(
                 return "该投资账户当前投入本金为 0，无需结算"
             if (!isBuy && !s.settleInvestment && (amountCents <= 0L || amountCents > before))
                 return "转回金额需在 0 与当前投入本金之间；最后一笔请勾结算"
-            if (s.linkedInvestmentId != null) {
-                if (isBuy) return "转入行不能关联买入"
-                if (recordDao.countLinkedInvestment(s.linkedInvestmentId!!, editingId ?: 0L) > 0)
-                    return "该买入行已被其它到期行关联"
-            }
             if (principalCents == null || principalCents <= 0L)
                 return "请先选择投资账户与资金账户"
         }
@@ -857,9 +806,7 @@ class RecordEditorViewModel(
             // 第 128 批：编辑态原样写回，详情页「来源 · 编号」与 CSV 导出不再丢失。
             importSource = normalizedSource.importSource,
             sourceId = normalizedSource.sourceId,
-            principalCents = principalCents,
-            linkedInvestmentId = if (s.type == RecordType.INVESTMENT)
-                s.linkedInvestmentId else null
+            principalCents = principalCents
         )
         // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
         // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。

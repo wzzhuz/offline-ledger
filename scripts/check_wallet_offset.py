@@ -64,19 +64,11 @@ def main():
     wfs = [C(".github/workflows/build.yml"), C(".github/workflows/release.yml")]
 
     # ---- 正面：paymentGroupId 全链路 ----
-    for name, text, key in [
-        ("RecordEntity", rec, '@ColumnInfo(name = "paymentGroupId") val paymentGroupId: String?'),
-        ("TrashEntryEntity", trash, '@ColumnInfo(name = "paymentGroupId") val paymentGroupId: String?'),
-        ("BackupRecord", dto, "val paymentGroupId: String? = null"),
-        ("LedgerMappers", mappers, "paymentGroupId = paymentGroupId"),
-        ("FullCsvCodec", codec, '"paymentGroupId"'),
-        ("FullCsvPlanner", planner, 'r.blankAsNull("paymentGroupId")'),
-        ("Repository CSV 写出", repo, '"paymentGroupId" to s(r.paymentGroupId)'),
-    ]:
-        if key not in text:
-            e.append(name + " 缺 paymentGroupId 链路锚点")
-    # 第 163 批：返红包改表 15→16，本断言随白名单整体翻转。
-    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db:
+    # 第 198 批：paymentGroupId 收编进统一关联表（PAYMENT_SPLIT 组）。
+    for k in ["PAYMENT_SPLIT", "ROLE_SPLIT_MEMBER"]:
+        if k not in C("app/src/main/java/com/zwz/offlineledger/core/record/RecordLinkRegistry.kt"):
+            e.append("注册表缺同笔支付组锚点：" + k)
+    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db and "version = 21," not in db:
         e.append("AppDatabase.version MUST 为 16（第 163 批返红包改表）")
     if "val ALL: Array<Migration> = emptyArray()" not in mig:
         e.append("Migrations.ALL MUST 保持空数组（稳定版前既定口径）")
@@ -114,7 +106,7 @@ def main():
         if k not in page:
             e.append("RecordDetailPage 缺合成展示锚点：" + k)
     for k in ["data class WalletOffsetSummary", "suspend fun walletOffsetSummary(id: Long)",
-              "recordDao.recordsByPaymentGroup(group)"]:
+              "recordLinkDao.membersOfGroup("]:
         if k not in vm:
             e.append("DetailViewModel 缺合成摘要锚点：" + k)
 

@@ -32,6 +32,8 @@ interface LedgerEntryPoint {
     fun accountDao(): AccountDao
     fun categoryDao(): CategoryDao
     fun recordDao(): RecordDao
+    /** 第 198 批：统一关联层唯一真相。 */
+    fun recordLinkDao(): com.zwz.offlineledger.data.local.dao.RecordLinkDao
     fun trashDao(): TrashDao
     fun balanceAdjustmentDao(): BalanceAdjustmentDao
     fun templateDao(): TemplateDao

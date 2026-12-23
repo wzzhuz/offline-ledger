@@ -88,7 +88,7 @@ def main():
         e.append("预览 MUST 做第三道起点自检")
 
     # ---- 正面：零改表 / 版本 / 双 workflow / 单测 ----
-    if "version = 20," not in db or "emptyArray()" not in mig:
+    if "version = 21," not in db or "emptyArray()" not in mig:
         e.append("本批改表：DB 应为 20、Migrations.ALL 仍空")
     if not gradle_matches():
         e.append("gradle 与 version_contract 版本号不一致")

@@ -49,10 +49,12 @@ def main():
         e.append("applyEditable MUST 以 existing.copy(...) 为底")
     if "import androidx." in merge or "import android." in merge:
         e.append("EditorEntityMerge MUST 纯 JVM，不得依赖 Android / Room")
-    # 8 列关联名 MUST 出现在 merge 的「MUST NOT 出现」注释里（防被误加进 copy）
+    # 第 198 批：关联已收编到统一关联表，merge MUST NOT 再出现任何关联列。
     for k in LINKS:
-        if k not in merge:
-            e.append("EditorEntityMerge 注释未登记关联列: " + k)
+        if ("val " + k) in merge:
+            e.append("EditorEntityMerge 残留主表关联列: " + k)
+    if "统一关联表" not in merge:
+        e.append("EditorEntityMerge 缺统一关联表口径注释")
     for k in ["val patch = EditablePatch(", "recordDao.byId(editingId",
               "EditorEntityMerge.applyEditable(existing, patch)",
               "EditorEntityMerge.fromNew(patch)",
@@ -64,25 +66,23 @@ def main():
     # 新建态构造仍存在（fromNew 内），且 Repository.updateRecord 零改动
     if "recordDao.update(withResolvedRoot(record))" not in repo:
         e.append("Repository.updateRecord 被改，编辑合并出口不再唯一")
-    for k in ["linkedRowKey", "costRowKey", "giftRowKey"]:
+    for k in ["LINK_GROUPS", "LINK_MEMBERS", 'link_groups.csv']:
         if k not in csv_codec:
-            e.append("全量 CSV 表头缺关联 RowKey: " + k)
+            e.append("全量 CSV 缺统一关联两段: " + k)
     # 纯 JVM 单测存在且真测 8 列
     if not test:
         e.append("缺 EditorEntityMergeTest.kt")
     else:
-        for k in ["01 编辑只改 18 列", "assertEquals(before.giftRecordId",
-                  "assertEquals(before.costCents", "assertEquals(before.linkedRecordId",
-                  "assertEquals(before.currencyCode", "assertEquals(before.paymentGroupId"]:
+        for k in ["assertEquals(before.costCents", "assertEquals(before.currencyCode"]:
             if k not in test:
-                e.append("EditorEntityMergeTest 缺 8 列逐列断言: " + k)
+                e.append("EditorEntityMergeTest 缺非关联列逐列断言: " + k)
     if "check_editor_preserves_links.py" not in build or \
        "check_editor_preserves_links.py" not in release:
         e.append("check_editor_preserves_links.py MUST 挂双 workflow")
     if not gradle_matches():
         e.append("版本号未与 version_contract.EXPECTED_VERSION 同步")
     db = C("data/local/AppDatabase.kt")
-    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db:
+    if "version = 16," not in db and "version = 17," not in db and "version = 18," not in db and "version = 19," not in db and "version = 20," not in db and "version = 21," not in db:
         e.append("第 164 批零改表，AppDatabase.version MUST 保持 16")
 
     # ---- 反面 ----
@@ -92,15 +92,15 @@ def main():
     for k in LINKS:
         if ("val " + k) in editor_state:
             e.append("EditorState MUST NOT 逐个回填关联列: " + k)
-    if "giftRowKey" not in (ROOT / "app/src/main/java/com/zwz/offlineledger/backup/csv/FullCsvPlanner.kt").read_text(encoding="utf-8"):
-        e.append("FullCsvPlanner 缺 giftRowKey 重映射")
+    if "buildLinks" not in (ROOT / "app/src/main/java/com/zwz/offlineledger/backup/csv/FullCsvPlanner.kt").read_text(encoding="utf-8"):
+        e.append("FullCsvPlanner 缺旧 5 列集中转换器")
 
     if e:
         print("check_editor_preserves_links: FAIL")
         for x in e:
             print("  - " + x)
         return 1
-    print("check_editor_preserves_links: PASS (8 列关联编辑不丢 / 双 workflow / %s)" % EXPECTED_VERSION)
+    print("check_editor_preserves_links: PASS (统一关联层 / 编辑不丢 / 双 workflow / %s)" % EXPECTED_VERSION)
     return 0
 
 

@@ -35,11 +35,12 @@ object FullCsvCodec {
     /** 第 143 批：与加密备份容器同款的可选图标条目，删掉它即可不带图标。 */
     const val ICONS = "icons.zip"
     const val FORMAT = "offline-ledger-full-csv"
-    const val VERSION = 1
+    /** 第 198 批：统一关联层两段新表；旧版 MUST 拒绝读并给可读提示。 */
+    const val VERSION = 2
     /** 明确不随本包迁移；规则 JSON 内嵌旧 id，重建后必须手工重配。 */
     const val NOT_INCLUDED =
         "rules,trash,balance_adjustments,installment_plans,virtual_books,preferences,custom_icons"
-    private const val MAX_ENTRIES = 16
+    private const val MAX_ENTRIES = 18
     private const val MAX_ENTRY_BYTES = 16 * 1024 * 1024
 
     const val ACCOUNTS = "accounts.csv"
@@ -50,6 +51,9 @@ object FullCsvCodec {
     const val TEMPLATES = "templates.csv"
     const val RECURRING_RULES = "recurring_rules.csv"
     const val ALIASES = "aliases.csv"
+    /** 第 198 批：统一关联层两段；VERSION=1 旧包缺这两张表时按空列表兼容。 */
+    const val LINK_GROUPS = "link_groups.csv"
+    const val LINK_MEMBERS = "link_members.csv"
 
     /** 每张表的列顺序即表头；缺列按空串兼容由 decodeTable 按列名映射保证。 */
     val SCHEMAS: Map<String, List<String>> = linkedMapOf(
@@ -70,11 +74,10 @@ object FullCsvCodec {
             "rowKey", "type", "amountCents", "accountKey", "toAccountKey",
             "categoryKey", "rootKey", "note", "description", "counterparty",
             "importSource", "sourceId", "timestamp", "localDate", "yearMonth",
-            "excludeFromStats", "linkedRowKey", "discountCents", "feeCents",
+            "excludeFromStats", "discountCents", "feeCents",
             "currencyCode", "tagKeys",
-            "costCents", "costRowKey", "costCategoryKey", "costRootKey",
-            "paymentGroupId", "giftRowKey", "principalCents",
-            "linkedInvestmentRowKey"
+            "costCents", "costCategoryKey", "costRootKey",
+            "principalCents"
         ),
         BUDGETS to listOf(
             "key", "name", "scope", "categoryKey", "limitCents",
@@ -91,7 +94,9 @@ object FullCsvCodec {
             "cadence", "dayOfMonth", "dayOfWeek", "anchorLocalDate",
             "lastGeneratedLocalDate", "isEnabled", "createdAt", "counterparty"
         ),
-        ALIASES to listOf("pattern", "shortName")
+        ALIASES to listOf("pattern", "shortName"),
+        LINK_GROUPS to listOf("groupKey", "kind", "status", "createdAt"),
+        LINK_MEMBERS to listOf("groupKey", "rowKey", "role", "sortOrder")
     )
 
     private val ALLOWED: Set<String> = SCHEMAS.keys + MANIFEST + ICONS
@@ -170,9 +175,15 @@ object FullCsvCodec {
             "全量 CSV 包版本不支持：" + pkgVersion
         }
         val tables = LinkedHashMap<String, List<Map<String, String>>>()
+        val legacy = pkgVersion == "1"
         SCHEMAS.forEach { (name, header) ->
             val blob = blobs[name]
-                ?: throw IllegalArgumentException("全量 CSV 包缺表：$name")
+            // 第 198 批：VERSION=1 旧包没有关联两段，按空列表兼容（新版 MUST 能读旧包）。
+            if (blob == null && legacy && (name == LINK_GROUPS || name == LINK_MEMBERS)) {
+                tables[name] = emptyList()
+                return@forEach
+            }
+            require(blob != null) { "全量 CSV 包缺表：$name" }
             val rows = decodeTable(blob, header)
             require((mf[name]?.toIntOrNull() ?: -1) == rows.size) {
                 "$name 行数与 manifest 不符，可能是半截包"

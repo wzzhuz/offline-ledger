@@ -60,7 +60,6 @@ data class BackupRecord(
     val fromAccountId: Long? = null, val toAccountId: Long? = null,
     val timestamp: Long, val localDate: Int, val yearMonth: Int,
     val note: String = "", val excludeFromStats: Boolean = false,
-    val linkedRecordId: Long? = null,
     val currencyCode: String = "HKD",
     /** 阶段 7：收款方，带默认值让旧备份仍可解析。 */
     val counterparty: String = "",
@@ -76,19 +75,12 @@ data class BackupRecord(
     val tagNames: List<String> = emptyList(),
     /** 第 149 批：本金回收四列，带默认值让旧备份缺键解析为 null。 */
     val costCents: Long? = null,
-    val costRecordId: Long? = null,
     val costCategoryId: Long? = null,
     val costRootCategoryId: Long? = null,
     /** 第 134 批 P0：回收站原删除时间；v12 及更早备份缺键按「恢复时刻」兼容。 */
     val deletedAt: Long? = null,
-    /** 第 158 批：同笔支付组；旧备份缺键按 null（普通单条流水）兼容。 */
-    val paymentGroupId: String? = null,
-    /** 第 163 批：返红包关联原支出；旧 15 列备份缺键按 null 兼容。 */
-    val giftRecordId: Long? = null,
     /** 第 186 批：投资本金快照；旧备份缺键按 null 兼容（gain = 0）。 */
-    val principalCents: Long? = null,
-    /** 第 188 批：定期到期行 → 买入行 id；旧备份缺键按 null（未关联）兼容。 */
-    val linkedInvestmentId: Long? = null
+    val principalCents: Long? = null
 )
 
 /** 第 75 批：标签定义随加密备份往返。 */
@@ -177,7 +169,31 @@ data class BackupPayload(
     /** 第 134 批：用户配置类偏好；v12 及更早备份缺键按 null（不改本机现状）兼容。 */
     val preferences: BackupPreferences? = null,
     /** 第 134 批：虚拟账本定义；v12 及更早备份缺键按 null 兼容。 */
-    val virtualBooks: BackupVirtualBooks? = null
+    val virtualBooks: BackupVirtualBooks? = null,
+    /** 第 198 批：统一关联层；旧备份缺键按空列表兼容（由旧 5 列转换器补齐）。 */
+    val linkGroups: List<BackupLinkGroup> = emptyList(),
+    val linkMembers: List<BackupLinkMember> = emptyList()
+)
+
+/**
+ * 第 198 批：统一关联层随加密备份往返（缺键按空列表兼容旧备份）。
+ * [groupKey] 稳定键、不依赖自增 id；[recordId] 在导入后由 DTO 的 id 直接还原。
+ */
+@Serializable
+data class BackupLinkGroup(
+    val id: Long,
+    val groupKey: String,
+    val kind: String,
+    val status: String = "OPEN",
+    val createdAt: Long = 0L
+)
+
+@Serializable
+data class BackupLinkMember(
+    val groupId: Long,
+    val recordId: Long,
+    val role: String,
+    val sortOrder: Int = 0
 )
 
 /** 顶层信封。BackupEnvelope 的四项头部字段一个字不改。 */
@@ -208,6 +224,9 @@ data class LedgerSnapshot(
     /** 第 134 批：导出时采集，写进 payload；纯 JVM 单测缺值按 null。 */
     val preferences: BackupPreferences? = null,
     val virtualBooks: BackupVirtualBooks? = null,
+    /** 第 198 批：导出时采集关联层，写进 payload；纯 JVM 单测缺值按空列表。 */
+    val linkGroups: List<BackupLinkGroup> = emptyList(),
+    val linkMembers: List<BackupLinkMember> = emptyList(),
     val exportedAtEpochMilli: Long = 0L,
     val currencyCode: String = "HKD",
     val schemaVersion: Int = BackupSchema.CURRENT

@@ -122,7 +122,8 @@ fun LedgerApp(startWithRecordEntry: Boolean = false) {
     val detailVm: DetailViewModel = viewModel(
         factory = ledgerFactory(context) { ep ->
             DetailViewModel(
-                ep.recordDao(), ep.accountDao(), ep.categoryDao(), ep.ledgerRepository()
+                ep.recordDao(), ep.accountDao(), ep.categoryDao(), ep.ledgerRepository(),
+                ep.recordLinkDao()
             )
         }
     )

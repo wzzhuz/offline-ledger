@@ -35,6 +35,7 @@ object FullCsvPlanner {
         val categories = buildCategories(t)
         val tags = buildTags(t)
         val records = buildRecords(t, accounts.ids, categories.ids, tags.names)
+        val links = buildLinks(t, records)
         val budgets = buildBudgets(t, categories.ids)
         val templates = buildTemplates(t, accounts.ids, categories.ids)
         val recurringRules = buildRecurringRules(t, accounts.ids, categories.ids)
@@ -63,7 +64,9 @@ object FullCsvPlanner {
                 budgets = budgets,
                 templates = templates,
                 recurringRules = recurringRules,
-                counterpartyAliases = aliases
+                counterpartyAliases = aliases,
+                linkGroups = links.first,
+                linkMembers = links.second
             )
         )
     }
@@ -177,7 +180,6 @@ object FullCsvPlanner {
         return src.mapIndexed { i, r ->
             val rootId = idOf(categoryIds, r["rootKey"])
             val childId = idOf(categoryIds, r["categoryKey"])
-            val linked = r["linkedRowKey"].orEmpty()
             BackupRecord(
                 id = (i + 1).toLong(),
                 type = r["type"].orEmpty(),
@@ -191,7 +193,6 @@ object FullCsvPlanner {
                 yearMonth = r.int("yearMonth"),
                 note = r["note"].orEmpty(),
                 excludeFromStats = r.bool("excludeFromStats", false),
-                linkedRecordId = if (linked.isBlank()) null else rowIds[linked],
                 currencyCode = r["currencyCode"].orEmpty().ifBlank { LedgerCurrency.DEFAULT },
                 counterparty = r["counterparty"].orEmpty(),
                 importSource = r.blankAsNull("importSource"),
@@ -204,18 +205,97 @@ object FullCsvPlanner {
                     .filter { it.isNotBlank() }
                     .distinct(),
                 costCents = r.nullableLong("costCents"),
-                costRecordId = if (r["costRowKey"].isNullOrBlank()) null
-                    else rowIds[r["costRowKey"]],
                 costCategoryId = idOf(categoryIds, r["costCategoryKey"]),
                 costRootCategoryId = idOf(categoryIds, r["costRootKey"]),
-                paymentGroupId = r.blankAsNull("paymentGroupId"),
-                giftRecordId = if (r["giftRowKey"].isNullOrBlank()) null
-                    else rowIds[r["giftRowKey"]],
-                principalCents = r.nullableLong("principalCents"),
-                linkedInvestmentId = if (r["linkedInvestmentRowKey"].isNullOrBlank()) null
-                    else rowIds[r["linkedInvestmentRowKey"]]
+                principalCents = r.nullableLong("principalCents")
             )
         }
+    }
+
+    /**
+     * 第 198 批：旧 5 个关联列 → 统一关联组的**一处集中转换**。
+     * 新格式（LINK_GROUPS / LINK_MEMBERS 两段）直读；旧格式按 records.csv 的
+     * linkedRowKey / costRowKey / giftRowKey / paymentGroupId 生成组与成员。
+     * 用户 MUST NOT 手工改 CSV；业务层从此只见关联表。
+     */
+    private fun buildLinks(
+        t: Map<String, List<Map<String, String>>>,
+        records: List<BackupRecord>
+    ): Pair<List<com.zwz.offlineledger.backup.dto.BackupLinkGroup>,
+           List<com.zwz.offlineledger.backup.dto.BackupLinkMember>> {
+        val groups = mutableListOf<com.zwz.offlineledger.backup.dto.BackupLinkGroup>()
+        val members = mutableListOf<com.zwz.offlineledger.backup.dto.BackupLinkMember>()
+        fun addGroup(key: String, kind: String, status: String, createdAt: Long): Long {
+            val id = (groups.size + 1).toLong()
+            groups += com.zwz.offlineledger.backup.dto.BackupLinkGroup(
+                id, key, kind, status, createdAt
+            )
+            return id
+        }
+        fun add(gid: Long, recordId: Long, role: String, order: Int) {
+            members += com.zwz.offlineledger.backup.dto.BackupLinkMember(
+                gid, recordId, role, order
+            )
+        }
+        val newGroups = t[FullCsvCodec.LINK_GROUPS] ?: emptyList()
+        if (newGroups.isNotEmpty()) {
+            val keyToId = LinkedHashMap<String, Long>()
+            newGroups.forEach { g ->
+                val key = g["groupKey"].orEmpty()
+                require(key.isNotBlank() && key !in keyToId) {
+                    "link_groups.csv 的 groupKey 为空或重复：$key"
+                }
+                keyToId[key] = addGroup(
+                    key, g["kind"].orEmpty(),
+                    g["status"].orEmpty().ifBlank { "OPEN" }, g.long("createdAt")
+                )
+            }
+            (t[FullCsvCodec.LINK_MEMBERS] ?: emptyList()).forEach { m ->
+                val gid = keyToId[m["groupKey"].orEmpty()] ?: return@forEach
+                val rid = m["rowKey"]?.toLongOrNull() ?: return@forEach
+                add(gid, rid, m["role"].orEmpty(), m.int("sortOrder"))
+            }
+            return groups to members
+        }
+        // ---- 旧格式一次性转换 ----
+        val src = t[FullCsvCodec.RECORDS] ?: emptyList()
+        val rowIds = LinkedHashMap<String, Long>()
+        src.forEachIndexed { i, r -> rowIds[r["rowKey"].orEmpty()] = (i + 1).toLong() }
+        fun idOf(key: String?): Long? = key?.takeIf { it.isNotBlank() }?.let { rowIds[it] }
+        val R = com.zwz.offlineledger.core.record.RecordLinkRegistry
+        // 1) SETTLEMENT：按 linkedRowKey 分组，ORIGINAL 1 条 + SETTLEMENT N 条
+        val byOriginal = LinkedHashMap<Long, MutableList<Long>>()
+        // 2) 中奖返款：按 costRowKey 分组（1:1）
+        val byCost = LinkedHashMap<Long, MutableList<Long>>()
+        // 3) 返红包：按 giftRowKey 分组（1:N）
+        val byGift = LinkedHashMap<Long, MutableList<Long>>()
+        // 4) 同笔支付：按 paymentGroupId 分组（恰好 2 条）
+        val bySplit = LinkedHashMap<String, MutableList<Long>>()
+        src.forEachIndexed { i, r ->
+            val id = (i + 1).toLong()
+            idOf(r["linkedRowKey"])?.let { byOriginal.getOrPut(it) { mutableListOf() } += id }
+            idOf(r["costRowKey"])?.let { byCost.getOrPut(it) { mutableListOf() } += id }
+            idOf(r["giftRowKey"])?.let { byGift.getOrPut(it) { mutableListOf() } += id }
+            r["paymentGroupId"]?.takeIf { it.isNotBlank() }?.let {
+                bySplit.getOrPut(it) { mutableListOf() } += id
+            }
+        }
+        fun buildOrig(entries: Map<Long, List<Long>>, kind: String, childRole: String) {
+            entries.forEach { (orig, children) ->
+                val gid = addGroup(java.util.UUID.randomUUID().toString(), kind, "OPEN", 0L)
+                var order = 0
+                add(gid, orig, R.ROLE_ORIGINAL, order++)
+                children.forEach { add(gid, it, childRole, order++) }
+            }
+        }
+        buildOrig(byOriginal, R.SETTLEMENT_ORIGINAL, R.ROLE_SETTLEMENT)
+        buildOrig(byCost, R.PRIZE_RETURN, R.ROLE_PRIZE_INCOME)
+        buildOrig(byGift, R.GIFT_REBATE, R.ROLE_GIFT_INCOME)
+        bySplit.forEach { (key, ids) ->
+            val gid = addGroup(key, R.PAYMENT_SPLIT, "OPEN", 0L)
+            ids.sorted().forEachIndexed { i, id -> add(gid, id, R.ROLE_SPLIT_MEMBER, i) }
+        }
+        return groups to members
     }
 
     private fun buildBudgets(

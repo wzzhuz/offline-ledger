@@ -40,7 +40,7 @@ def main():
 
     # ---- 2. DAO：按 linkedRecordId 列明细 ----
     for k in ["data class SettlementLinkRow", "settlementLinksFor(originalId: Long)",
-              "linkedRecordId = :originalId", "a.cardLast4 AS toAccountLast4"]:
+              "g.kind = 'SETTLEMENT_ORIGINAL'", "a.cardLast4 AS toAccountLast4"]:
         if k not in dao:
             e.append("RecordDao 缺结构锚点：%s" % k)
 

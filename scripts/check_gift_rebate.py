@@ -58,29 +58,27 @@ def main():
     wallet = C("scripts/check_wallet_offset.py")
     wfs = [C(".github/workflows/build.yml"), C(".github/workflows/release.yml")]
 
-    # ---- 正面：giftRecordId 全链路（CSV 用 giftRowKey 与 costRowKey 同构重映射）----
+    # 第 198 批：统一关联层全链路（旧 giftRecordId 已收编）
     for name, text, key in [
-        ("RecordEntity", rec, '@ColumnInfo(name = "giftRecordId") val giftRecordId: Long?'),
-        ("TrashEntryEntity", trash, '@ColumnInfo(name = "giftRecordId") val giftRecordId: Long?'),
-        ("BackupRecord", dto, "val giftRecordId: Long? = null"),
-        ("LedgerMappers", mappers, "giftRecordId = giftRecordId"),
-        ("FullCsvCodec", codec, '"giftRowKey"'),
-        ("FullCsvPlanner", planner, 'rowIds[r["giftRowKey"]]'),
-        ("Repository CSV 写出", repo, '"giftRowKey" to (r.giftRecordId'),
-        ("Repository exportSnapshot trash", repo, "giftRecordId = it.giftRecordId"),
+
+
+        ("FullCsvCodec", codec, '"link_groups.csv"'),
+        ("FullCsvPlanner", planner, 'buildLinks'),
+        ("Repository", repo, "attachToLinkGroup"),
+
     ]:
         if key not in text:
-            e.append(name + " 缺 giftRecordId 链路锚点：" + key[:40])
+            e.append(name + " 缺统一关联层锚点：" + key[:40])
 
     # ---- 正面：写方法与纯 JVM 护栏 ----
     for name, text, key in [
         ("Repository", repo, "suspend fun recordGiftRebate("),
-        ("Repository", repo, "giftRecordId = originalId"),
+        ("Repository", repo, 'RecordLinkRegistry.GIFT_REBATE'),
         ("Repository", repo, "GiftRebateRules.validate("),
         ("WRITE_METHODS", tx, "'recordGiftRebate'"),
         ("GiftRebateRules", rules, "object GiftRebateRules"),
         ("GiftRebateRulesTest", rules_test, "class GiftRebateRulesTest"),
-        ("RecordDao", dao, "suspend fun giftRebateLinksFor("),
+        ("RecordDao", dao, "g.kind = 'GIFT_REBATE'"),
         ("RecordDao", dao, "suspend fun recordRowById("),
     ]:
         if key not in text:
@@ -104,7 +102,7 @@ def main():
         ("DetailViewModel", vm, ["data class RelatedLinkRow",
                                  "data class RelatedRecordSummary",
                                  "fun relatedRecordSummary(", "fun rowById(",
-                                 "giftRebateLinksFor("]),
+                                 "suspend fun relatedRecordSummary("]),
     ]:
         for k in keys:
             if k not in text:
@@ -118,7 +116,7 @@ def main():
         ("AppFactsTest", facts_test, "giftRebateCaseIsShortAndConcrete"),
         ("check_about_and_launcher.py", about, '"储值卡返红包怎么记"'),
         ("check_wallet_offset.py", wallet, "assertEquals(10, AppFacts.CASE_STUDIES.size)"),
-        ("AppDatabase", db, "version = 20,"),
+        ("AppDatabase", db, "version = 21,"),
     ]:
         if key not in text:
             e.append(name + " 缺案例 / 改表锚点：" + key[:40])

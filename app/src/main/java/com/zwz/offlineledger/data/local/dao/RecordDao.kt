@@ -83,7 +83,6 @@ data class RecordRow(
     /** 第 188 批：投资本金快照，详情页展示「本金·已实现损益」。 */
     val principalCents: Long? = null,
     /** 第 188 批：定期到期行 → 买入行 id，详情页互链。 */
-    val linkedInvestmentId: Long? = null,
     /**
      * 第 190 批：投资行方向，只读派生列（不落库、不进备份 / CSV）。
      * 1 = 投入（资金账户 → 投资账户）；-1 = 收回（投资账户 → 资金账户）；0 = 非投资行 / 未知。
@@ -217,9 +216,16 @@ interface RecordDao {
     @Query("SELECT * FROM records WHERE id = :id")
     suspend fun byId(id: Long): RecordEntity?
 
-    /** 第 158 批：同笔支付组的两条 EXPENSE，供详情页合成展示（非金额运算）。 */
-    @Query("SELECT * FROM records WHERE paymentGroupId = :groupId ORDER BY id ASC")
-    suspend fun recordsByPaymentGroup(groupId: String): List<RecordEntity>
+    /**
+     * 第 198 批：同笔支付组的两条 EXPENSE（非金额运算）。
+     * 改按关联表 groupKey + role 取，主表零关联列。
+     */
+    @Query("""SELECT r.* FROM records r
+                JOIN record_link_members m ON m.recordId = r.id
+                JOIN record_link_groups g ON g.id = m.groupId
+               WHERE g.kind = 'PAYMENT_SPLIT' AND g.groupKey = :groupKey
+                 AND m.role = 'SPLIT_MEMBER' ORDER BY r.id ASC""")
+    suspend fun recordsByPaymentGroup(groupKey: String): List<RecordEntity>
 
     /** 备份导出用；日常明细分页走范围查询（阶段 2接入 Paging 3）。 */
     @Query("SELECT * FROM records ORDER BY localDate DESC, timestamp DESC, id DESC")
@@ -256,38 +262,6 @@ interface RecordDao {
         """
     )
     suspend fun aggregateAccountDeltas(): List<AccountDeltaRow>
-
-    /** 第 188 批：定期「关联买入」候选——同投资账户下、尚未被关联到期行的买入行。
-     *  买入行 = INVESTMENT 且 toAccountId = :accountId（资金→投资），按时间倒序。 */
-    @Query(
-        """
-        SELECT r.id AS id, r.amountCents AS amountCents, r.localDate AS localDate,
-               r.timestamp AS timestamp, r.description AS description,
-               COALESCE(r.counterparty, '') AS counterparty
-          FROM records r
-         WHERE r.type = 'INVESTMENT' AND r.toAccountId = :accountId
-           AND r.id NOT IN (
-               SELECT e.linkedInvestmentId FROM records e
-                WHERE e.type = 'INVESTMENT' AND e.linkedInvestmentId IS NOT NULL
-                  AND (:exceptId IS NULL OR e.id != :exceptId)
-           )
-           AND (:exceptId IS NULL OR r.id != :exceptId)
-         ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
-        """
-    )
-    suspend fun investmentBuyCandidates(accountId: Long, exceptId: Long?): List<InvestmentBuyCandidateRow>
-
-    /** 第 188 批：买入行反查到期行（详情页双向互链）。 */
-    @Query("SELECT id, amountCents, localDate FROM records WHERE type = 'INVESTMENT' AND linkedInvestmentId = :buyId ORDER BY id ASC")
-    suspend fun investmentExitsForBuy(buyId: Long): List<InvestmentExitRow>
-
-    /** 第 188 批：写库前校验「一笔买入最多被一条到期关联」。 */
-    @Query("SELECT COUNT(*) FROM records WHERE type = 'INVESTMENT' AND linkedInvestmentId = :buyId AND id != :exceptId")
-    suspend fun countLinkedInvestment(buyId: Long, exceptId: Long): Int
-
-    /** 第 188 批：单列回写，MUST NOT 走 updateRecord 全量覆盖。 */
-    @Query("UPDATE records SET linkedInvestmentId = :buyId WHERE id = :id")
-    suspend fun updateLinkedInvestmentId(id: Long, buyId: Long?)
 
     /** 第 188 批：按 id 取本金快照，结算推导唯一读点。 */
     @Query("SELECT principalCents FROM records WHERE id = :id")
@@ -368,7 +342,6 @@ interface RecordDao {
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
                r.principalCents AS principalCents,
-               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -499,7 +472,6 @@ interface RecordDao {
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
                r.principalCents AS principalCents,
-               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -663,14 +635,26 @@ interface RecordDao {
     suspend fun settlementTotalInRange(fromYm: Int, toYm: Int): Long
 
     /** 累计已报销：recordSettlement 校验「累计 + 本次 <= 原支出」用。 */
-    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM records WHERE type = 'SETTLEMENT' AND linkedRecordId = :originalId")
+    @Query("""SELECT COALESCE(SUM(r.amountCents), 0) FROM records r
+                JOIN record_link_members m ON m.recordId = r.id
+                JOIN record_link_groups g ON g.id = m.groupId
+               WHERE g.kind = 'SETTLEMENT_ORIGINAL' AND m.role = 'SETTLEMENT'
+                 AND m.groupId IN (SELECT groupId FROM record_link_members WHERE recordId = :originalId)""")
     suspend fun settlementTotalFor(originalId: Long): Long
 
     /**
      * 第 147 批：原支出详情页逐笔展示关联退款。
-     * 与 settlementTotalFor 同口径（不过滤 excludeFromStats），只按 linkedRecordId 反查。
+     * 与 settlementTotalFor 同口径（不过滤 excludeFromStats），按统一关联表反查。
      */
-    @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'SETTLEMENT' AND r.linkedRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
+    @Query("""SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp,
+                     a.name AS toAccountName, a.cardLast4 AS toAccountLast4
+                FROM records r
+                JOIN record_link_members m ON m.recordId = r.id
+                JOIN record_link_groups g ON g.id = m.groupId
+                LEFT JOIN accounts a ON a.id = r.toAccountId
+               WHERE g.kind = 'SETTLEMENT_ORIGINAL' AND m.role = 'SETTLEMENT'
+                 AND m.groupId IN (SELECT groupId FROM record_link_members WHERE recordId = :originalId)
+               ORDER BY r.timestamp DESC, r.id DESC""")
     suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
 
     /**
@@ -678,7 +662,15 @@ interface RecordDao {
      * 同一原支出 SHALL 允许多条返红包（MUST NOT 套中奖返款的 LIMIT 1），
      * 按到账时间倒序；复用 SettlementLinkRow 只读结构，不新开金额口径。
      */
-    @Query("SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp, a.name AS toAccountName, a.cardLast4 AS toAccountLast4 FROM records r LEFT JOIN accounts a ON r.toAccountId = a.id WHERE r.type = 'INCOME' AND r.giftRecordId = :originalId ORDER BY r.timestamp DESC, r.id DESC")
+    @Query("""SELECT r.id AS id, r.amountCents AS amountCents, r.timestamp AS timestamp,
+                     a.name AS toAccountName, a.cardLast4 AS toAccountLast4
+                FROM records r
+                JOIN record_link_members m ON m.recordId = r.id
+                JOIN record_link_groups g ON g.id = m.groupId
+                LEFT JOIN accounts a ON a.id = r.toAccountId
+               WHERE g.kind = 'GIFT_REBATE' AND m.role = 'GIFT_INCOME'
+                 AND m.groupId IN (SELECT groupId FROM record_link_members WHERE recordId = :originalId)
+               ORDER BY r.timestamp DESC, r.id DESC""")
     suspend fun giftRebateLinksFor(originalId: Long): List<SettlementLinkRow>
 
     /**
@@ -690,7 +682,6 @@ interface RecordDao {
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
                r.principalCents AS principalCents,
-               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -819,7 +810,6 @@ interface RecordDao {
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
                r.principalCents AS principalCents,
-               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -859,7 +849,6 @@ interface RecordDao {
         """
         SELECT r.id AS id, r.type AS type, r.amountCents AS amountCents,
                r.principalCents AS principalCents,
-               r.linkedInvestmentId AS linkedInvestmentId,
                r.categoryId AS categoryId, r.rootCategoryId AS rootCategoryId,
                r.fromAccountId AS fromAccountId, r.toAccountId AS toAccountId,
                r.timestamp AS timestamp, r.localDate AS localDate,
@@ -1092,7 +1081,12 @@ interface RecordDao {
     suspend fun costByCategoryForCurrency(fromYm: Int, toYm: Int, cc: String): List<CostCategoryRow>
 
     /** 第 150 批：同一原支出只允许一条返款；存在即返回该行供详情页跳查看。 */
-    @Query("SELECT * FROM records WHERE type = 'INCOME' AND costRecordId = :originalId LIMIT 1")
+    @Query("""SELECT r.* FROM records r
+                JOIN record_link_members m ON m.recordId = r.id
+                JOIN record_link_groups g ON g.id = m.groupId
+               WHERE g.kind = 'PRIZE_RETURN' AND m.role = 'PRIZE_INCOME'
+                 AND m.groupId IN (SELECT groupId FROM record_link_members WHERE recordId = :originalId)
+               LIMIT 1""")
     suspend fun prizeReturnFor(originalId: Long): RecordEntity?
 
 }
@@ -1133,19 +1127,4 @@ data class CostCategoryRow(
     @androidx.room.ColumnInfo(name = "costCents") val costCents: Long
 )
 
-/** 第 188 批：定期关联买入候选行。 */
-data class InvestmentBuyCandidateRow(
-    val id: Long,
-    val amountCents: Long,
-    val localDate: Int,
-    val timestamp: Long,
-    val description: String,
-    val counterparty: String
-)
 
-/** 第 188 批：买入行反查到的到期行。 */
-data class InvestmentExitRow(
-    val id: Long,
-    val amountCents: Long,
-    val localDate: Int
-)

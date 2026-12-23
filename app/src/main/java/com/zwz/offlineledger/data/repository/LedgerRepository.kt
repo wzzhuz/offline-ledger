@@ -59,6 +59,9 @@ import com.zwz.offlineledger.backup.csv.FireflyOpeningPolicy
 import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.core.accountLabel
+import com.zwz.offlineledger.core.record.RecordLinkRegistry
+import com.zwz.offlineledger.data.local.entity.RecordLinkGroupEntity
+import com.zwz.offlineledger.data.local.entity.RecordLinkMemberEntity
 import com.zwz.offlineledger.core.InvestmentPool
 import com.zwz.offlineledger.core.InvestmentPoolRow
 import com.zwz.offlineledger.core.money.Cents
@@ -112,6 +115,7 @@ class LedgerRepository @Inject constructor(
     private val accountDao: AccountDao,
     private val categoryDao: CategoryDao,
     private val recordDao: RecordDao,
+    private val recordLinkDao: com.zwz.offlineledger.data.local.dao.RecordLinkDao,
     private val adjustmentDao: BalanceAdjustmentDao,
     private val trashDao: TrashDao,
     private val templateDao: TemplateDao,
@@ -175,7 +179,7 @@ class LedgerRepository @Inject constructor(
                 RecordType.EXPENSE,
                 draft.amountCents,
                 draft.discountCents,
-                null,
+                null
             )
             if (amountError != null) {
                 return@withTransaction TextIntakeCommitOutcome.Rejected(amountError)
@@ -254,13 +258,13 @@ class LedgerRepository @Inject constructor(
                 importSource = draft.importSource,
                 sourceId = draft.sourceId,
                 discountCents = draft.discountCents,
-                feeCents = null,
+                feeCents = null
             )
             val id = recordDao.insert(withResolvedRoot(entity))
             rebuildAllBalancesInternal()
             TextIntakeCommitOutcome.Inserted(
                 id,
-                "已记账 " + formatTextIntakeYuan(draft.amountCents) + " 元 · " + draft.importSource,
+                "已记账 " + formatTextIntakeYuan(draft.amountCents) + " 元 · " + draft.importSource
             )
         }
 
@@ -278,12 +282,12 @@ class LedgerRepository @Inject constructor(
         val cats = categoryDao.all().map {
             CategoryInference.CategoryRef(
                 id = it.id, parentId = it.parentId, level = it.level,
-                type = it.type.name, archived = it.isArchived,
+                type = it.type.name, archived = it.isArchived
             )
         }
         return CategoryInference.pick(
             rows.map { CategoryInference.HistoryRow(it.categoryId, it.rootCategoryId, it.counterparty) },
-            type.name, cats,
+            type.name, cats
         )?.let { it.categoryId to it.rootCategoryId }
     }
 
@@ -532,7 +536,6 @@ class LedgerRepository @Inject constructor(
                 timestamp = it.timestamp, localDate = it.localDate,
                 yearMonth = it.yearMonth, note = it.note,
                 excludeFromStats = it.excludeFromStats,
-                linkedRecordId = it.linkedRecordId,
                 currencyCode = it.currencyCode,
                 discountCents = it.discountCents, feeCents = it.feeCents,
                 counterparty = it.counterparty,
@@ -540,11 +543,9 @@ class LedgerRepository @Inject constructor(
                 sourceId = it.sourceId,
                 tagNames = splitTagNames(it.tagNames),
                 description = it.description,
-                costCents = it.costCents, costRecordId = it.costRecordId,
+                costCents = it.costCents,
                 costCategoryId = it.costCategoryId,
                 costRootCategoryId = it.costRootCategoryId,
-                paymentGroupId = it.paymentGroupId,
-                giftRecordId = it.giftRecordId,
                 deletedAt = it.deletedAt
             )
         },
@@ -555,8 +556,119 @@ class LedgerRepository @Inject constructor(
         exportedAtEpochMilli = System.currentTimeMillis(),
         currencyCode = LedgerCurrency.DEFAULT,
         preferences = extras.preferences,
-        virtualBooks = extras.virtualBooks
+        virtualBooks = extras.virtualBooks,
+        linkGroups = recordLinkDao.allGroups().map {
+            com.zwz.offlineledger.backup.dto.BackupLinkGroup(
+                it.id, it.groupKey, it.kind, it.status, it.createdAt
+            )
+        },
+        linkMembers = recordLinkDao.allMembers().map {
+            com.zwz.offlineledger.backup.dto.BackupLinkMember(
+                it.groupId, it.recordId, it.role, it.sortOrder
+            )
+        }
     )
+
+    /**
+     * 第 198 批：把新关联记录挂到 (kind, originalId) 所在组；组不存在则创建。
+     * 单事务内调用，MUST NOT 自己开 withTransaction。
+     * 写入前按注册表校验基数，超限抛异常让整个事务回滚。
+     */
+    private suspend fun attachToLinkGroup(
+        kind: String, originalId: Long, originalRole: String,
+        newId: Long, newRole: String
+    ) {
+        val existing = recordLinkDao.groupsOfRecord(originalId).firstOrNull { it.kind == kind }
+        val gid = existing?.groupId ?: recordLinkDao.insertGroup(
+            RecordLinkGroupEntity(
+                groupKey = java.util.UUID.randomUUID().toString(),
+                kind = kind, status = RecordLinkRegistry.STATUS_OPEN,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        if (existing == null) {
+            recordLinkDao.insertMembers(
+                listOf(RecordLinkMemberEntity(gid, originalId, originalRole, 0))
+            )
+        }
+        val counts = recordLinkDao.allMembers().filter { it.groupId == gid }
+            .groupingBy { it.role }.eachCount().toMutableMap()
+        counts[newRole] = (counts[newRole] ?: 0) + 1
+        RecordLinkRegistry.validate(kind, counts)?.let { throw IllegalStateException(it) }
+        val next = recordLinkDao.allMembers().count { it.groupId == gid }
+        recordLinkDao.insertMembers(
+            listOf(RecordLinkMemberEntity(gid, newId, newRole, next))
+        )
+    }
+
+    /**
+     * 第 198 批：人工把一条取回行关联到一条买入行（INVESTMENT_LOT）。
+     * 买入行已有组则复用（支持一对多）；没有则新建并把买入行置为 BUY。
+     * 单事务、基数按注册表校验；MUST NOT 参与本金推算或余额重算。
+     */
+    suspend fun attachInvestmentLot(exitRecordId: Long, buyRecordId: Long): Long? = db.withTransaction {
+        val R = RecordLinkRegistry
+        val exit = recordDao.byId(exitRecordId) ?: return@withTransaction null
+        val buy = recordDao.byId(buyRecordId) ?: return@withTransaction null
+        val investIds = accountDao.all().filter { it.type == AccountType.INVESTMENT }.map { it.id }.toSet()
+        // 买入行 MUST 是资金→投资账户；取回行 MUST 是投资账户→资金，且同账户。
+        if (buy.toAccountId == null || buy.toAccountId !in investIds) return@withTransaction null
+        if (exit.fromAccountId != buy.toAccountId) return@withTransaction null
+        if (buy.localDate > exit.localDate ||
+            (buy.localDate == exit.localDate && buy.timestamp >= exit.timestamp))
+            return@withTransaction null
+        val existing = recordLinkDao.groupsOfRecord(buyRecordId)
+            .firstOrNull { it.kind == R.INVESTMENT_LOT }
+        val gid = existing?.groupId ?: recordLinkDao.insertGroup(
+            RecordLinkGroupEntity(
+                groupKey = java.util.UUID.randomUUID().toString(), kind = R.INVESTMENT_LOT,
+                status = R.STATUS_OPEN, createdAt = System.currentTimeMillis()
+            )
+        )
+        if (existing == null) {
+            recordLinkDao.insertMembers(
+                listOf(RecordLinkMemberEntity(gid, buyRecordId, R.ROLE_BUY, 0))
+            )
+        }
+        val counts = recordLinkDao.allMembers().filter { it.groupId == gid }
+            .groupingBy { it.role }.eachCount().toMutableMap()
+        counts[R.ROLE_EXIT] = (counts[R.ROLE_EXIT] ?: 0) + 1
+        R.validate(R.INVESTMENT_LOT, counts)?.let { throw IllegalStateException(it) }
+        val next = recordLinkDao.allMembers().count { it.groupId == gid }
+        recordLinkDao.insertMembers(
+            listOf(RecordLinkMemberEntity(gid, exitRecordId, R.ROLE_EXIT, next))
+        )
+        gid
+    }
+
+    /** 第 198 批：标记 / 取消「完全取回」，只改组 status，不动任何流水。 */
+    suspend fun setInvestmentLotClosed(groupId: Long, closed: Boolean) = db.withTransaction {
+        recordLinkDao.setStatus(
+            groupId, if (closed) RecordLinkRegistry.STATUS_CLOSED else RecordLinkRegistry.STATUS_OPEN
+        )
+    }
+
+    /** 第 198 批：同笔支付两条一起建组（恰好 2 条 SPLIT_MEMBER）。 */
+    private suspend fun createPaymentSplitGroup(firstId: Long, secondId: Long) {
+        val gid = recordLinkDao.insertGroup(
+            RecordLinkGroupEntity(
+                groupKey = java.util.UUID.randomUUID().toString(),
+                kind = RecordLinkRegistry.PAYMENT_SPLIT,
+                status = RecordLinkRegistry.STATUS_OPEN,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        RecordLinkRegistry.validate(
+            RecordLinkRegistry.PAYMENT_SPLIT,
+            mapOf(RecordLinkRegistry.ROLE_SPLIT_MEMBER to 2)
+        )?.let { throw IllegalStateException(it) }
+        recordLinkDao.insertMembers(
+            listOf(
+                RecordLinkMemberEntity(gid, firstId, RecordLinkRegistry.ROLE_SPLIT_MEMBER, 0),
+                RecordLinkMemberEntity(gid, secondId, RecordLinkRegistry.ROLE_SPLIT_MEMBER, 1)
+            )
+        )
+    }
 
     /**
      * 全量替换的覆盖导入。
@@ -581,6 +693,8 @@ class LedgerRepository @Inject constructor(
         handle.execSQL("UPDATE categories SET parentId = NULL")
 
         recordDao.clear()
+        recordLinkDao.clearMembers()
+        recordLinkDao.clearGroups()
         trashDao.clear()
         adjustmentDao.clear()
         templateDao.clear()
@@ -636,6 +750,18 @@ class LedgerRepository @Inject constructor(
                     )
                 )
             }
+        }
+        // 第 198 批：统一关联层随备份还原；旧备份缺键为空列表，
+        // 旧 5 列由 FullCsvPlanner / 加密备份转换器补齐成组与成员。
+        file.payload.linkGroups.forEach { g ->
+            recordLinkDao.insertGroup(
+                RecordLinkGroupEntity(g.id, g.groupKey, g.kind, g.status, g.createdAt)
+            )
+        }
+        file.payload.linkMembers.forEach { m ->
+            recordLinkDao.insertMembers(
+                listOf(RecordLinkMemberEntity(m.groupId, m.recordId, m.role, m.sortOrder))
+            )
         }
         file.payload.trash.forEach {
             trashDao.insert(
@@ -1151,11 +1277,14 @@ class LedgerRepository @Inject constructor(
             // 展示层扣退款会让结余凭空增加（既有 SETTLEMENT 聚合 SQL 自带
             // excludeFromStats = 0，继承后自动过滤，账本自洽）。
             excludeFromStats = original.excludeFromStats,
-            linkedRecordId = originalId,
             currencyCode = original.currencyCode,
             counterparty = original.counterparty
         )
         val id = recordDao.insert(withResolvedRoot(entity))
+        attachToLinkGroup(
+            RecordLinkRegistry.SETTLEMENT_ORIGINAL, originalId,
+            RecordLinkRegistry.ROLE_ORIGINAL, id, RecordLinkRegistry.ROLE_SETTLEMENT
+        )
         rebuildAllBalancesInternal()
         id
     }
@@ -1202,12 +1331,15 @@ class LedgerRepository @Inject constructor(
             description = description,
             currencyCode = original.currencyCode,
             costCents = original.amountCents,
-            costRecordId = originalId,
             costCategoryId = original.categoryId,
             costRootCategoryId = original.rootCategoryId
         )
         val id = recordDao.insert(withResolvedRoot(entity))
         bindTags(id, tagNames)
+        attachToLinkGroup(
+            RecordLinkRegistry.PRIZE_RETURN, originalId,
+            RecordLinkRegistry.ROLE_ORIGINAL, id, RecordLinkRegistry.ROLE_PRIZE_INCOME
+        )
         rebuildAllBalancesInternal()
         id
     }
@@ -1221,7 +1353,7 @@ class LedgerRepository @Inject constructor(
      * 本方法 MUST NOT 生成 SETTLEMENT、MUST NOT 写 costCents 四列、
      * MUST NOT 改动原支出、MUST NOT 设「累计 ≤ 原金额」上界。
      *
-     * 只写独立关联列 giftRecordId（返红包 INCOME → 原成本支出），
+     * 只写统一关联表的一条 GIFT_REBATE 成员（返红包 INCOME → 原成本支出），
      * costCents 恒 null 使 costTotalsForCurrency 的 IS NOT NULL 过滤自动跳过，
      * 因此原支出金额一分不减，统计支出 = 原价之和。
      * 单事务内插恰好一条流水，末尾重算余额；任一校验失败整体回滚。
@@ -1261,11 +1393,14 @@ class LedgerRepository @Inject constructor(
             note = note,
             counterparty = counterparty,
             description = description,
-            currencyCode = original.currencyCode,
-            giftRecordId = originalId
+            currencyCode = original.currencyCode
         )
         val id = recordDao.insert(withResolvedRoot(entity))
         bindTags(id, tagNames)
+        attachToLinkGroup(
+            RecordLinkRegistry.GIFT_REBATE, originalId,
+            RecordLinkRegistry.ROLE_ORIGINAL, id, RecordLinkRegistry.ROLE_GIFT_INCOME
+        )
         rebuildAllBalancesInternal()
         id
     }
@@ -1278,7 +1413,7 @@ class LedgerRepository @Inject constructor(
      * 金额之和 = 原价，故统计 / 余额 / 分类占比零改动即自洽。
      *
      * 单事务：walletUsed = min(当前余额, 原价)（WalletOffsetMath 纯 JVM 护栏），
-     * 100% 时只插 1 条，混合时插 2 条共享 paymentGroupId；
+     * 100% 时只插 1 条，混合时插 2 条并建 PAYMENT_SPLIT 关联组；
      * 任一校验失败整体回滚，末尾重算余额。
      */
     suspend fun recordWalletOffset(
@@ -1302,7 +1437,6 @@ class LedgerRepository @Inject constructor(
         if (wallet.type != AccountType.PREPAID) return@withTransaction null
         if (wallet.currencyCode != actual.currencyCode) return@withTransaction null
         val ld = LedgerClock.fromEpochMilli(atEpochMilli)
-        val groupId = if (split.needsTwoRecords) java.util.UUID.randomUUID().toString() else null
         fun base(amountCents: Long, fromAccountId: Long) = RecordEntity(
             type = RecordType.EXPENSE,
             amountCents = amountCents,
@@ -1315,8 +1449,7 @@ class LedgerRepository @Inject constructor(
             note = note,
             counterparty = counterparty,
             description = description,
-            currencyCode = actual.currencyCode,
-            paymentGroupId = groupId
+            currencyCode = actual.currencyCode
         )
         val walletId = recordDao.insert(
             withResolvedRoot(base(split.walletCents, walletAccountId))
@@ -1327,6 +1460,7 @@ class LedgerRepository @Inject constructor(
                 withResolvedRoot(base(split.actualCents, actualAccountId))
             )
             bindTags(actualId, tagNames)
+            createPaymentSplitGroup(walletId, actualId)
         }
         rebuildAllBalancesInternal()
         walletId
@@ -1537,9 +1671,6 @@ class LedgerRepository @Inject constructor(
         /** 第 186 批：购买方向（活期→投资账户）的行下标；其余为到期 / 清仓方向。 */
         investmentBuyIndexes: Set<Int> = emptySet(),
         /** 第 188 批：到期行下标 → 买入行下标；导入预览人工确认后才传，MUST NOT 自动挑。 */
-        investmentLinkRowIndexes: Map<Int, Int> = emptyMap(),
-        /** 第 189 批：到期行下标 → 全库已存在的买入记录 id（跨批次关联，仅展示用）。 */
-        investmentLinkRecordIds: Map<Int, Long> = emptyMap(),
         /** 第 195 批：预览里人工标「最终结算」的行下标；重算时强制判为结算行。 */
         investmentFinalSettlementIndexes: Set<Int> = emptySet()
     ): CsvImportOutcome = db.withTransaction {
@@ -1644,19 +1775,6 @@ class LedgerRepository @Inject constructor(
             )
             newIds[index] = recordDao.insert(withResolvedRoot(entity))
             written++
-        }
-        // 第 188 批：显式 id 互链回写，MUST NOT 用日期窗口 / 相邻位置补配。
-        investmentLinkRowIndexes.forEach { (exitIdx, buyIdx) ->
-            val exitId = newIds[exitIdx]
-            val buyId = newIds[buyIdx]
-            if (exitId != null && buyId != null) {
-                recordDao.updateLinkedInvestmentId(exitId, buyId)
-            }
-        }
-        // 第 189 批：买入行不在本批次时，直接按已存在记录 id 互链。
-        investmentLinkRecordIds.forEach { (exitIdx, buyId) ->
-            val exitId = newIds[exitIdx] ?: return@forEach
-            recordDao.updateLinkedInvestmentId(exitId, buyId)
         }
         // 第 195 批：每次导入末尾自动重算该账户成本池（幂等）。早期批次因买入行
         // 还没导入仍是「暂定无损益」，等更旧年份文件导完自动收敛，无需人工干预。
@@ -2138,19 +2256,14 @@ class LedgerRepository @Inject constructor(
                 "localDate" to r.localDate.toString(),
                 "yearMonth" to r.yearMonth.toString(),
                 "excludeFromStats" to b(r.excludeFromStats),
-                "linkedRowKey" to (r.linkedRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
                 "discountCents" to n(r.discountCents),
                 "feeCents" to n(r.feeCents),
                 "currencyCode" to r.currencyCode,
                 "tagKeys" to tagsForRecord,
                 "costCents" to n(r.costCents),
-                "costRowKey" to (r.costRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
                 "costCategoryKey" to categoryKey(r.costCategoryId),
                 "costRootKey" to categoryKey(r.costRootCategoryId ?: r.costCategoryId),
-                "paymentGroupId" to s(r.paymentGroupId),
-                "giftRowKey" to (r.giftRecordId?.toString()?.takeIf { it in recordKeys } ?: ""),
-                "principalCents" to n(r.principalCents),
-                "linkedInvestmentRowKey" to (r.linkedInvestmentId?.toString()?.takeIf { it in recordKeys } ?: "")
+                "principalCents" to n(r.principalCents)
             )
         }
         val budgetRows = budgets.map { x ->

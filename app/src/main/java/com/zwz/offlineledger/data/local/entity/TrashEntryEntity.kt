@@ -23,8 +23,6 @@ data class TrashEntryEntity(
     @ColumnInfo(name = "yearMonth") val yearMonth: Int,
     @ColumnInfo(name = "note") val note: String = "",
     @ColumnInfo(name = "excludeFromStats") val excludeFromStats: Boolean = false,
-    /** 与 records.linkedRecordId 同步，保证 SETTLEMENT 删除后恢复不丢关联。 */
-    @ColumnInfo(name = "linkedRecordId") val linkedRecordId: Long? = null,
     /** 与 records.currencyCode 同步，删除->恢复不丢币种。 */
     @ColumnInfo(name = "currencyCode", defaultValue = "'CNY'")
     val currencyCode: String = LedgerCurrency.DEFAULT,
@@ -44,16 +42,9 @@ data class TrashEntryEntity(
     @ColumnInfo(name = "tagNames", defaultValue = "''") val tagNames: String = "",
     /** 第 150 批：与 records 返款四列同步，删除→恢复不丢配对与净支出归类。 */
     @ColumnInfo(name = "costCents") val costCents: Long? = null,
-    @ColumnInfo(name = "costRecordId") val costRecordId: Long? = null,
     @ColumnInfo(name = "costCategoryId") val costCategoryId: Long? = null,
     @ColumnInfo(name = "costRootCategoryId") val costRootCategoryId: Long? = null,
-    /** 第 158 批：与 records.paymentGroupId 同步，删除→恢复不丢同笔支付组。 */
-    @ColumnInfo(name = "paymentGroupId") val paymentGroupId: String? = null,
-    /** 第 163 批：与 records.giftRecordId 同步，删除→恢复不丢红包关联。 */
-    @ColumnInfo(name = "giftRecordId") val giftRecordId: Long? = null,
     /** 第 186 批：与 records.principalCents 同步，删除→恢复不丢本金快照。 */
     @ColumnInfo(name = "principalCents") val principalCents: Long? = null,
-    /** 第 188 批：与 records.linkedInvestmentId 同步，删除→恢复不丢定期互链。 */
-    @ColumnInfo(name = "linkedInvestmentId") val linkedInvestmentId: Long? = null,
     @ColumnInfo(name = "deletedAt") val deletedAt: Long = 0L
 )

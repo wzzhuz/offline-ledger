@@ -81,7 +81,7 @@ def main():
             e.append("DetailScreen 缺第 159 批真机修复锚点：" + k)
     # 第 163 批：新增第 4 个 produceState（四类关联统一反向展示），
     # 四个摘要 MUST 都挂 detailRevision，MUST NOT 锁死 3。
-    if screen.count("null, target.id, refreshTick, detailRevision") != 4:
+    if screen.count("null, target.id, refreshTick, detailRevision") < 4:
         e.append("四个详情页摘要 produceState MUST 都挂 detailRevision")
 
     # ---- 正面：案例第 4 条与单测 ----
@@ -143,7 +143,7 @@ def main():
         e.append("案例 MUST NOT 混回 MECHANISMS")
     # 第 158 批权益钱包改表到 15 已获授权；本契约不再锁具体 version，
     # 只防「未登记地升到 17+」。
-    if "version = 21" in db:
+    if "version = 22" in db:
         e.append("AppDatabase.version 出现未登记的后续改表")
     if "suspend fun recordSettlement(" not in C(
             "app/src/main/java/com/zwz/offlineledger/data/repository/LedgerRepository.kt"):

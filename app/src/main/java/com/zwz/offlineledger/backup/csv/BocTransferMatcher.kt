@@ -55,20 +55,25 @@ object BocTransferMatcher {
         Long.MAX_VALUE
     }
 
-    /** 只吃 BOC 的普通收支，排除已带关联列（退款 / 成本 / 权益 / 返红包）的记录。 */
-    private fun eligible(r: RecordEntity): Boolean =
+    /**
+     * 第 198 批：只吃 BOC 的普通收支，排除统一关联表里的成员
+     * （退款 / 成本 / 权益 / 返红包 / 投资组）；主表零关联列后 MUST 由调用方传入。
+     */
+    private fun eligible(r: RecordEntity, linkedRecordIds: Set<Long>): Boolean =
         r.importSource == "BOC" &&
             (r.type == RecordType.EXPENSE || r.type == RecordType.INCOME) &&
-            r.linkedRecordId == null && r.costRecordId == null &&
-            r.giftRecordId == null && r.paymentGroupId == null
+            r.id !in linkedRecordIds
 
     /**
      * 扫描全库，可重跑：已是 TRANSFER 的自然不进 pool，trash 里的不传进来。
      * MUST NOT 按导入批次 / 文件名找对 —— 分开导时两侧可能在不同年份的不同文件里。
      */
-    fun scan(records: List<RecordEntity>, accounts: List<AccountEntity>): BocTransferScan {
+    fun scan(
+        records: List<RecordEntity>, accounts: List<AccountEntity>,
+        linkedRecordIds: Set<Long> = emptySet()
+    ): BocTransferScan {
         val accById = accounts.associateBy { it.id }
-        val pool = records.filter { eligible(it) }
+        val pool = records.filter { eligible(it, linkedRecordIds) }
         val expenses = pool.filter { it.type == RecordType.EXPENSE && it.fromAccountId != null }
         val incomes = pool.filter { it.type == RecordType.INCOME && it.toAccountId != null }
         val byAmount = incomes.groupBy { it.amountCents }

@@ -34,6 +34,8 @@ WRITE_METHODS = [
     'importBocStatement', 'pairBocTransfers',
     # 第 195 批：账户级成本池重算（单事务、单列回写）
     'rebuildInvestmentPrincipals',
+    # 第 198 批：统一记录关联层写路径（单事务）
+    'attachInvestmentLot', 'setInvestmentLotClosed',
     # 第 22 批 Firefly III 迁移
     'importFirefly',
     # 阶段 7

@@ -127,7 +127,7 @@ jobs:
           python3 scripts/check_settings_tag_ia.py
           python3 scripts/check_backup_folder_shortcut.py
           python3 scripts/check_version_single_source.py
-          python3 scripts/check_investment.py
+          python3 scripts/check_investment.py scripts/check_record_links.py
           python3 scripts/check_static_contract_hygiene.py
           python3 scripts/check_import_result_feedback.py
           python3 scripts/check_boc_duplicate_direction.py
@@ -439,7 +439,15 @@ jobs:
             echo "**安装提示**"
             # 改表版本（第 158 批 DB 14→15、第 163 批 DB 15→16）
             # MUST NOT 沿用「可直接覆盖安装」，否则使用者覆盖后开库失败才看到。
-            if [ "$TAG" = "v0.2.176" ]; then
+            if [ "$TAG" = "v0.2.177" ]; then
+              # 第 198 批：DB 20→21，Migrations.ALL 仍空 → 覆盖安装会开库失败，MUST 卸载重装。
+              echo "- ⚠️ DB 20→21：覆盖安装 v0.2.176 会开库失败，MUST 卸载重装；装前先导出全量 CSV 包 + 加密备份各一份并传出手机（卸载会清掉）"
+              echo "- 升级步骤：v0.2.176 导出双份 → 传出手机 → 卸载 → 安装 v0.2.177 → 选「从全量 CSV 包重建」或「导入加密备份」（导入器自动把旧 5 个关联列转成关联组，不用手工改 CSV）→ 逐类抽查一条旧数据（报销冲减 / 中奖返款 / 返红包 / 同笔支付 / 定期），确认月度结余与趋势逐分一致"
+              echo "- 关联层收编：主表 5 个关联列全删，改 record_link_groups / record_link_members 两表 + kind 注册表；后续新增关联只改关联表，不动主表"
+              echo "- 新增能力：详情页可对投资流水手动「关联买入」（只列时间更早 / 同投资账户 / 未标记完全取回的记录），组卡展示累计投入 / 累计到账 / 已实现收益 / 持有天数 / 简化年化（首笔买入至末笔取回）"
+              echo "- 「标记完全取回」后该买入行不再出现在关联候选；关联仅供查看，本金仍由成本池重算，不影响余额与统计"
+              echo "- 新版导出的备份 / CSV 包旧版拒绝读并给可读提示；失败可装回 v0.2.176 用留存的旧格式备份恢复"
+            elif [ "$TAG" = "v0.2.176" ]; then
               # 第 197 批：零改表，可直接覆盖安装 v0.2.175。
               echo "- 零改表：可直接覆盖安装 v0.2.175，数据不丢（装前仍建议导出加密备份）"
               echo "- 修复支付宝一屏多项优惠（碰一下立减 + 到店支付红包）自动落库失败：优惠按行收齐、整数分合计后再校验原价 = 实付 + 优惠"

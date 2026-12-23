@@ -33,7 +33,11 @@ object BackupSchema {
     // 自定义账户图标 PNG 不进本 DTO，走同目录可选的明文 .icons.zip 伴随包。
     // 第 186 批：BackupAccount.settlementTail4 / BackupRecord.principalCents（均带默认值），
     // CURRENT 升 14；MIN_SUPPORTED 仍为 1，v13 及更早备份缺键按 null 兼容（gain=0）。
-    const val CURRENT: Int = 14
+    // 第 198 批：主表 5 个关联列收编成 linkGroups / linkMembers，CURRENT 升 15；
+    // MIN_SUPPORTED 仍为 1，v14 及更早备份缺键按空列表兼容，
+    // 旧 5 列由 FullCsvPlanner / 加密备份转换器补齐成组与成员。
+    // 版本守卫：旧版读 v15 备份会得到「备份版本高于当前应用」可读提示。
+    const val CURRENT: Int = 15
     const val MIN_SUPPORTED: Int = 1
 }
 

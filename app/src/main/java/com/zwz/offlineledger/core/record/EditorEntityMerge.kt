@@ -13,7 +13,7 @@ import com.zwz.offlineledger.data.model.RecordType
  * `paymentGroupId`（权益合成三段消失）、`giftRecordId`（返红包关联消失）、
  * `currencyCode`（非 CNY 被重置成 CNY）。
  *
- * 本对象刻意只收 20 个可编辑字段（第 188 批加 linkedInvestmentId），MUST NOT 把 8 列关联塞进
+ * 本对象刻意只收可编辑字段（第 198 批起主表零关联列），MUST NOT 把关联塞进
  * [EditablePatch] 或 `EditorState` 逐个回填 —— 每加一列要改三处，
  * 正是第 128 批修完来源两列后仍漏掉关联列的根因。
  * `applyEditable` 内部用 `existing.copy(...)`，8 列由原实体原样带入；
@@ -26,7 +26,7 @@ object EditorEntityMerge {
     /**
      * 编辑态唯一出口。MUST 以库里读回的 [existing] 为底，
      * MUST NOT 在此全新构造 `RecordEntity(...)`。
-     * 8 列关联刻意不出现：existing.copy 未列出的列自动保留。
+     * 关联刻意不出现（在统一关联表里）：existing.copy 未列出的列自动保留。
      */
     fun applyEditable(existing: RecordEntity, patch: EditablePatch): RecordEntity = existing.copy(
         id = patch.id,
@@ -47,11 +47,9 @@ object EditorEntityMerge {
         feeCents = patch.feeCents,
         importSource = patch.importSource,
         sourceId = patch.sourceId,
-        principalCents = patch.principalCents,
-        linkedInvestmentId = patch.linkedInvestmentId
-        // 第 164 批：linkedRecordId / currencyCode / costCents / costRecordId /
-        // costCategoryId / costRootCategoryId / paymentGroupId / giftRecordId
-        // MUST NOT 出现在这里，由 existing 原样带入。
+        principalCents = patch.principalCents
+        // 第 198 批：关联一律走统一关联表，主表零关联列；
+        // existing.copy 未列出的其余列（成本四列 / currencyCode 等）原样带入。
     )
 
     /** 新建态：没有原实体，仍走 RecordEntity(...) 构造，语义与旧实现一致。 */
@@ -74,14 +72,13 @@ object EditorEntityMerge {
         feeCents = patch.feeCents,
         importSource = patch.importSource,
         sourceId = patch.sourceId,
-        principalCents = patch.principalCents,
-        linkedInvestmentId = patch.linkedInvestmentId
+        principalCents = patch.principalCents
     )
 }
 
 /**
- * 第 164 批：编辑表单能改的 20 个字段（第 188 批加 linkedInvestmentId）。
- * MUST NOT 含 8 列关联（见 [EditorEntityMerge] 注释）。
+ * 第 164 批：编辑表单能改的字段（第 198 批起主表零关联列）。
+ * MUST NOT 含关联（见 [EditorEntityMerge] 注释）。
  * `importSource` / `sourceId` 是第 128 批已修的两列，仍属可编辑字段。
  */
 data class EditablePatch(
@@ -104,7 +101,5 @@ data class EditablePatch(
     val importSource: String?,
     val sourceId: String?,
     /** 第 186 批：仅 INVESTMENT 的本金快照，带默认值兼容旧构造点。 */
-    val principalCents: Long? = null,
-    /** 第 188 批：定期到期行 → 买入行 id，带默认值兼容旧构造点。 */
-    val linkedInvestmentId: Long? = null
+    val principalCents: Long? = null
 )

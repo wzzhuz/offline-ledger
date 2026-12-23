@@ -156,11 +156,16 @@ fun RecordDetailHost(
         ) {
             value = if (canSettle) vm.walletOffsetSummary(target.id) else null
         }
-        // 第 163 批：四类关联统一反向展示；纯只读，与三种既有摘要并列独立。
-        val investmentExits by produceState<List<com.zwz.offlineledger.data.local.dao.InvestmentExitRow>>(
+        // 第 198 批：INVESTMENT_LOT 组汇总卡（累计投入 / 到账 / 收益 / 简化年化）。
+        val investmentLot by produceState<InvestmentLotSummary?>(
+            null, target.id, refreshTick, detailRevision
+        ) {
+            value = vm.investmentLotSummary(target.id)
+        }
+        val linkCandidates by produceState<List<com.zwz.offlineledger.data.local.dao.LinkBuyCandidateRow>>(
             emptyList(), target.id, refreshTick, detailRevision
         ) {
-            value = vm.investmentExitsFor(target.id)
+            value = vm.linkBuyCandidates(target.id)
         }
         val relatedRecord by produceState<RelatedRecordSummary?>(
             null, target.id, refreshTick, detailRevision
@@ -188,7 +193,15 @@ fun RecordDetailHost(
             prizeReturn = prizeReturnSummary,
             walletOffset = walletOffsetSummary,
             relatedRecords = relatedRecord,
-            investmentExits = investmentExits,
+            investmentLot = investmentLot,
+            linkCandidates = linkCandidates,
+            onAttachLot = { buyId -> scope.launch {
+                vm.attachInvestmentLot(target.id, buyId)
+                detailRevision++
+            } },
+            onCloseLot = { scope.launch {
+                vm.setInvestmentLotClosed(investmentLot!!.groupId, true)
+            } },
             onGiftRebate = if (canSettle) {
                 {
                     // 第 159 批口径：全屏页盖在详情页之上，MUST NOT 让详情页让位。

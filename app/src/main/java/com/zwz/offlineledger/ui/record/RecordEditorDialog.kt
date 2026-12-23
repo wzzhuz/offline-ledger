@@ -570,38 +570,13 @@ private fun InvestmentSettleSheet(
             color = LedgerColors.Neutral
         )
         if (state.settleInvestment) {
-            var linkMenu by remember { mutableStateOf(false) }
-            Box {
-                TextButton(onClick = { linkMenu = true }) {
-                    Text(
-                        if (state.linkedInvestmentId == null)
-                            "关联买入：不关联（股票账户级）"
-                        else "关联买入：#" + state.linkedInvestmentId
-                    )
-                }
-                DropdownMenu(expanded = linkMenu, onDismissRequest = { linkMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("不关联（本金取账户当前投入）") },
-                        onClick = { vm.selectLinkedInvestment(null); linkMenu = false }
-                    )
-                    state.investmentBuyCandidates.forEach { c ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(c.localDate.toString() + " · " +
-                                    Cents(c.amountCents).toYuanString() + " 元")
-                            },
-                            onClick = { vm.selectLinkedInvestment(c.id); linkMenu = false }
-                        )
-                    }
-                }
-            }
-            if (state.linkedInvestmentId != null) {
-                Text(
-                    text = "已关联买入行：结算本金取该笔本金，与账户其它投入互不影响",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LedgerColors.Neutral
-                )
-            }
+                    // 第 198 批：关联仅供查看这笔定期，本金由成本池重算，
+            // 关联不影响余额与统计；关联入口在详情页。
+            Text(
+                text = "关联仅供查看这笔定期，本金由成本池重算，关联不影响余额与统计",
+                style = MaterialTheme.typography.labelSmall,
+                color = LedgerColors.Neutral
+            )
             val a = try {
                 Cents.fromYuan(state.amountExpr.trim()).value
             } catch (e: IllegalArgumentException) { 0L }
