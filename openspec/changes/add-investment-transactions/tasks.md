@@ -200,3 +200,14 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.175-release-d3e8aaf7.apk`；SHA256 `9efb61f829f49179538bfe5c537e01838566a7a0a1f1c3c29e5a2838ba1e9df3`。
 - 数值验证（与 InvestmentPool.recompute 等价独立复现）：① 使用者实际数据（买入 100000+400000、取回 100130.83+400523.33）→ 净收益 **+654.16**、期末池 0、结算行本金 399869.17；② 取回>买入分批取回 → +1000、期末池 0；③ 倒序中间态只有取回行 → 收益 0、期末池 0、提示未导全，无假收益；④ 人工标最终结算的真实亏损 −8000 仍可入账。
 - 真机待验：装 v0.2.175 后点一次 设置 → 重算投资本金（无需恢复备份重导），看统计页「含投资损益」是否为正、投资账户余额归零；重复点重算结果稳定。
+
+## 第 197 批留痕（v0.2.176，零改表，支付宝多项优惠按分合计）
+
+- 使用者实查：青谷一屏「碰一下立减 -0.10」+「到店支付红包 -0.20」，订单金额 14.00 / 实付 -13.70 自动落库失败。根因是 `TextIntakeInspector.parseAlipay` 只取第一条优惠词后的第一个金额，-0.10 去校验 `14.00 = 13.70 + 0.10` 失败，触发「优惠算术未通过」降级草稿。
+- 方案（使用者确认「直接实施，出包推坚果云」）：修 bug，不建 change。状态锚点后全部优惠词行收进同一优惠块，金额行按索引去重、窗口仍 4 行且只认负号独立两位小数金额行，整数分求和后 `discountYuan` / `discountCents` / 算术护栏同口径；多项给只读警告，不进 `missing`。金额正则 / 主金额锚点 / 页面特征 / 算术恒等式 / `ExtraAmountRules` / 覆盖层 / 微信分支一律未放宽。
+- 落地：`TextIntakeInspector` 改为 `findFirstDiscountMoneyIndex` 收集 + `centsToYuanText(partCents.sum())`；`TextIntakeInspectorTest` 补 3 场景（真机多项 / 缺金额行反面 / 单优惠文本不变）；`check_text_intake.py` 加正反面锚点；版本 v0.2.176 与 release body 同步；`project.md` / 真机验收清单 / 规则生成提示词登记第 197 批。
+- 实现提交 `6a2b6d9300c255ea42eceff8afd006b626b4393a`；`编译与校验` run `51214293723` success（静态契约 / 纯 JVM 单测 / Debug / Release lintVital / 签名核对 / 制品上传）。
+- 发版 run `51215514235` 全步骤 success，含「上传到坚果云」；指标制品 `offline-ledger-metrics-v0.2.176-p-m-nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.176-release-6a2b6d93.apk`；SHA256 `8f2af2eed239b95d2a8c563233d2727e578f40041eaa8f4384a25858cea17b7d`（Release notes 校验信息，沙盒下载 release-assets 被 403 拦截未独立复算，不编造）。
+- 数值验证（与 parseAlipay 等价的独立 Python 复现 4 组）：① 真机多项 → 1370 分 / 原价 14.00 / 优惠 -0.30（30 分）/ ready=true；② 单优惠 → 1560 / 15.90 / -0.30（30 分）；③ 无优惠 → 1200 分 / 优惠留空；④ 删掉 -0.20 行 → ready=false、discountCents=null、提示「优惠算术未通过」。恒等式 `14.00 = 13.70 + 0.30（0.10 + 0.20）`。
+- 真机待验：装 v0.2.176 后分享该青谷原文，应直接「已记账 13.70 元」、原价 14.00 / 优惠 0.30 三处一致；单优惠与无优惠老样本零回归；删一项优惠行仍降级草稿不猜值。CI 全绿不替代真机观感。
