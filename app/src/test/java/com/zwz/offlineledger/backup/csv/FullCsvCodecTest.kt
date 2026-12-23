@@ -29,7 +29,7 @@ class FullCsvCodecTest {
         val bytes = FullCsvCodec.encode(tables(note), 1764750136000L)
         val pkg = FullCsvCodec.decode(bytes)
         assertEquals(FullCsvCodec.FORMAT, pkg.manifest["format"])
-        assertEquals("1", pkg.manifest["version"])
+        assertEquals(FullCsvCodec.VERSION.toString(), pkg.manifest["version"])
         assertEquals(1764750136000L, pkg.exportedAt)
         assertTrue(pkg.notIncluded.contains("rules"))
         assertEquals(

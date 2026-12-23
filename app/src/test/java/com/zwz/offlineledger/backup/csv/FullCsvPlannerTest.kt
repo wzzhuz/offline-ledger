@@ -7,12 +7,57 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** 第 142 批：稳定名行 -> BackupFile 的连续 id 与引用映射。 */
 class FullCsvPlannerTest {
 
     private fun row(vararg pairs: Pair<String, String>): Map<String, String> =
         mapOf(*pairs)
+
+    /**
+     * 第 198 批：构造 VERSION=1 旧包（records 表头含旧 5 个关联列、无关联网段），
+     * 让 FullCsvPlanner.buildLinks 走「旧格式一次性转换」分支，真测迁移通道。
+     */
+    private fun legacyEncode(
+        tables: Map<String, List<Map<String, String>>>, exportedAt: Long
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            val mf = buildString {
+                append("format=").append(FullCsvCodec.FORMAT).append('\n')
+                append("version=1\n")
+                append("exportedAt=").append(exportedAt).append('\n')
+                FullCsvCodec.SCHEMAS.keys.forEach { t ->
+                    if (t != FullCsvCodec.LINK_GROUPS && t != FullCsvCodec.LINK_MEMBERS)
+                        append(t).append('=').append(tables[t]?.size ?: 0).append('\n')
+                }
+                append("icons=0\n")
+                append("notIncluded=").append(FullCsvCodec.NOT_INCLUDED).append('\n')
+            }
+            zip.putNextEntry(ZipEntry(FullCsvCodec.MANIFEST))
+            zip.write(mf.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            FullCsvCodec.SCHEMAS.forEach { (name, header) ->
+                if (name == FullCsvCodec.LINK_GROUPS ||
+                    name == FullCsvCodec.LINK_MEMBERS) return@forEach
+                val h = if (name == FullCsvCodec.RECORDS) header + listOf(
+                    "linkedRowKey", "costRowKey", "paymentGroupId",
+                    "giftRowKey", "linkedInvestmentRowKey"
+                ) else header
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(FullCsvCodec.encodeTable(h, tables[name] ?: emptyList()))
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun legacyPackage(
+        tables: Map<String, List<Map<String, String>>>
+    ): FullCsvPackage = FullCsvCodec.decode(legacyEncode(tables, 1764750136000L))
 
     private fun samplePackage(): FullCsvPackage {
         val tables = mapOf(
@@ -90,7 +135,7 @@ class FullCsvPlannerTest {
                 row("pattern" to "中移动金融科技有限公司", "shortName" to "移动")
             )
         )
-        return FullCsvCodec.decode(FullCsvCodec.encode(tables, 1764750136000L))
+        return legacyPackage(tables)
     }
 
     @Test
@@ -179,9 +224,7 @@ class FullCsvPlannerTest {
                 )
             )
         )
-        val file = FullCsvPlanner.toBackupFile(
-            FullCsvCodec.decode(FullCsvCodec.encode(tables, 123L))
-        )
+        val file = FullCsvPlanner.toBackupFile(legacyPackage(tables))
         val prize = file.payload.records.first { it.type == "INCOME" }
         assertEquals(1000L, prize.costCents)
         assertEquals(1L, prize.costCategoryId)
