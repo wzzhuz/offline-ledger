@@ -57,6 +57,7 @@ def main():
     # 第 176 批 polish-import-result-feedback 为当期新建（结果反馈收口，零改表）。
     # 第 186 批 add-investment-transactions 为当期新建（投资类交易与形态账户，DB 18 改表）。
     # 第 198 批 unify-record-links 为当期新建（统一记录关联层，DB 21 改表）。
+    # 第 199 批 add-investment-analysis 为当期新建（投资分析层，DB 22 改表）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
@@ -93,6 +94,8 @@ def main():
             "第 186 批当期（投资类交易与形态账户 + 含投资损益整屏切换，DB 18 改表）",
         "unify-record-links":
             "第 198 批当期（统一记录关联层 + 定期收益下钻，DB 21 改表）",
+        "add-investment-analysis":
+            "第 199 批当期（投资分析层：打结点 / 单股票 / 多口径年化 / 双线交叉验证，DB 22 改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
