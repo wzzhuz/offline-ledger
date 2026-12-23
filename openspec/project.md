@@ -5503,3 +5503,11 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 迁移清单见 `openspec/changes/unify-record-links/design.md` §7；装前 MUST 导出全量 CSV 包 + 加密备份各一份并传出手机，装回 v0.2.176 可用旧格式备份回退。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 198 批；CI 全绿不替代真机观感。
 
+### 第 199 批实测（v0.2.178，DB 21→22，投资分析层）
+
+- 使用者诉求：正常股票不会「完全转回」，要打结点手填当前剩余金额、假设全部取回收益与年化、多个打结点对比；单股票清仓金额与手续费也生成年化；两条口径相差过远只提示、不入库干扰主账本。
+- 落地：两张独立分析表 `investment_knot_points` / `security_analysis`，纯 JVM 只读引擎（简化单利与第 198 批组卡同名同公式 / CAGR / XIRR 无解降级、损益线 + 余额线双线对账、双条件阈值 100.00 元 / 1%、7 项归因）；投资账户详情下三个只读区块，4 Tab 骨架零改动。
+- 零写库红线：两表不入流水、不参与统计，验证结果纯会话派生；`StatRules` / 余额算法 / 12 条聚合 SQL / 成本池 / 关联层全部零改动。
+- 双通道：`BackupSchema.CURRENT` 16、`FullCsvCodec.VERSION` 3 加两段稳定键表头；v15 备份 / VERSION=1/2 旧包缺段按空列表兼容；29 个历史静态契约的 DB / 备份版本白名单同批同步，新增 `check_investment_analysis.py` 挂双 workflow。
+- 装前 MUST 导出全量 CSV 包 + 加密备份各一份并传出手机；`Migrations.ALL` 仍空，覆盖安装 v0.2.177 会开库失败，MUST 卸载重装。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 199 批；CI 全绿不替代真机观感。
