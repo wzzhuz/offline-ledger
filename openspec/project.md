@@ -5511,3 +5511,4 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 双通道：`BackupSchema.CURRENT` 16、`FullCsvCodec.VERSION` 3 加两段稳定键表头；v15 备份 / VERSION=1/2 旧包缺段按空列表兼容；29 个历史静态契约的 DB / 备份版本白名单同批同步，新增 `check_investment_analysis.py` 挂双 workflow。
 - 装前 MUST 导出全量 CSV 包 + 加密备份各一份并传出手机；`Migrations.ALL` 仍空，覆盖安装 v0.2.177 会开库失败，MUST 卸载重装。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 199 批；CI 全绿不替代真机观感。
+- 发版：release `51293747504` success → tag `v0.2.178` / 附件 `offline-ledger-v0.2.178-release-a7a0ccf2.apk`（3,971,140 B）/ 坚果云 `/my-apps/offline-ledger-releases/`；发版前补 `release.yml` 的 v0.2.178 安装提示分支，避免把改表版写成可覆盖安装。真机 7 项仍留白。
