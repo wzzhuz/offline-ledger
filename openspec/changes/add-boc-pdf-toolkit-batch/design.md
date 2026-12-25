@@ -154,7 +154,17 @@ r = subprocess.run(["qpdf", "--password-file=" + pwfile, "--decrypt",
 | 合并 delta 直接写进 `openspec/specs/` | ❌ 否决 | 归档时才合并，流程 §5；本 change 交付 delta |
 | 用 `py_compile` 做语法自查 | ❌ 否决 | 会落盘 pyc，卫生规范 §4 明确禁止 |
 
-## 7. 风险
+## 7. 实施期修正
+
+- 首个 commit `66153dc82b04d8dfa028c8b667b6326ec3e82564` 推送后，
+  Actions「编译与校验」`51709491364` 的静态检查步骤 FAIL。
+  本地按 `build.yml` 静态检查块全量复现 78 条，定位唯一失败：
+  `check_archive_state.py` 的 `CURRENT_ACTIVE` 是白名单制，
+  新建 change 未登记会被判「非当期活跃 change 未归档」。
+  修法：把 `add-boc-pdf-toolkit-batch` 登记为当期活跃（含注释留痕），
+  属 CI 守护脚本配置调整，不新建 change、不动 App、不动 spec 真理源。
+
+## 8. 风险
 
 - `.github/workflows/*.yml` 修改需要 PAT 的 Workflows 写权限，普通 Contents 权限推送可能 403；
   若权限不足，按 `元宝分组指令.md` §5 如实告知，不绕开。

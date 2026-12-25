@@ -47,6 +47,9 @@
 - [x] 4.2 `.github/workflows/build.yml` 静态检查块末尾挂
       `check_boc_pdf_toolkit.py` 与 `tools/boc-pdf/boc_pdf_to_csv.py --selftest`
 - [x] 4.3 本地跑 `check_boc_pdf_toolkit.py` 零失败（待推送后由 CI 复核）
+- [x] 4.4 实施期修正：首个 commit `66153dc` 的 CI 因 `check_archive_state.py`
+      白名单不含新 change 判 FAIL；把 `add-boc-pdf-toolkit-batch` 登记为当期活跃，
+      本地按 `build.yml` 全量复现 78 条静态检查零失败后再推
 
 ## 5. 推送与校验（步骤 3-4，需使用者确认后执行）
 
