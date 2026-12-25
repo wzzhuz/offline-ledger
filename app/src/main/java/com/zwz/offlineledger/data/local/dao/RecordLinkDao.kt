@@ -26,8 +26,9 @@ data class LinkBuyCandidateRow(
     val timestamp: Long,
     val description: String,
     val counterparty: String,
-    val groupId: Long,
-    val groupKey: String
+    /** 尚未入组（第一个组待建）时为 null；attachInvestmentLot 会为它建组并写 BUY。 */
+    val groupId: Long?,
+    val groupKey: String?
 )
 
 @Dao
@@ -90,23 +91,29 @@ interface RecordLinkDao {
      * 第 198 批：INVESTMENT_LOT 关联候选。
      * 时间严格更早（同日比 timestamp）、同投资账户、组 status = OPEN、未归档账户；
      * MUST NOT firstOrNull / 自动挑 / 整批拒。
+     *
+     * 入口冷启动修复：MUST 从 records 出发 LEFT JOIN 关联表，未入组的买入行
+     * 也要能当候选；否则「没有第一个组 → 没有 BUY 候选 → 按钮不显示 → 建不了组」
+     * 形成冷启动死锁，使用者在详情页找不到任何关联入口。
+     * attachInvestmentLot 会为未入组的候选行建第一组并写 BUY 角色。
      */
     @Query("""
         SELECT r.id AS recordId, r.amountCents AS amountCents, r.localDate AS localDate,
-               r.timestamp AS timestamp, r.description AS description,
+               r.timestamp AS timestamp, COALESCE(r.description, '') AS description,
                COALESCE(r.counterparty, '') AS counterparty,
                g.id AS groupId, g.groupKey AS groupKey
-          FROM record_link_members m
-          JOIN record_link_groups g ON g.id = m.groupId
-          JOIN records r ON r.id = m.recordId
+          FROM records r
           JOIN accounts a ON a.id = r.toAccountId
-         WHERE m.role = 'BUY' AND g.kind = 'INVESTMENT_LOT' AND g.status = 'OPEN'
-           AND r.type = 'INVESTMENT' AND r.toAccountId = :investAccountId
+          LEFT JOIN record_link_members m ON m.recordId = r.id AND m.role = 'BUY'
+          LEFT JOIN record_link_groups g ON g.id = m.groupId AND g.kind = 'INVESTMENT_LOT'
+         WHERE r.type = 'INVESTMENT' AND r.toAccountId = :investAccountId
+           AND r.id <> :selfId
            AND a.isArchived = 0
+           AND (g.status IS NULL OR g.status = 'OPEN')
            AND (r.localDate < :localDate OR (r.localDate = :localDate AND r.timestamp < :timestamp))
          ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC
     """)
     suspend fun linkBuyCandidates(
-        investAccountId: Long, localDate: Int, timestamp: Long
+        investAccountId: Long, localDate: Int, timestamp: Long, selfId: Long
     ): List<LinkBuyCandidateRow>
 }

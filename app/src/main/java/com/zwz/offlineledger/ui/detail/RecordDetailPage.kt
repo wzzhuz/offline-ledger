@@ -251,6 +251,13 @@ fun RecordDetailPage(
                         }
                     }
                 }
+                // 入口冷启动修复：候选为空时给只读提示，关联入口不再「隐形」。
+                if (type == RecordType.INVESTMENT && investmentLot == null &&
+                    row.investmentDirection == -1 && linkCandidates.isEmpty()) {
+                    Text("暂无可关联的买入行（需更早、同投资账户、未标记完全取回）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral)
+                }
                 if (row.counterparty.isNotBlank()) DetailLine("交易对方", row.counterparty)
                 if (row.description.isNotBlank()) DetailLine("描述", row.description)
                 if (row.note.isNotBlank()) DetailLine("备注", row.note)

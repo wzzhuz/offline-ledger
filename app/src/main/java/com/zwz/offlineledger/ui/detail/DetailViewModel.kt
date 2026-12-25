@@ -476,7 +476,7 @@ class DetailViewModel(
         val acc = r.fromAccountId ?: return emptyList()
         val already = recordLinkDao.groupsOfRecord(id).any { it.kind == R.INVESTMENT_LOT }
         if (already) return emptyList()
-        return recordLinkDao.linkBuyCandidates(acc, r.localDate, r.timestamp)
+        return recordLinkDao.linkBuyCandidates(acc, r.localDate, r.timestamp, id)
     }
 
     /** 第 198 批：人工关联；由 Repository 单事务写组与成员。 */

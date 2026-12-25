@@ -36,8 +36,15 @@ def main():
         if k not in reg: e.append("注册表缺锚点：" + k)
     dao = C(MAIN + "data/local/dao/RecordLinkDao.kt")
     for k in ["groupsOfRecord", "siblingsOf", "membersOfGroup", "linkBuyCandidates",
-              "status = 'OPEN'", "r.timestamp < :timestamp"]:
+              "status = 'OPEN'", "r.timestamp < :timestamp", "FROM records r",
+              "g.status IS NULL", "r.id <> :selfId"]:
         if k not in dao: e.append("关联 DAO 缺锚点：" + k)
+    # 反面锁：候选查询段 MUST NOT 只从成员表出发（冷启动死锁根因）。
+    seg = dao.split("形成冷启动死锁", 1)[-1]
+    if "FROM record_link_members m" in seg:
+        e.append("候选查询 MUST 从 records 出发，未入组买入行也要能建第一组")
+    if "LEFT JOIN record_link_members" not in seg:
+        e.append("候选查询缺 LEFT JOIN 关联成员（未入组买入行会丢）")
     # ---- 迁移通道 ----
     planner = C(MAIN + "backup/csv/FullCsvPlanner.kt")
     for k in ["buildLinks", "LINK_GROUPS", "LINK_MEMBERS", "byOriginal", "bySplit"]:
@@ -52,7 +59,8 @@ def main():
     for k in ["fun summarize(", "annualRate", "首笔买入至末笔取回", "不把收益分摊"]:
         if k not in math: e.append("投资组卡计算缺锚点：" + k)
     page = C(MAIN + "ui/detail/RecordDetailPage.kt")
-    for k in ["这笔定期 · 关联组", "关联买入（", "标记完全取回", "简化年化"]:
+    for k in ["这笔定期 · 关联组", "关联买入（", "标记完全取回", "简化年化",
+              "暂无可关联的买入行"]:
         if k not in page: e.append("详情页缺关联 / 组卡入口：" + k)
     repo = C(MAIN + "data/repository/LedgerRepository.kt")
     for k in ["attachInvestmentLot", "setInvestmentLotClosed", "attachToLinkGroup",
