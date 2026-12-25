@@ -5512,3 +5512,15 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 装前 MUST 导出全量 CSV 包 + 加密备份各一份并传出手机；`Migrations.ALL` 仍空，覆盖安装 v0.2.177 会开库失败，MUST 卸载重装。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 199 批；CI 全绿不替代真机观感。
 - 发版：release `51293747504` success → tag `v0.2.178` / 附件 `offline-ledger-v0.2.178-release-a7a0ccf2.apk`（3,971,140 B）/ 坚果云 `/my-apps/offline-ledger-releases/`；发版前补 `release.yml` 的 v0.2.178 安装提示分支，避免把改表版写成可覆盖安装。真机 7 项仍留白。
+
+### 第 199 批补充（v0.2.179，零改表，修复关联入口冷启动）
+
+- 使用者实查：装 v0.2.178 后在详情页找不到「定期的操作关联关系」入口。
+- 根因：`RecordLinkDao.linkBuyCandidates` 从 `record_link_members` 出发、只认已在 OPEN 组里当 `BUY` 的买入行；而第一个组只能靠详情页「关联买入」按钮经 `attachInvestmentLot` 创建，且第 198 批迁移不迁移 `linkedInvestmentId`、导入预览按确认不做关联入口 → 没有组就没有候选、没有候选按钮就不显示、组永远建不起来（冷启动死锁）。
+- 修复：候选查询改从 `records` 出发 `LEFT JOIN` 关联表，未入组的买入行也列候选（`groupId` / `groupKey` 可空，选中后由 `attachInvestmentLot` 建第一组并写 BUY）；保留时间严格更早、同投资账户、账户未归档、组未 CLOSED、排除自身等全部护栏；候选为空时详情页给只读提示「暂无可关联的买入行（需更早、同投资账户、未标记完全取回）」，入口不再隐形。
+- 入口位置（真机）：明细列表点开一条「投资·收回」流水 → 详情页「本金 / 已实现损益」下方、「交易对方」上方的「关联买入（N 笔候选）」按钮；已关联则显示「这笔定期 · 关联组」卡片与「标记完全取回」。设置页 / 导入预览 / 编辑器均无此入口（导入预览不做关联入口是第 198 批已确认口径）。
+- 契约：`check_record_links.py` 加候选 SQL 正反面锁与空态提示锚点；顺手把 `check_record_links.py`（CSV VERSION 3 / 能读 VERSION=2）与 `check_stats_merge.py`（DB 22）同步到第 199 批现状，消除两处历史契约腐烂。
+- 零改表：可直接覆盖安装 v0.2.178，数据不丢；组卡 / 关联层 / 成本池 / 统计口径全部零改动，关联仍只读。
+- 发版：release `51717919704` success，tag `v0.2.179`，附件 `offline-ledger-v0.2.179-release-b19dee4c.apk`，SHA256 `3e2c08cb1a9c8f8d83b30760a118ac9858404d9e44ae0d5b6a4b1ca952945a53`；坚果云上传 success（metrics `nsfalse`）。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 199 批补充；CI 全绿不替代真机观感。
+
