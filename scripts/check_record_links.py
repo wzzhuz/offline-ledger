@@ -50,7 +50,8 @@ def main():
     for k in ["buildLinks", "LINK_GROUPS", "LINK_MEMBERS", "byOriginal", "bySplit"]:
         if k not in planner: e.append("旧 5 列集中转换器缺锚点：" + k)
     codec = C(MAIN + "backup/csv/FullCsvCodec.kt")
-    if "VERSION = 2" not in codec: e.append("全量 CSV 包版本守卫缺 VERSION = 2")
+    if "VERSION = 3" not in codec: e.append("全量 CSV 包版本守卫缺 VERSION = 3")
+    if 'pkgVersion == "2"' not in codec: e.append("新版 MUST 能读 VERSION=2 旧包")
     if 'pkgVersion == "1"' not in codec: e.append("新版 MUST 能读 VERSION=1 旧包")
     env = C(MAIN + "backup/dto/BackupEnvelope.kt")
     if "CURRENT: Int = 15" not in env and "CURRENT: Int = 16" not in env: e.append("备份格式版本守卫缺 CURRENT = 15")
