@@ -1,0 +1,29 @@
+{
+  "bank": "icbc-credit",
+  "confirmed": false,
+  "note": "--guess 产出的草稿模板，列名与角色均为占位示例；MUST 由使用者本机跑 --guess 覆盖，并逐列核对后把 confirmed 改为 true",
+  "header": [
+    "交易日期",
+    "交易时间",
+    "币别",
+    "交易金额",
+    "余额",
+    "交易名称",
+    "渠道",
+    "对方账户名",
+    "附言",
+    "卡号"
+  ],
+  "roles": [
+    "date",
+    "time",
+    "currency",
+    "amount",
+    "balance",
+    "enum",
+    "enum",
+    "identifier",
+    "freetext",
+    "identifier"
+  ]
+}
