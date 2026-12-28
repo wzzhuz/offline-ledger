@@ -5535,4 +5535,5 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 零改表：可直接覆盖安装 v0.2.179，数据不丢；4 Tab、全局「记一笔」FAB、备份格式与统计口径零改动。
 - 发版：release `52209223835` success → tag `v0.2.180` / 附件 `offline-ledger-v0.2.180-release-f32be432.apk`（3,987,524 B）/ 坚果云 `/my-apps/offline-ledger-releases/`；实现 CI `52208241357` success；真机 4 项仍留白。
 - 真机修正（v0.2.181）：去掉备注/描述输入框下左侧说明小字，只留右对齐常显 `n/上限` 计数；多行、上限、截断、警示色口径不变，零改表可覆盖安装 v0.2.180。
+- 修正发版：release `52223186008` success → tag `v0.2.181` / 附件 `offline-ledger-v0.2.181-release-7ad84cc7.apk` / 坚果云 `/my-apps/offline-ledger-releases/`；实现 CI `52222400862` success。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 200 批；CI 全绿不替代真机观感。

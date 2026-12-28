@@ -224,3 +224,12 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.180-release-f32be432.apk`；签名沿用仓库内 `debug.keystore`，零改表可直接覆盖安装 v0.2.179。
 - 数值验证（与 FreeTextLimits 等价的独立 Python 复现 4 组）：① 备注 4999 / 5000 / 5001 字 → 保存 4999 / 5000 / 5000，计数 `4999/5000` / `5000/5000`（到限警示）；② 描述 199 / 200 / 201 → 199 / 200 / 200，计数 `200/200`；③ `String.length` UTF-16 口径：中 1、英 1、emoji 2；④ CSV `note` / `description` 含 `\n` 经引号状态机往返完全一致（换行不丢字、列数仍 16）。
 - 真机待验：装 v0.2.180 后 ⋮ 四项可达、无 FAB 遮挡；两框换行与计数截断；长备注时「不计入收支」开关可点、描述 supportingText 不挤 chips；覆盖安装数据不丢。CI 全绿不替代真机观感。
+
+
+## 第 200 批真机修正留痕（v0.2.181，去掉输入框下左侧说明小字）
+
+- 使用者装机反馈：「描述和备注输入框下面额外加了一行小字说明，没必要，去掉，留着还占空间」；确认只删「简短总结，详情放备注」「可换行，详细信息写这里」两句，`n/上限` 计数保留。
+- 落地：`FreeTextCounterRow` 删 `hint` 参数、计数行改 `Arrangement.End` 单文本；两处调用点删传参；`check_record_layout.py` 把两句由正面锚点翻成反面锁；delta / design / tasks / release 安装提示 / 活文档 §7.200 / project 同步口径。
+- 属文案与形态微调，按流程不新建 change；主 spec 两条 MODIFIED 不涉此文案，无需改动；78 个静态契约全 PASS。
+- 实现提交 `7ad84cc7c020ccb300017ca8ff21b7a968356052`；`编译与校验` `52222400862` success；发版 `52223186008` 全步骤 success 含「上传到坚果云」（metrics `nsfalse`）；tag `v0.2.181` 指向实现提交；附件 `offline-ledger-v0.2.181-release-7ad84cc7.apk`，SHA256 `e6fee9c7f4ba4126ca2d57cda54e1f6a413a24d87bf9692719157e40ad08e210`。
+- 零改表，可直接覆盖安装 v0.2.180；多行、备注 5000 / 描述 200、截断与警示色口径全部不变。真机 4 项仍留白。
