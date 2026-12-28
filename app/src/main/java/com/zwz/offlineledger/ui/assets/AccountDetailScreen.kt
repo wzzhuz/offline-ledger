@@ -442,10 +442,14 @@ fun AccountDetailScreen(
                     }
                 }
 
-                // ===== 第 201 批：按投资账户品种分流，不再对定期一本通冗余挂证券区块 =====
+                // ===== 第 201 批：按投资账户品种分流 =====
+                // 第 203 批：改走注册表，null 兜底为「不显示任何专项区块」；
+                // 零钱通 / 余额宝 / 自定义品种不再被误挂打结点与股票分析。
                 val isInvestment = acc.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
-                val isDeposit = isInvestment && acc.investmentKind == "DEPOSIT"
-                if (isInvestment && !isDeposit) {
+                val kindSpec = com.zwz.offlineledger.core.account.InvestmentKindRegistry
+                    .specOf(acc.investmentKind)
+                val isDeposit = isInvestment && kindSpec?.showsDepositLots == true
+                if (isInvestment && kindSpec?.showsSecurityAnalysis == true) {
                     item {
                         InvestmentAnalysisSection(accountId = accountId, onChanged = onChanged)
                     }
@@ -455,7 +459,7 @@ fun AccountDetailScreen(
                         SectionCard {
                             SectionTitle("定期关联组", "逐笔收益见流水详情页")
                             Text(
-                                "此账户是定期一本通：不显示打结点 / 股票分析。" +
+                                "此账户是定期一本通：不显示打结点 / 股票分析（第 203 批按品种注册表分流）。" +
                                     "在「投资·收回」流水详情页用「关联买入」把取回与买入归到一组，" +
                                     "组卡会给出累计投入、累计到账、已实现收益、持有天数与简化年化。",
                                 style = MaterialTheme.typography.bodySmall,

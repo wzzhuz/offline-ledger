@@ -20,6 +20,7 @@ def main():
     entity = C(MAIN + "data/local/entity/AccountEntity.kt")
     dto = C(MAIN + "backup/dto/BackupPayload.kt")
     codec = C(MAIN + "backup/csv/FullCsvCodec.kt")
+    reg = C(MAIN + "core/account/InvestmentKindRegistry.kt")
 
     # 1 方向色 / CLOSED 态
     for k in ["fun accent(dir: Int", 'lotStatus == "CLOSED"', "INVEST_IN", "INVEST_OUT",
@@ -74,6 +75,29 @@ def main():
         e.append("关联跳转 MUST 压栈去重")
     if "BackHandler(enabled = true)" not in host:
         e.append("详情页宿主缺单一返回处理")
+
+    # 第 203 批：品种注册表 / 表单规格驱动 / 专项设置折叠 / 卡种收敛
+    for k in ["DEPOSIT", "SECURITY", "MONEY_FUND", "WEALTH", "OTHER",
+              "CUSTOM_PREFIX", "fun specOf(", "fun options(",
+              "data class AccountFormSpec", "fun of(type: AccountType"]:
+        if k not in reg: e.append("投资品种注册表缺锚点：" + k)
+    if "未指定（不显示专项）" not in reg:
+        e.append("null 兜底 MUST 为不显示专项")
+    if "if (isInvestment && !isDeposit)" in acc:
+        e.append("账户详情 MUST NOT 再用「非定期即证券」兜底（零钱通会误挂股票分析）")
+    for k in ["kindSpec?.showsSecurityAnalysis == true", "kindSpec?.showsDepositLots == true"]:
+        if k not in acc: e.append("账户详情缺注册表分流：" + k)
+    for k in ["AccountFormSpec.of(type, investmentKind)", 'AssetFormSectionTitle("专项设置")',
+              "中行流水识别", "showSpecial", "if (formSpec.showBankRecognition)",
+              "if (formSpec.showCardKind)", "if (formSpec.showBilling)",
+              "InvestmentKindRegistry\n                                    .options(investmentKind)",
+              "cardKind.takeIf { formSpec.showCardKind }", "+ 自定义品种"]:
+        if k not in assets: e.append("账户表单缺第 203 批配置驱动锚点：" + k)
+    if '"未指定（按证券）"' in assets:
+        e.append("表单 MUST NOT 再出现「未指定（按证券）」旧兜底")
+    spec_test = C("app/src/test/java/com/zwz/offlineledger/core/account/InvestmentKindRegistryTest.kt")
+    if spec_test.count("@Test") < 6:
+        e.append("品种注册表 / 表单规格单测不足 6 项")
 
     # 双 workflow 挂载
     for w in ["build.yml", "release.yml"]:

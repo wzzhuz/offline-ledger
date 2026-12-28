@@ -1096,10 +1096,13 @@ private fun AddAccountDialog(
                         AssetFormSectionTitle("账户类型")
                         AccountTypeChips(type) { type = it }
 
-                        // 第 61 批：自定义名称 / 导入来的账户也能设卡种，
-                        // 不再只有从模板建卡时才带 DEBIT / CREDIT。
-                        AssetFormSectionTitle("卡种（可选）")
-                        CardKindChips(cardKind) { cardKind = it }
+                        // 第 61 批：自定义名称 / 导入来的账户也能设卡种。
+                        // 第 203 批：与编辑页共用 AccountFormSpec，投资理财 / 储值卡不再出现卡种。
+                        if (com.zwz.offlineledger.core.account.AccountFormSpec
+                                .of(type, investmentKind).showCardKind) {
+                            AssetFormSectionTitle("卡种（可选）")
+                            CardKindChips(cardKind) { cardKind = it }
+                        }
 
                         AssetFormSectionTitle("余额")
                         Column(
@@ -1219,8 +1222,14 @@ fun EditAccountDialog(
     var investmentMatchWords by remember {
         mutableStateOf(account.investmentMatchWords ?: "")
     }
-    /** 第 201 批：投资账户品种；null = 未指定（按证券兜底）。 */
+    /** 第 201 批：投资账户品种；第 203 批 null = 未指定（不显示任何专项区块）。 */
     var investmentKind by remember { mutableStateOf(account.investmentKind) }
+    // 第 203 批：可见性唯一规格；品种专属选项不再平铺在表单里。
+    val formSpec = com.zwz.offlineledger.core.account.AccountFormSpec.of(type, investmentKind)
+    // 「专项设置」默认收起，展开后才出现输入框与说明小字。
+    var showSpecial by remember { mutableStateOf(false) }
+    var customKindText by remember { mutableStateOf("") }
+    var showCustomKind by remember { mutableStateOf(false) }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
     // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
@@ -1274,14 +1283,19 @@ fun EditAccountDialog(
 
     val save = {
         onConfirm(
-            name, type, initial, limit, currency, include, last4, cardKind,
+            name, type, initial, limit, currency, include, last4,
+            // 第 203 批：隐藏卡种时清空，避免切类型后隐形状态复活。
+            cardKind.takeIf { formSpec.showCardKind },
             iconRef, pendingDeleteRefs,
             billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
             initialBalanceDate,
             // 第 189 批：只保留「恰好 4 位数字」的分段，与 BocInvestmentHints.tails 同口径；
             // 填完整卡号会被静默忽略，这里显式规范化，避免识别不了又查不出原因。
-            BocInvestmentHints.tails(settlementTail4).joinToString(",").ifBlank { null },
-            investmentMatchWords.trim().ifBlank { null },
+            // 第 203 批：识别配置只在银行侧品种下有效，其余品种保存时不留残值。
+            if (formSpec.showBankRecognition)
+                BocInvestmentHints.tails(settlementTail4).joinToString(",").ifBlank { null }
+            else null,
+            if (formSpec.showBankRecognition) investmentMatchWords.trim().ifBlank { null } else null,
             investmentKind.takeIf { type == AccountType.INVESTMENT }
         )
     }
@@ -1366,91 +1380,163 @@ fun EditAccountDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         )
-                        // 第 194 批：cardLast4 只作显示（证券号码 / 一本通虚拟卡号尾 4 都可填）；
-                        // 识别中行投资行 MUST 用下面「中行流水对方卡号尾 4」，两者是独立用途。
-                        // 使用者实查：以为只填上面这栏就能识别，故在投资态下直说。
-                        if (type == AccountType.INVESTMENT) {
-                            Text(
-                                text = "上面这栏只用于资产页显示「账户名 (尾4)」区分同名账户，" +
-                                    "中行流水识别不读它；要能自动识别，请继续填下面一栏。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral
-                            )
-                            OutlinedTextField(
-                                value = settlementTail4,
-                                onValueChange = {
-                                    settlementTail4 = it
-                                        .filter { ch -> ch.isDigit() || ch == ',' || ch == '，' }
-                                        .take(64)
-                                },
-                                placeholder = {
-                                    Text("中行流水对方卡号尾 4（识别用，多个逗号分隔）",
-                                        style = MaterialTheme.typography.bodyMedium)
-                                },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number
-                                ),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                            )
-                            Text(
-                                text = "识别的唯一依据：中行流水「对方卡号/账号」最长数字串末 4 位，" +
-                                    "须唯一等于这里某一段，且命中下方识别词；留空则此账户不会被自动识别。\n" +
-                                    "证券账户填券商结算卡尾 4；定期一本通填自己的虚拟卡号尾 4（活期卡视角看，对方就是它）。\n" +
-                                    "一本通只有一个虚拟卡号时，上下两栏填同一个数字（如 1228）是正常的：" +
-                                    "同一个卡号，一栏只管显示、一栏管识别。\n" +
-                                    "每段必须恰好 4 位数字（如 1228,5678），填完整卡号不会命中。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral
-                            )
-                            OutlinedTextField(
-                                value = investmentMatchWords,
-                                onValueChange = { investmentMatchWords = it.take(200) },
-                                placeholder = {
-                                    Text("投资行识别词（逗号分隔，任一命中即可）",
-                                        style = MaterialTheme.typography.bodyMedium)
-                                },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                            )
-                            Text(
-                                text = "在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里找，OR 匹配。可填「清户转入,转账收入,中国银行南京方山支行」；留空则只按尾 4。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral
-                            )
-                        }
                     }
 
                     // ── 组 2：账户类型（与新建页共用组件，一行 4 个均分）──
                     AssetFormSectionTitle("账户类型")
                     AccountTypeChips(type) { type = it }
 
-                    // 第 201 批：投资账户品种，新建即可分流。
-                    // 第 202 批：品种选择只在这一处（紧邻账户类型），MUST NOT 在识别配置块里再放一份。
-                    if (type == AccountType.INVESTMENT) {
+                    // 第 201 批：投资账户品种；第 202 批：只在这一处。
+                    // 第 203 批：改走注册表驱动，品种增加不改本表单；
+                    // null = 未指定 → 不显示任何专项区块（不再是「按证券兜底」）。
+                    if (formSpec.showInvestmentKind) {
                         AssetFormSectionTitle("投资账户品种")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(null to "未指定（按证券）", "SECURITY" to "证券", "DEPOSIT" to "定期一本通")
-                                .forEach { (v, label) ->
-                                    androidx.compose.material3.FilterChip(
-                                        selected = investmentKind == v,
-                                        onClick = { investmentKind = v },
-                                        label = { Text(label) }
-                                    )
-                                }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                com.zwz.offlineledger.core.account.InvestmentKindRegistry
+                                    .options(investmentKind).chunked(3).forEach { group ->
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            group.forEach { (v, label) ->
+                                                androidx.compose.material3.FilterChip(
+                                                    selected = investmentKind == v,
+                                                    onClick = { investmentKind = v },
+                                                    label = { Text(label, maxLines = 1) },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+                            TextButton(onClick = { showCustomKind = !showCustomKind }) {
+                                Text("+ 自定义品种")
+                            }
+                            if (showCustomKind) {
+                                OutlinedTextField(
+                                    value = customKindText,
+                                    onValueChange = { customKindText = it.take(20) },
+                                    placeholder = { Text("品种名称，如「国债逆回购」") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                TextButton(onClick = {
+                                    if (customKindText.isNotBlank()) {
+                                        investmentKind = com.zwz.offlineledger.core.account
+                                            .InvestmentKindRegistry.encodeCustom(customKindText)
+                                    }
+                                    showCustomKind = false
+                                }) { Text("确定") }
+                            }
+                            Text(
+                                text = "证券显示打结点 / 股票分析；定期一本通显示定期关联组；" +
+                                    "零钱通 / 余额宝等第三方现金管理与自定义品种不显示专项区块。" +
+                                    "未指定按「不显示专项」处理，旧账户零回归。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
                         }
-                        Text(
-                            text = "证券账户显示打结点 / 股票分析；定期一本通只显示定期关联组与逐笔收益。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LedgerColors.Neutral
-                        )
                     }
 
-                    // ── 组 3：卡种（与新建页共用组件）──
-                    AssetFormSectionTitle("卡种（可选）")
-                    CardKindChips(cardKind) { cardKind = it }
+                    // ── 第 203 批：专项设置折叠区（默认收起，标题行给状态摘要）──
+                    // 只对银行侧品种出现；第三方现金管理 / 自定义品种不再显示中行识别字段。
+                    if (formSpec.showBankRecognition) {
+                        AssetFormSectionTitle("专项设置")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(LedgerColors.CardSurface, RoundedCornerShape(16.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val tails = BocInvestmentHints.tails(settlementTail4)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showSpecial = !showSpecial }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "中行流水识别",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    if (tails.isEmpty()) "未配置（不会被自动识别）"
+                                    else "尾4 " + tails.joinToString(",") +
+                                        if (investmentMatchWords.isBlank()) " · 无识别词" else " · 已配识别词",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = LedgerColors.Neutral
+                                )
+                            }
+                            if (showSpecial) {
+                                // 第 194 批：cardLast4 只作显示；识别 MUST 用下面这一栏。
+                                Text(
+                                    text = "上面「卡号后四位」只用于资产页显示「账户名 (尾4)」区分同名账户，" +
+                                        "中行流水识别不读它。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                                OutlinedTextField(
+                                    value = settlementTail4,
+                                    onValueChange = {
+                                        settlementTail4 = it
+                                            .filter { ch -> ch.isDigit() || ch == ',' || ch == '，' }
+                                            .take(64)
+                                    },
+                                    placeholder = {
+                                        Text("中行流水对方卡号尾 4（识别用，多个逗号分隔）",
+                                            style = MaterialTheme.typography.bodyMedium)
+                                    },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                                )
+                                Text(
+                                    text = "识别的唯一依据：中行流水「对方卡号/账号」最长数字串末 4 位，" +
+                                        "须唯一等于这里某一段，且命中下方识别词；留空则此账户不会被自动识别。\n" +
+                                        "证券账户填券商结算卡尾 4；定期一本通填自己的虚拟卡号尾 4（活期卡视角看，对方就是它）。\n" +
+                                        "一本通只有一个虚拟卡号时，上下两栏填同一个数字（如 1228）是正常的：" +
+                                        "同一个卡号，一栏只管显示、一栏管识别。\n" +
+                                        "每段必须恰好 4 位数字（如 1228,5678），填完整卡号不会命中。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                                OutlinedTextField(
+                                    value = investmentMatchWords,
+                                    onValueChange = { investmentMatchWords = it.take(200) },
+                                    placeholder = {
+                                        Text("投资行识别词（逗号分隔，任一命中即可）",
+                                            style = MaterialTheme.typography.bodyMedium)
+                                    },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                                )
+                                Text(
+                                    text = "在交易名称 / 对方账户名 / 对方卡号 / 对方开户行 / 附言里找，OR 匹配。可填「清户转入,转账收入,中国银行南京方山支行」；留空则只按尾 4。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral
+                                )
+                            }
+                        }
+                    }
+
+                    // ── 组 3：卡种（仅实体卡类型；投资理财 / 储值卡隐藏并清空）──
+                    if (formSpec.showCardKind) {
+                        AssetFormSectionTitle("卡种（可选）")
+                        CardKindChips(cardKind) { cardKind = it }
+                    }
 
                     // ── 组 4：余额与币种 ──
                     AssetFormSectionTitle("余额与币种")
@@ -1510,8 +1596,8 @@ fun EditAccountDialog(
                         }
                     }
 
-                    // ── 组 6：账单信息（仅信用账户；花呗 / 抖音月付等网络信用同属 LIABILITY）──
-                    if (type == AccountType.LIABILITY) {
+                    // ── 组 6：账单信息（由 AccountFormSpec 决定，仅信用账户）──
+                    if (formSpec.showBilling) {
                         BillingCycleSection(billing) { billing = it }
                     }
 
