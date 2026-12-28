@@ -1850,8 +1850,15 @@ class LedgerRepository @Inject constructor(
         investmentAnalysisDao.deleteSecurity(id)
     }
 
-    suspend fun rebuildInvestmentPrincipals(): Int = db.withTransaction {
-        val changed = recomputeInvestmentPrincipalsInternal(emptySet())
+    /**
+     * 第 205 批：编辑保存路径复用同一重算器。
+     * forcedSettlementIds 只承载「本次保存时人工勾了最终结算」的语义，
+     * 与导入预览传来的 forced 完全同构；MUST NOT 从旧 principal 列反推。
+     */
+    suspend fun rebuildInvestmentPrincipals(
+        forcedSettlementIds: Set<Long> = emptySet()
+    ): Int = db.withTransaction {
+        val changed = recomputeInvestmentPrincipalsInternal(forcedSettlementIds)
         rebuildAllBalancesInternal()
         changed
     }

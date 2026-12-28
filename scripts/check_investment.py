@@ -240,7 +240,7 @@ def main():
         if k not in C(main_rel + "data/local/dao/RecordDao.kt"):
             e.append("DAO 缺成本池重算读写：" + k)
     for k in ["recomputeInvestmentPrincipalsInternal", "rebuildInvestmentPrincipals",
-              "investmentFinalSettlementIndexes"]:
+              "forcedSettlementIds", "investmentFinalSettlementIndexes"]:
         if k not in repo:
             e.append("Repository 缺成本池重算接线：" + k)
     # 反面锁：导入当下 MUST NOT 再取投资账户当前余额推算本金。
@@ -296,11 +296,18 @@ def main():
     editor = C(main_rel + "ui/record/RecordEditorViewModel.kt")
     dialog = C(main_rel + "ui/record/RecordEditorDialog.kt")
     facts = C(main_rel + "core/AppFacts.kt")
-    for k in ["settleInvestment = r.type == RecordType.INVESTMENT",
+    for k in ["settleInvestment = false",
               "editingOriginalFromInvestment", "投资双方币种必须一致",
               "RecordType.INVESTMENT) null"]:
         if k not in editor:
             e.append("历史转账改投资缺接线：" + k)
+    # 第 205 批：本金唯一真相是成本池重算，编辑器 MUST NOT 再拦有收益的取回行。
+    if "转回金额需在 0 与当前投入本金之间" in editor:
+        e.append("编辑器 MUST NOT 再用 amount > before 拦取回行（有收益本就是自动结算）")
+    for k in ["rebuildInvestmentPrincipals(forced)", "originalWasInvestment",
+              "DataRefreshBus.notifyChanged()"]:
+        if k not in editor:
+            e.append("编辑保存缺成本池重算接线：" + k)
     for k in ["金额必须大于 0", "归零结算", "principalCents = principalCents"]:
         if k not in editor:
             e.append("save 缺 0 金额 / 本金落库锚点：" + k)

@@ -299,10 +299,10 @@ class RecordEditorViewModel(
                         // 否则「只改分类、直接保存」会把它们整行写成 null。
                         importSource = r.importSource.orEmpty(),
                         sourceId = r.sourceId.orEmpty(),
-                        // 第 188 批：本金不手填，编辑态按行内值推导结算开关；
-                        // MUST NOT 重取账户当前余额（余额早已含本行影响）。
-                        settleInvestment = r.type == RecordType.INVESTMENT &&
-                            r.principalCents != null && r.principalCents != r.amountCents
+                        // 第 205 批：结算开关降级为「本次保存的人工 forced 标记」，
+                        // MUST NOT 由 principal != amount 反推（本金已是纯派生列，
+                        // 旧结算行会被误当 forced，重算写出负收益），也不跨批次持久化。
+                        settleInvestment = false
                     )
                     // 第 45 批：编辑态把本记录的账户与交易对方置顶，只改顺序不改选中项。
                     _accounts.value = AccountQuickCandidates.promoteById(
@@ -580,25 +580,22 @@ class RecordEditorViewModel(
     private var editingOriginalFromInvestment = false
     private var editingOriginalPrincipalCents: Long? = null
 
-    /** 第 188 批：本金推导唯一出口，纯内存同步，UI 只读展示与 save 同值。 */
+    /**
+     * 第 205 批：本金唯一来源是成本池重算器，编辑器不再推算本金。
+     * 这里只给「安全默认 = 金额」供首屏只读展示：写库后由
+     * rebuildInvestmentPrincipals 按时间正序全量覆盖，有收益的取回行
+     * 自动判为结算行、derive 出的临时值不影响余额与统计。
+     * MUST NOT 再按「结算开关 / 账户当前余额」算第二套本金。
+     */
     private fun derive(s: EditorState): EditorState {
         if (s.type != RecordType.INVESTMENT) return s.copy(
             investmentPrincipalCents = null
         )
-        val acc = investmentAccountOf(s)
+        if (investmentAccountOf(s) == null) return s.copy(investmentPrincipalCents = null)
         val amount = try {
             Cents.fromYuan(s.amountExpr.trim()).value
         } catch (e: IllegalArgumentException) { 0L }
-        if (acc == null) return s.copy(investmentPrincipalCents = null)
-        val isBuy = s.toAccountId == acc.id
-        val before = acc.balanceCents +
-            (if (editingOriginalFromInvestment) editingOriginalPrincipalCents ?: 0L else 0L)
-        val principal = when {
-            isBuy -> amount
-            !s.settleInvestment -> amount
-            else -> before
-        }
-        return s.copy(investmentPrincipalCents = principal)
+        return s.copy(investmentPrincipalCents = amount)
     }
 
     private fun investmentAccountOf(s: EditorState): com.zwz.offlineledger.data.local.entity.AccountEntity? =
@@ -755,14 +752,11 @@ class RecordEditorViewModel(
         if (s.type == RecordType.INVESTMENT) {
             val iacc = investmentAccountOf(s)
             val isBuy = iacc != null && s.toAccountId == iacc.id
-            val before = (iacc?.balanceCents ?: 0L) +
-                (if (editingOriginalFromInvestment) editingOriginalPrincipalCents ?: 0L else 0L)
             if (isBuy && s.settleInvestment) return "转入行不能勾结算"
-            if (s.settleInvestment && before <= 0L)
-                return "该投资账户当前投入本金为 0，无需结算"
-            if (!isBuy && !s.settleInvestment && (amountCents <= 0L || amountCents > before))
-                return "转回金额需在 0 与当前投入本金之间；最后一笔请勾结算"
-            if (principalCents == null || principalCents <= 0L)
+            // 第 205 批：删除过期的「转回金额上限」拦截（完整旧文案不再回写注释，避免契约自误报）。
+            // 成本池模型下有收益的取回（到账 >= 池余额）本就是自动结算条件；
+            // 本金已改为纯派生列，编辑器不再防「from 侧扣成负余额」。
+            if (principalCents == null)
                 return "请先选择投资账户与资金账户"
         }
 
@@ -825,10 +819,12 @@ class RecordEditorViewModel(
         )
         // 第 164 批：编辑态 MUST 以库里原实体为底 copy，MUST NOT 全新构造
         // RecordEntity(...)，否则「只改分类 / 时间」会把 8 列关联整行抹成 null。
+        var originalWasInvestment = false
         val entity = if (editingId != null) {
             // editingId 是可变属性，MUST 显式 !!，Kotlin 不做 smart cast。
             val existing = recordDao.byId(editingId!!)
                 ?: return "流水不存在或已被删除，请返回刷新"
+            originalWasInvestment = existing.type == RecordType.INVESTMENT
             EditorEntityMerge.applyEditable(existing, patch)
         } else {
             EditorEntityMerge.fromNew(patch)
@@ -840,8 +836,10 @@ class RecordEditorViewModel(
             val billingDay = installmentBillingDayVal
             val fromId = s.fromAccountId
             val plans = InstallmentCodec.decode(prefs.installmentPlansRaw)
+            var savedId: Long? = null
             if (editingId == null) {
                 val newId = repository.insertRecord(entity)
+                savedId = newId
                 repository.setRecordTags(newId, s.tagNames)
                 // 第 103 批：消费一次性全额记账后登记分期计划，只影响只读对账显示。
                 if (perCents != null && periods != null && firstYm != null &&
@@ -865,6 +863,7 @@ class RecordEditorViewModel(
                 }
             } else {
                 repository.updateRecord(entity)
+                savedId = editingId
                 repository.setRecordTags(editingId!!, s.tagNames)
                 // 第 104 批：按 recordId 原地更新，MUST NOT 新建重复计划。
                 // 关掉分期 / 把支出改成收入或转账 / 改了账户 → 同步或整体删除。
@@ -890,6 +889,15 @@ class RecordEditorViewModel(
                     keep + updated
                 } else keep
                 prefs.installmentPlansRaw = InstallmentCodec.encode(next)
+            }
+            // 第 205 批：编辑路径与导入路径同口径——保存成功后跑成本池重算，
+            // 全量覆盖 principalCents，本金不再由编辑器决定。
+            // settleInvestment 仅作为本次保存的人工 forced（真实亏损清算用），不持久化。
+            if (s.type == RecordType.INVESTMENT || originalWasInvestment) {
+                val forced = if (s.settleInvestment && savedId != null)
+                    setOf(savedId!!) else emptySet()
+                repository.rebuildInvestmentPrincipals(forced)
+                com.zwz.offlineledger.core.DataRefreshBus.notifyChanged()
             }
             // 第 175 批：保存成功后刷新常用，让新对方按最近使用进入前列。
             refreshCandidates()

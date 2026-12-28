@@ -242,22 +242,17 @@ fun RecordEditorDialog(
                     // 首屏只留只读的「本金 · 已实现损益」，chip 是入口不是展示位。
                     if (state.type == RecordType.INVESTMENT) {
                         val p = state.investmentPrincipalCents
-                        val a = try {
-                            Cents.fromYuan(state.amountExpr.trim()).value
-                        } catch (e: IllegalArgumentException) { 0L }
                         if (p != null) {
-                            val g = a - p
                             Text(
-                                text = "本金 " + Cents(p).toYuanString() + " 元 · 已实现损益 " +
-                                    (if (g >= 0) "+" else "-") +
-                                    Cents(kotlin.math.abs(g)).toYuanString() + " 元",
+                                text = "本金（暂按金额）" + Cents(p).toYuanString() +
+                                    " 元 · 已实现损益 由保存后成本池重算确定",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerColors.Neutral
                             )
                         } else {
                             // 第 204 批：未指定投资账户时不整行消失，给明确下一步。
                             Text(
-                                text = "请先指定投资账户，本金与损益由账户方向自动推导",
+                                text = "请先指定投资账户，本金由保存后成本池重算确定",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerColors.Neutral
                             )
@@ -579,10 +574,10 @@ private fun InvestmentSettleSheet(
                 onCheckedChange = { vm.setSettleInvestment(it) }
             )
             Spacer(Modifier.width(8.dp))
-            Text("结算该投资账户（本金取当前投入）", style = MaterialTheme.typography.bodyMedium)
+            Text("最终结算 / 亏损清算（仅本次保存生效）", style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            text = "不勾 = 部分转回，本金等于金额、不确认损益；勾了才把本金设为账户当前投入并结清。",
+            text = "有收益的取回会由成本池自动判为结算并算出收益，无需勾选；只有到账小于投入、确为亏损清算时才勾。本金与损益一律在保存后按全库重算，不在这里填。",
             style = MaterialTheme.typography.labelSmall,
             color = LedgerColors.Neutral
         )
