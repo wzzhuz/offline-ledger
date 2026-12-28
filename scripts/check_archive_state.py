@@ -62,6 +62,8 @@ def main():
     # （中行 PDF 工具包与说明入库 + 全自动批量流水线，零改表、不发版）。
     # 脱敏批次 add-bank-statement-desensitizer 为当期新建
     # （银行流水脱敏前置 + 多银行列角色抽象，零改表、不发版）。
+    # 第 200 批 polish-multiline-fields-and-assets-menu 为当期新建
+    # （资产页新增入口收 ⋮ + 备注/描述多行输入与字符计数，零改表）。
     CURRENT_ACTIVE = {
         "stats-period-picker": "第 145 批当期",
         "refund-settlement-detail": "第 147 批当期",
@@ -104,6 +106,8 @@ def main():
             "工具包批次当期（中行 PDF 工具包与说明入库 + 全自动批量流水线，零改表）",
         "add-bank-statement-desensitizer":
             "脱敏批次当期（银行流水脱敏前置 + 多银行列角色抽象，零改表）",
+        "polish-multiline-fields-and-assets-menu":
+            "第 200 批当期（资产页新增入口收 ⋮ + 备注/描述多行输入与字符计数，零改表）",
     }
     active = sorted([d.name for d in CH.iterdir()
                      if d.is_dir() and d.name != "archive"])
