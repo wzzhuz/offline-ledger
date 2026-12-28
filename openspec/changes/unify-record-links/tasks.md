@@ -114,3 +114,19 @@
 - 发版 run `52309992972` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.185-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.185-release-fca5a9ae.apk`；SHA256 `4e5b8fc82be5a79a3504ad326717b0a6c46ceb15edfdb9f5930bc61a962740f8`。
 - 零改表，可直接覆盖 v0.2.184，数据不丢。真机待验：取回行改投资类型后点「转出账户」选定期一本通应立即回填、标题为「选择转出账户」；两侧都是普通账户时保存被拦；未指定投资账户时只读提示可见；重算投资本金后收益为正且投资账户归零。
+
+## 第 205 批留痕（v0.2.186，零改表，编辑态本金回归成本池唯一真相）
+
+- 真机反馈：把中行导入的定期取回行（原记为支出）改成投资类型后保存，被拦「转回金额需在 0 与投入本金之间」；但这笔定期有收益，到账本就高于投入。
+- 根因：该校验是第 188/190 批「结算开关决定本金」时代的残留。第 195/196 批已把 `principalCents` 定成纯派生列、由 `InvestmentPool.recompute` 按时间正序全量覆盖；有收益的取回（`到账 >= 池余额`）正是**自动结算条件**而非异常。编辑器却仍用 `amount > before` 拦它，且编辑保存路径只跑 `rebuildAllBalancesInternal()`、不跑成本池重算，`derive()` 自己按账户当前余额算第二套本金。
+- 实现（提交 `4f67060`，7 文件 +64/−40）：
+  - 删除 `amount > before` 与 `before <= 0 无需结算` 两条过期校验；`principalCents <= 0` 放宽为只判 null（0 元归零结算仍合法）。
+  - `derive()` 退化为只读安全默认（一律 = 金额），MUST NOT 再按结算开关 / 账户余额算第二套本金。
+  - 编辑保存成功后，若最终或原类型是 INVESTMENT，自动 `rebuildInvestmentPrincipals(forced)` 跑成本池重算并 `DataRefreshBus.notifyChanged()`；`settleInvestment` 降级为本次保存的 forced 标记，编辑态不再由 `principal != amount` 反推勾选（避免旧结算行被误当 forced 写出负收益）。
+  - `LedgerRepository.rebuildInvestmentPrincipals` 增加 `forcedSettlementIds` 参数，与导入预览的 forced 同构。
+  - 结算 sheet 文案改为「有收益自动结算无需勾选，只有亏损清算才勾」；首屏只读位改为「本金（暂按金额）· 已实现损益 由保存后成本池重算确定」。
+  - `check_investment.py` 加正反锁（不得再按 amount > before 拦取回行 / 编辑保存必须接重算），并同步 `settleInvestment = false` 锚点。
+- `AccountType` 4 类、余额规则、关联层、备份 / CSV / DB 版本全部不动；全契约 `FAILS=0`。
+- 实现提交 `4f67060` 的 `编译与校验` 全绿；发版 run `52321585086` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.186-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.186-release-4f67060e.apk`；SHA256 `7763a23a5e2f2dcc107d762f5611d0b787d92667e69d4ae8d19539bc3ec8b3d2`。
+- 零改表，可直接覆盖 v0.2.185，数据不丢。真机待验：取回行进编辑改投资后保存不再被拦；统计页「含投资损益」等于手工核算的正数；投资账户余额归零；重复保存与手动重算结果稳定。
