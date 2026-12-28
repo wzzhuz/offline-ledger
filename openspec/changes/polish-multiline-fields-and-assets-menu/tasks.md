@@ -40,7 +40,7 @@
 ## 6. 收尾
 - [x] 6.1 `docs/页面优化经验与避坑指南.md` 追加 §7.200（低频 FAB 降级 ⋮、M3 多行与字符计数口径、紧凑四条护栏不破）
 - [x] 6.2 `docs/真机验收待确认清单.md` 追加「第 200 批」4 项：⋮ 四项可达且无 FAB 遮挡 / 两框换行与自动 wrap + 计数与截断 / 长备注时「不计入收支」开关仍可点、描述 supportingText 不挤 chips / 覆盖安装 v0.2.179 数据不丢，全部留 `[ ]`
-- [ ] 6.3 `openspec/project.md` 登记第 200 批；`openspec/changes/add-investment-transactions/tasks.md` 追加第 200 批发版留痕（沿用既有惯例）
-- [ ] 6.4 推送实现 → `编译与校验` Actions success（静态契约 / 纯 JVM 单测 / Debug / Release lintVital）→ 手动触发 `编译 Release 包` v0.2.180（minify=on、create_release=true、upload_nutstore=true）→ 坚果云 `/my-apps/offline-ledger-releases/`；给出 commit sha、两次 run id、包 SHA256 与数值/场景验证结论
-- [ ] 6.5 用 API 按刚创建的 commit sha 逐文件比对 blob；坚果云上传以步骤 conclusion + metrics `nsfalse` 佐证；CI 全绿不勾真机清单
-- [ ] 6.6 更新相关 spec（与 4.3 同一动作核对），归档等使用者明确告知
+- [x] 6.3 `openspec/project.md` 登记第 200 批；`openspec/changes/add-investment-transactions/tasks.md` 追加第 200 批发版留痕（沿用既有惯例）
+- [x] 6.4 推送实现 → `编译与校验` Actions success（静态契约 / 纯 JVM 单测 / Debug / Release lintVital）→ 手动触发 `编译 Release 包` v0.2.180（minify=on、create_release=true、upload_nutstore=true）→ 坚果云 `/my-apps/offline-ledger-releases/`；给出 commit sha、两次 run id、包 SHA256 与数值/场景验证结论
+- [x] 6.5 用 API 按刚创建的 commit sha 逐文件比对 blob；坚果云上传以步骤 conclusion + metrics `nsfalse` 佐证；CI 全绿不勾真机清单
+- [x] 6.6 更新相关 spec（与 4.3 同一动作核对），归档等使用者明确告知

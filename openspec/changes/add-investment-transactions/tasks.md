@@ -211,3 +211,16 @@
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.176-release-6a2b6d93.apk`；SHA256 `8f2af2eed239b95d2a8c563233d2727e578f40041eaa8f4384a25858cea17b7d`（Release notes 校验信息，沙盒下载 release-assets 被 403 拦截未独立复算，不编造）。
 - 数值验证（与 parseAlipay 等价的独立 Python 复现 4 组）：① 真机多项 → 1370 分 / 原价 14.00 / 优惠 -0.30（30 分）/ ready=true；② 单优惠 → 1560 / 15.90 / -0.30（30 分）；③ 无优惠 → 1200 分 / 优惠留空；④ 删掉 -0.20 行 → ready=false、discountCents=null、提示「优惠算术未通过」。恒等式 `14.00 = 13.70 + 0.30（0.10 + 0.20）`。
 - 真机待验：装 v0.2.176 后分享该青谷原文，应直接「已记账 13.70 元」、原价 14.00 / 优惠 0.30 三处一致；单优惠与无优惠老样本零回归；删一项优惠行仍降级草稿不猜值。CI 全绿不替代真机观感。
+
+
+## 第 200 批留痕（v0.2.180，零改表，资产页入口收 ⋮ + 备注/描述多行与计数）
+
+- 使用者反馈：右下「新增账户」FAB 挡住账户列表末行（低频操作应收 ⋮）；备注 / 描述单行装不下长文本、无换行、无字数口径与提示。拍板备注 5000、计数常显、描述也多行（200）。
+- 方案（走完整 change 流程）：change `polish-multiline-fields-and-assets-menu` 四件套，步骤 3 推送提交 `0ceec0f`（`编译与校验` `52207222974` success），随同登记 `check_archive_state.py` 当期白名单。
+- 落地：`AssetsScreen` 删 FAB、⋮ 四项首项「新增账户」+ `onAddAccount`；新增纯 JVM `core/record/FreeTextLimits.kt`（5000 / 200 / clamp / counter / atLimit，UTF-16 口径）；`RecordEditorViewModel` 两 setter 走 clamp；`NoteSheet` 与首屏描述框 `singleLine=false` + `minLines=1` + `maxLines`（6 / 3），共享 `FreeTextCounterRow` 的 `supportingText` 左提示右常显 `n/上限`，到限 `ExpenseRed`，不弹 toast、不猜值。
+- 契约：主 spec 两条 Requirement 整块替换、`check_assets_header_ia.py` FAB 正反面翻转、`check_record_layout.py` 按段锚点、`version_contract` / `build.gradle.kts` 顺延 0.2.180、`release.yml` 安装提示分支；新增 `FreeTextLimitsTest`（6 用例）与 `CsvCodecTest` 换行往返用例；`CsvCodec` 实现零改动。
+- 实现提交 `f32be432de2e595bc34f499baed3a84a44702025`；`编译与校验` run `52208241357` success（78 个静态契约 / 纯 JVM 单测 / Debug / Release lintVital / 签名核对）。
+- 发版 run `52209223835` 全步骤 success，含「上传到坚果云」（指标制品 `offline-ledger-metrics-v0.2.180-p-m-nsfalse`）；tag `v0.2.180` 指向实现提交；Release 附件 `offline-ledger-v0.2.180-release-f32be432.apk` 3,987,524 B，SHA256 `2d8e2717622acf9ed9d6e1e1679a990c0a962981ea142b403a112f5a7589a2e8`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.180-release-f32be432.apk`；签名沿用仓库内 `debug.keystore`，零改表可直接覆盖安装 v0.2.179。
+- 数值验证（与 FreeTextLimits 等价的独立 Python 复现 4 组）：① 备注 4999 / 5000 / 5001 字 → 保存 4999 / 5000 / 5000，计数 `4999/5000` / `5000/5000`（到限警示）；② 描述 199 / 200 / 201 → 199 / 200 / 200，计数 `200/200`；③ `String.length` UTF-16 口径：中 1、英 1、emoji 2；④ CSV `note` / `description` 含 `\n` 经引号状态机往返完全一致（换行不丢字、列数仍 16）。
+- 真机待验：装 v0.2.180 后 ⋮ 四项可达、无 FAB 遮挡；两框换行与计数截断；长备注时「不计入收支」开关可点、描述 supportingText 不挤 chips；覆盖安装数据不丢。CI 全绿不替代真机观感。

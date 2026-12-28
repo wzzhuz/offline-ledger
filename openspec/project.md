@@ -5533,4 +5533,5 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 兼容：`CsvCodec` 引号状态机本就支持引号内换行（实现零改动，只补 `note` / `description` 含 `\n` 的往返用例）；历史超长文本编辑态完整显示、保存才截断并给计数警示；明细副行仍 `maxLines=1`，详情页看全。
 - 契约：change `polish-multiline-fields-and-assets-menu` 四件套；主 spec 两条 Requirement 整块替换、`check_assets_header_ia.py`（FAB 正反面翻转）、`check_record_layout.py`（按段正面锚点）、`check_archive_state.py` 当期白名单同批同步；新增 `FreeTextLimitsTest` 纯 JVM 单测与 CSV 换行往返用例。
 - 零改表：可直接覆盖安装 v0.2.179，数据不丢；4 Tab、全局「记一笔」FAB、备份格式与统计口径零改动。
+- 发版：release `52209223835` success → tag `v0.2.180` / 附件 `offline-ledger-v0.2.180-release-f32be432.apk`（3,987,524 B）/ 坚果云 `/my-apps/offline-ledger-releases/`；实现 CI `52208241357` success；真机 4 项仍留白。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 200 批；CI 全绿不替代真机观感。
