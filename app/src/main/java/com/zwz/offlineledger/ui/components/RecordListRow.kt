@@ -30,7 +30,9 @@ data class RecordListRow(
     /** 第 190 批：投资方向（1 投入 / -1 收回 / 0 非投资行），只读派生。 */
     val investmentDirection: Int = 0,
     /** 第 190 批：本金快照，供列表副行显示收益 / 亏损。 */
-    val principalCents: Long? = null
+    val principalCents: Long? = null,
+    /** 第 201 批：所属 INVESTMENT_LOT 组状态（OPEN / CLOSED / null），只读派生。 */
+    val lotStatus: String? = null
 )
 
 /** 明细页 / 账户流水用的 `RecordRow` → 公共行。 */
@@ -42,7 +44,8 @@ fun RecordRow.toListRow(): RecordListRow = RecordListRow(
     toAccountName = toAccountName, toAccountLast4 = toAccountLast4,
     discountCents = discountCents, feeCents = feeCents, tagNames = tagNames,
     investmentDirection = investmentDirection,
-    principalCents = principalCents
+    principalCents = principalCents,
+    lotStatus = lotStatus
 )
 
 /** 统计分类下钻用的 `DrillRow` → 公共行（DrillRow 不带标签快照）。 */
