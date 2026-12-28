@@ -66,3 +66,15 @@
 - 修复：候选改从 `records` 出发 LEFT JOIN 关联表（未入组买入行可建第一组）、`LinkBuyCandidateRow.groupId/groupKey` 可空、ViewModel 传 `selfId` 排除自身、候选为空给只读提示；`check_record_links.py` 加正反面锁，`v0.2.179` 版本与 release body 同步。
 - 实现提交 `b19dee4` → push CI 全绿；发版 run `51717919704` success 含坚果云；SHA256 `3e2c08cb1a9c8f8d83b30760a118ac9858404d9e44ae0d5b6a4b1ca952945a53`。
 - 入口：明细 → 点开「投资·收回」流水 → 详情页「关联买入（N 笔候选）」；第 7 组真机验收项仍留 `[ ]`，补充清单见 `docs/真机验收待确认清单.md` 第 199 批补充。
+
+## 第 201 批留痕（v0.2.182，DB 22→23，投资展示语义与关联入口修复）
+
+- 使用者真机反馈 5 条：① 投入 / 收回应像收支一样分色、已完全取回再给一色；② 定期账户底下冗余显示打结点 / 股票分析；③ 收益总结插在流水信息中间不好区分；④「标记完全取回」点后不变化、可重复点、返回键要按多次才能退，且没有撤销；⑤ 关联按钮与收益信息位置不合理、没显示关联了哪笔买入。
+- 方案（使用者「按推荐来」）：投资三态色走 `InvestmentDisplay` 唯一出口、不借收支红绿；`investmentKind`（DEPOSIT / SECURITY）分流账户详情；详情页横线 + 标题 + 浅底卡三段；组卡补对应买入与可读取回行；toggle 撤销 + `detailRevision++` + 压栈去重；全部合并 v0.2.182 一次重装。
+- 落地：① `investmentKind` 列走完 AccountEntity / BackupAccount / FullCsvCodec(VERSION 4) / FullCsvPlanner / LedgerMappers / LedgerRepository CSV 导出 / AccountDao / AssetsViewModel / 新建与编辑表单 / 账户详情分流；`BackupSchema.CURRENT` 17、`AppDatabase.version` 23。② `lotStatus` 只读派生列 5 处 DAO 查询 + RecordRow / RecordListRow；`InvestmentDisplay.accent(dir, lotStatus)` 三态色与 `closedBadge`，两套列表卡 + 详情页共用。③ `InvestmentLotMath` 加 `InvestmentLotBuyRow` / 取回日期；详情页「关联与收益」独立区块（含关联按钮、空态、撤销、状态色）。④ Host：`onToggleLotClose` 补 `detailRevision++`，`onOpenRelated` 压栈去重。
+- 契约：新增 `check_investment_ui.py`（三态色 / 品种分流 / 分块 / 撤销 / 返回层级 / 双 workflow）；DB 23 / CURRENT 17 / VERSION 4 后顺延 31 个历史契约的版本守卫；`check_investment_ui.py` 挂双 workflow；`InvestmentDisplayTest` 4 场景。全契约 `FAILS=0`。
+- 修复链：`d8dfed7` 首次推送 → `9dee9fc` 补 `RecordListRow.lotStatus` 派生列（RecordListRowCard 编译报 Unresolved reference）→ `编译与校验` run 全绿（静态契约 / 单测 / Debug / Release lintVital / 签名核对 / 制品上传）。
+- 发版 run `52246082379` 全步骤 success，含「上传到坚果云」；指标制品 `offline-ledger-metrics-v0.2.182-p-m-nsfalse` 证明真实上传。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.182-release-9dee9fcb.apk`；SHA256 `a13a37879fd2eea41e8cf9c13d594c34dd36a8f59f254f9f19e734706e7ef367`（Release notes 校验信息）。
+- 数值验证（等价独立 Python 复现）：① 组卡「一笔买入 3 笔取回」→ 收益 +1000.00、持有 365 天、简化年化 1.00%，`buys` 明细 1 条 / `exits` 3 条；② 三态色互异（投入 / 收回 / CLOSED），徽标只在 CLOSED 出现；③ 迁移守卫VERSION=4 可读 1/2/3 旧包，缺 `investmentKind` 列按空串兼容；④ 详情页分块顺序：基础信息 →「关联与收益」→ 既有区块，组卡不参与余额与统计。
+- 真机待验：见 `docs/真机验收待确认清单.md` 第 201 批；CI 全绿不替代真机，尤其升级后 4 类旧数据与关联组零回归这一条。

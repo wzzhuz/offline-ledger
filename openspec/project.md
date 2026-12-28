@@ -5537,3 +5537,11 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 真机修正（v0.2.181）：去掉备注/描述输入框下左侧说明小字，只留右对齐常显 `n/上限` 计数；多行、上限、截断、警示色口径不变，零改表可覆盖安装 v0.2.180。
 - 修正发版：release `52223186008` success → tag `v0.2.181` / 附件 `offline-ledger-v0.2.181-release-7ad84cc7.apk` / 坚果云 `/my-apps/offline-ledger-releases/`；实现 CI `52222400862` success。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 200 批；CI 全绿不替代真机观感。
+
+### 第 201 批实测（v0.2.182，DB 22→23，投资展示语义与关联入口修复）
+
+- 使用者真机 5 条反馈：投资方向分色与「完全取回」态、定期账户不显示证券分析、收益总结要与流水基础信息分块、标记可撤销且不再叠加返回层级、关联按钮与收益位置且要显示关联了哪笔买入。
+- 落地：投资账户加 `investmentKind`（DEPOSIT / SECURITY），账户详情按品种分流；`InvestmentDisplay` 三态色（投入 / 收回 / CLOSED）+「已结清」徽标，`lotStatus` 只读派生；详情页「关联与收益」独立浅底卡，组卡补 `buys` 明细与可读取回行；toggle 撤销 + `detailRevision++` + 压栈去重修掉返回层级叠加。
+- 改表口径：DB 23、`BackupSchema.CURRENT` 17、CSV `VERSION` 4；覆盖安装 v0.2.181 会开库失败，MUST 卸载重装，装前导出全量 CSV 包 + 加密备份各一份并传出手机；新版能读 1/2/3 旧包，缺列按空串兼容，旧版拒绝读新版文件。
+- 静态契约新增 `check_investment_ui.py`，并顺延 31 个历史契约的版本守卫；`InvestmentDisplayTest` 4 场景。发版 run `52246082379` 全绿含坚果云上传。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 201 批；CI 全绿不替代真机观感。
