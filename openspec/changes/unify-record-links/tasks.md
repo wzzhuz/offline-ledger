@@ -103,3 +103,14 @@
 - 发版 run `52275479654` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.184-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.184-release-4ff357cd.apk`；SHA256 `6658f1f99a56aa57f1ac3cef42826b1f6ac425a91aa8eedc272b0c2aa861ee32`。
 - 零改表，可直接覆盖 v0.2.183，数据不丢。真机待验：五个品种 + 自定义各建一次、零钱通详情页无证券区块、卡种切类型后清空、折叠摘要与状态回填、新建/编辑/保存/重开草稿不丢。
+
+## 第 204 批留痕（v0.2.185，零改表，投资态账户选择器修正 + 发版基础设施）
+
+- 真机反馈：中行导入 2 笔（一笔定期买入、一笔定期取回），买入行能改成投入；取回行被记为支出、改投资类型后「账户选了没反应」。
+- 根因：`AccountPickerSheet` 的 `selectedId` / `onSelect` 只枚举 `TRANSFER` / `EXPENSE`，投资态（第 189/193 批才改成两张账户卡常驻）落到 `else -> onTo`，点转出卡却写转入侧；买入行正好要改转入侧所以能改，取回行要改转出侧故表现为无反应，且方向反了会静默造错账。
+- 实现（提交 `05d663c`）：抽 `isTwoSided` 语义的 `targetSide = TRANSFER || INVESTMENT`，selectedId / onSelect / 标题统一按 `target` 分流；调用处 `lockTarget` 覆盖投资态，标题「选择转出账户 / 选择转入账户」。保存校验加「必须恰有一侧是投资理财账户」硬拦截；`investmentPrincipalCents == null` 时只读位改提示「请先指定投资账户」而非整行消失；`check_investment_ui.py` 加正反锚点锁。
+- 发版基础设施修复（提交 `fca5a9a`）：release.yml 的「创建 tag 并发布 Release」`run: |` 块逐批堆历史说明，中文 UTF-8 字节越过 GitHub 单表达式 21000 上限，报 `Exceeded max expression length 21000`；workflow 名回退成文件路径、push 产生无 jobs 的 failure run、`workflow_dispatch` 返回 422。已把 body 生成外置为 `scripts/release_body.sh`（参数接 apk/size/sha/files，`RELEASE_KEYSTORE_B64` 由 step env 继承），workflow 只留一行调用；`check_initial_balance_date.py` / `check_record_links.py` 断言目标迁到新脚本，`check_workflow_syntax.py` 加「不得再把历史分支堆回 release.yml」反面锁。后续批次在 `scripts/release_body.sh` 加版本分支即可。
+- `AccountType` 4 类、余额规则、成本池重算器、关联层、备份 / CSV / DB 版本全部不动；全契约 `FAILS=0`。
+- 发版 run `52309992972` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.185-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.185-release-fca5a9ae.apk`；SHA256 `4e5b8fc82be5a79a3504ad326717b0a6c46ceb15edfdb9f5930bc61a962740f8`。
+- 零改表，可直接覆盖 v0.2.184，数据不丢。真机待验：取回行改投资类型后点「转出账户」选定期一本通应立即回填、标题为「选择转出账户」；两侧都是普通账户时保存被拦；未指定投资账户时只读提示可见；重算投资本金后收益为正且投资账户归零。
