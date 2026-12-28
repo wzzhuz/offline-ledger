@@ -21,6 +21,22 @@ def main():
     dto = C(MAIN + "backup/dto/BackupPayload.kt")
     codec = C(MAIN + "backup/csv/FullCsvCodec.kt")
     reg = C(MAIN + "core/account/InvestmentKindRegistry.kt")
+    editor = C(MAIN + "ui/record/RecordEditorDialog.kt")
+    evm = C(MAIN + "ui/record/RecordEditorViewModel.kt")
+
+    # 第 204 批：投资态账户选择器 MUST 与转账态同款按 target 两侧分流。
+    # 旧 else -> onTo 会让取回行点「转出账户」写入转入侧，表现为选了没反应。
+    for k in ["val targetSide = type == RecordType.TRANSFER || type == RecordType.INVESTMENT",
+              "targetSide -> if (target == 0) fromId else toId",
+              "targetSide && lockTarget && target == 0 -> \"选择转出账户\"",
+              "targetSide && target == 0 -> onFrom(id)",
+              "lockTarget = state.type == RecordType.TRANSFER ||\n                state.type == RecordType.INVESTMENT",
+              "请先指定投资账户"]:
+        if k not in editor: e.append("投资态账户选择器缺第 204 批锚点：" + k)
+    if "type == RecordType.TRANSFER && target == 0 -> onFrom(id)" in editor:
+        e.append("账户选择器 MUST NOT 再按 TRANSFER 单独分流（投资态会落 else）")
+    if "投资行必须恰有一侧是投资理财账户" not in evm:
+        e.append("保存缺投资账户方向硬拦截")
 
     # 1 方向色 / CLOSED 态
     for k in ["fun accent(dir: Int", 'lotStatus == "CLOSED"', "INVEST_IN", "INVEST_OUT",

@@ -254,6 +254,13 @@ fun RecordEditorDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LedgerColors.Neutral
                             )
+                        } else {
+                            // 第 204 批：未指定投资账户时不整行消失，给明确下一步。
+                            Text(
+                                text = "请先指定投资账户，本金与损益由账户方向自动推导",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = LedgerColors.Neutral
+                            )
                         }
                     }
 
@@ -467,7 +474,9 @@ fun RecordEditorDialog(
             fromId = state.fromAccountId,
             toId = state.toAccountId,
             initialTarget = accountTarget,
-            lockTarget = state.type == RecordType.TRANSFER,
+            // 第 204 批：投资态与转账态同款两张卡，MUST 锁定目标侧。
+            lockTarget = state.type == RecordType.TRANSFER ||
+                state.type == RecordType.INVESTMENT,
             onFrom = { vm.setFromAccount(it) },
             onTo = { vm.setToAccount(it) },
             onDismiss = { activeSheet = null }
@@ -1292,16 +1301,19 @@ private fun AccountPickerSheet(
     onTo: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 第 204 批：投资态与转账态都是「转出 / 转入」两张卡常驻，MUST 按 target 分流。
+    // 旧写法只枚举 TRANSFER / EXPENSE，投资态落到 else -> onTo：点转出卡却写了转入侧，
+    // 取回行（需改 from 侧为投资账户）表现为「账户选了没反应」，且方向反了会静默造错账。
+    val targetSide = type == RecordType.TRANSFER || type == RecordType.INVESTMENT
     val target = initialTarget
     val selectedId = when {
-        type == RecordType.TRANSFER && target == 0 -> fromId
-        type == RecordType.TRANSFER -> toId
+        targetSide -> if (target == 0) fromId else toId
         type == RecordType.EXPENSE -> fromId
         else -> toId
     }
     val sheetTitle = when {
-        type == RecordType.TRANSFER && lockTarget && target == 0 -> "选择转出账户"
-        type == RecordType.TRANSFER && lockTarget -> "选择转入账户"
+        targetSide && lockTarget && target == 0 -> "选择转出账户"
+        targetSide && lockTarget -> "选择转入账户"
         else -> "选择账户"
     }
     AccountSelectDialog(
@@ -1312,8 +1324,8 @@ private fun AccountPickerSheet(
         onSelect = { id ->
             if (id == null) return@AccountSelectDialog
             when {
-                type == RecordType.TRANSFER && target == 0 -> onFrom(id)
-                type == RecordType.TRANSFER -> onTo(id)
+                targetSide && target == 0 -> onFrom(id)
+                targetSide -> onTo(id)
                 type == RecordType.EXPENSE -> onFrom(id)
                 else -> onTo(id)
             }

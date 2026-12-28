@@ -729,10 +729,20 @@ class RecordEditorViewModel(
                 s.fromAccountId == null || s.toAccountId == null -> "请选择投资账户与资金账户"
                 s.fromAccountId == s.toAccountId -> "投资账户与资金账户不能相同"
                 else -> {
-                    val fc = s.fromAccountId?.let { accountDao.byId(it) }?.currencyCode
-                    val tc = s.toAccountId?.let { accountDao.byId(it) }?.currencyCode
-                    if (fc != null && tc != null && fc != tc)
-                        "投资双方币种必须一致（$fc → $tc）" else null
+                    // 第 204 批：MUST 恰有一侧是投资理财账户，否则方向判不出来，
+                    // derive 拿不到投资账户 → principal 为 null，成本池会静默算错。
+                    val f = s.fromAccountId?.let { accountDao.byId(it) }
+                    val t = s.toAccountId?.let { accountDao.byId(it) }
+                    val fInv = f?.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+                    val tInv = t?.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+                    val fc = f?.currencyCode
+                    val tc = t?.currencyCode
+                    when {
+                        fInv == tInv -> "投资行必须恰有一侧是投资理财账户（资金账户 ↔ 投资账户）"
+                        fc != null && tc != null && fc != tc ->
+                            "投资双方币种必须一致（$fc → $tc）"
+                        else -> null
+                    }
                 }
             }
         }
