@@ -88,3 +88,18 @@
 - 发版 run `52253864886` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.183-p-m-nsfalse` 证明真实上传。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.183-release-94784417.apk`；SHA256 `cecd84bb2e95dd3a3aae6ddd83f8dc96af14a2a33047c641065076f3c9219e59`。
 - 零改表，可直接覆盖 v0.2.182，数据不丢。真机待验：编辑页品种只出现一次；取回 →「对应买入」→ 买入页显示「关联取回」且无自跳行；返回一次能退出。
+
+## 第 203 批留痕（v0.2.184，零改表，账户表单规格驱动）
+
+- 真机/评审三条：① 品种只有证券/定期不合理（零钱通、余额宝无处安放）；② 理财账户的「储蓄卡/信用卡/不设」卡种多余；③ 编辑账户页各种专项选项平铺、后续加需求更乱。
+- 实现（提交 `4ff357c`，8 文件 +371/−92）：
+  - `InvestmentKindRegistry` 纯 JVM 注册表，5 类 + `CUSTOM:` 自定义：`SECURITY` / `DEPOSIT` / `MONEY_FUND`（零钱通、余额宝）/ `WEALTH`（银行理财基金）/ `OTHER`。`investmentKind` 本就是 String? 列，**零改表**。
+  - null 兜底改为「不显示任何专项区块」，不再按证券兜底；`AccountDetailScreen` 只按注册表决定是否显示打结点 / 股票分析。
+  - 编辑页改 `AccountFormSpec` 配置驱动分区：识别配置（中行流水对方卡号尾 4 + 识别词、4 段说明）收进默认折叠的「专项设置」，标题行给「尾4 · N 个识别词」摘要；仅 `DEPOSIT` / `SECURITY` 可见并保存，其余品种不留残值。
+  - 卡种只对 `ASSET` / `LIABILITY` 出现；`INVESTMENT` / `PREPAID` 隐藏且保存时清空；新建页同规格。
+  - `InvestmentKindRegistryTest` 70 行；`check_investment_ui.py` 加注册表、null 兜底、卡种收敛、折叠摘要锁；`version_contract.py` / `build.gradle.kts` / `release.yml` 升 0.2.184。
+- `AccountType` 4 类、余额规则、`StatRules` 唯一口径、关联层、成本池重算器、备份 / CSV / DB 版本全部不动。
+- 实现提交 `4ff357c` 的 `编译与校验` 全绿；全契约 `FAILS=0`；本地/远端 tree 逐 blob 比对 0 不一致。
+- 发版 run `52275479654` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.184-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.184-release-4ff357cd.apk`；SHA256 `6658f1f99a56aa57f1ac3cef42826b1f6ac425a91aa8eedc272b0c2aa861ee32`。
+- 零改表，可直接覆盖 v0.2.183，数据不丢。真机待验：五个品种 + 自定义各建一次、零钱通详情页无证券区块、卡种切类型后清空、折叠摘要与状态回填、新建/编辑/保存/重开草稿不丢。
