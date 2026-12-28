@@ -21,8 +21,8 @@
 - [x] 2.3 UI 与契约脚本 MUST NOT 另写 `5000` / `200` 字面量，一律读 `FreeTextLimits`
 
 ## 3. 两个输入框多行化
-- [x] 3.1 `NoteSheet` 的 `OutlinedTextField`：`singleLine = false`、`minLines = 1`、`maxLines = 6`，`supportingText` 左侧一句「可换行，详细信息写这里」+ 右侧常显 `FreeTextLimits.counter(state.note.length, FreeTextLimits.NOTE_MAX)`，`FreeTextLimits.atLimit` 为真时计数文本用 `LedgerColors.ExpenseRed`
-- [x] 3.2 首屏 `FormRow("描述")` 的 `OutlinedTextField`：`singleLine = false`、`minLines = 1`、`maxLines = 3`，`supportingText` 左侧一句「简短总结，详情放备注」+ 右侧常显描述计数，到上限同款警示色
+- [x] 3.1 `NoteSheet` 的 `OutlinedTextField`：`singleLine = false`、`minLines = 1`、`maxLines = 6`，`supportingText` 右对齐常显 `FreeTextLimits.counter(state.note.length, FreeTextLimits.NOTE_MAX)`（第 200 批真机修正：左侧说明小字去掉），`FreeTextLimits.atLimit` 为真时计数文本用 `LedgerColors.ExpenseRed`
+- [x] 3.2 首屏 `FormRow("描述")` 的 `OutlinedTextField`：`singleLine = false`、`minLines = 1`、`maxLines = 3`，`supportingText` 右对齐常显描述计数（第 200 批真机修正：左侧说明小字去掉），到上限同款警示色
 - [x] 3.3 两处保留 `bodyMedium`、`placeholder`、`borderlessFieldColors()`（描述）、`ClearFieldIcon`（有内容才出现）、`fillMaxWidth().heightIn(min = 40.dp)`；MUST NOT 设固定 `height` / `contentPadding`、MUST NOT 改 `keyboardOptions` 拦回车、MUST NOT 换 `BasicTextField`
 - [x] 3.4 `FormDivider`、「不计入收支」Switch、`EntryChipBar`、`BottomPickerSheet` 壳、其余 sheet 与输入框零改动
 
@@ -44,3 +44,10 @@
 - [x] 6.4 推送实现 → `编译与校验` Actions success（静态契约 / 纯 JVM 单测 / Debug / Release lintVital）→ 手动触发 `编译 Release 包` v0.2.180（minify=on、create_release=true、upload_nutstore=true）→ 坚果云 `/my-apps/offline-ledger-releases/`；给出 commit sha、两次 run id、包 SHA256 与数值/场景验证结论
 - [x] 6.5 用 API 按刚创建的 commit sha 逐文件比对 blob；坚果云上传以步骤 conclusion + metrics `nsfalse` 佐证；CI 全绿不勾真机清单
 - [x] 6.6 更新相关 spec（与 4.3 同一动作核对），归档等使用者明确告知
+
+## 7. 第 200 批真机修正（v0.2.181，去掉输入框下左侧说明小字）
+
+- [x] 7.1 `FreeTextCounterRow` 去掉 `hint` 参数，计数行只留右对齐 `n/上限`；两处调用点删传参
+- [x] 7.2 `check_record_layout.py` 把两句说明小字由正面锚点改反面锁，其余多行/计数锚点不动
+- [x] 7.3 delta / design / tasks / release.yml 安装提示与活文档、project、真机清单留痕同步口径；主 spec 两条 MODIFIED 不涉此文案，无需改动
+- [x] 7.4 版本顺延 `0.2.181` → 推送 → `编译与校验` + `编译 Release 包` → 坚果云 → 回填发版留痕

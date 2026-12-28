@@ -56,7 +56,7 @@ object FreeTextLimits {
 |---|---|---|
 | `singleLine` | `false`（显式写，便于契约锁） | `false` |
 | `minLines` / `maxLines` | `1` / `6` | `1` / `3` |
-| `supportingText` | 常显 `FreeTextLimits.counter(state.note.length, NOTE_MAX)`，左侧一句「可换行，详细信息写这里」小字提示 | 常显 `FreeTextLimits.counter(state.description.length, DESCRIPTION_MAX)`，左侧一句「简短总结，详情放备注」 |
+| `supportingText` | 右对齐常显 `FreeTextLimits.counter(state.note.length, NOTE_MAX)` | 右对齐常显 `FreeTextLimits.counter(state.description.length, DESCRIPTION_MAX)` |
 | 到上限 | `atLimit` 为真时计数文本用警示色 | 同左 |
 | 其余 | `placeholder = "可选"`、`ClearFieldIcon("清空备注")`、`FormDivider` +「不计入收支」Switch 不动 | `borderlessFieldColors()`、`placeholder`、`ClearFieldIcon("清空描述")` 不动 |
 

@@ -9,9 +9,9 @@
 上限常量、截断函数、计数文本与到限判定 SHALL 由同一个纯 JVM 单一真相
 `core/record/FreeTextLimits.kt` 给出，UI 与 `RecordEditorViewModel` MUST NOT 另写字面量或第二套口径。
 
-- 两处输入框 SHALL 通过 `supportingText` **常显** `n/上限` 字符计数（M3：supporting text 在左、
-  counter 在右、始终可见），并在左侧给出一句口径提示：备注「可换行，详细信息写这里」、
-  描述「简短总结，详情放备注」；
+- 两处输入框 SHALL 通过 `supportingText` **常显** `n/上限` 字符计数（M3：counter 在右、
+  始终可见）；第 200 批真机修正后计数行 SHALL 只含右对齐计数，
+  MUST NOT 再带左侧说明小字（使用者明确「没必要、占空间」）；
 - 达到上限时计数文本 SHALL 用 `LedgerColors.ExpenseRed` 警示色，MUST NOT 弹 toast、
   MUST NOT 阻塞输入、MUST NOT 猜值或补写文本；
 - 输入超限时 SHALL 由 ViewModel 的 `setNote` / `setDescription` 用 `FreeTextLimits.clamp`
@@ -35,7 +35,7 @@
 - **GIVEN** 在首屏「描述」输入 201 个字符、备注输入 4999 个字符
 - **WHEN** 查看两处 `supportingText`
 - **THEN** 描述显示 `200/200` 且截断到 200，备注显示 `4999/5000` 且内容完整
-- **AND** 描述左提示「简短总结，详情放备注」、备注左提示「可换行，详细信息写这里」
+- **AND** 两处计数行只含右对齐 `n/上限`，MUST NOT 出现左侧说明小字
 
 #### Scenario: 换行文本往返不丢字
 

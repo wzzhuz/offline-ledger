@@ -340,7 +340,6 @@ fun RecordEditorDialog(
                             maxLines = 3,
                             colors = borderlessFieldColors(),
                             supportingText = { FreeTextCounterRow(
-                                hint = "简短总结，详情放备注",
                                 length = state.description.length,
                                 max = FreeTextLimits.DESCRIPTION_MAX
                             ) },
@@ -1438,7 +1437,6 @@ private fun NoteSheet(
             minLines = 1,
             maxLines = 6,
             supportingText = { FreeTextCounterRow(
-                hint = "可换行，详细信息写这里",
                 length = state.note.length,
                 max = FreeTextLimits.NOTE_MAX
             ) },
@@ -1522,19 +1520,19 @@ private fun ClearFieldIcon(contentDescription: String, onClick: () -> Unit) {
 }
 
 /**
- * 第 200 批：备注 / 描述 multi-line 输入框共用的 M3 supportingText 行。
- * 左提示 + 右常显 `n/上限`；口径与截断、警示色一律读 FreeTextLimits 单一真相，
+ * 第 200 批：备注 / 描述 multi-line 输入框共用的 M3 supportingText 计数行。
+ * 第 200 批真机修正：使用者明确「左侧那句小字说明没必要、占空间」，故只留
+ * 右对齐常显 `n/上限`，MUST NOT 再加左侧说明文案。
+ * 口径与截断、警示色一律读 FreeTextLimits 单一真相，
  * 到上限（含历史超长文本）时计数转 ExpenseRed 警示色，不弹 toast、不阻塞输入。
  */
 @Composable
-private fun FreeTextCounterRow(hint: String, length: Int, max: Int) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = hint,
-            style = MaterialTheme.typography.labelSmall,
-            color = LedgerColors.Neutral,
-            modifier = Modifier.weight(1f)
-        )
+private fun FreeTextCounterRow(length: Int, max: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             text = FreeTextLimits.counter(length, max),
             style = MaterialTheme.typography.labelSmall,

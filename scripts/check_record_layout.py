@@ -91,11 +91,14 @@ def main():
     d0 = rec.index('FormRow("描述")')
     ds = rec[d0:rec.index("errorText?.let", d0)]
     for k in ["singleLine = false", "minLines = 1", "maxLines = 6",
-              "supportingText =", "FreeTextLimits.NOTE_MAX", "可换行，详细信息写这里"]:
+              "supportingText =", "FreeTextLimits.NOTE_MAX"]:
         if k not in ns: e.append("备注多行缺: " + k)
     for k in ["singleLine = false", "minLines = 1", "maxLines = 3",
-              "supportingText =", "FreeTextLimits.DESCRIPTION_MAX", "简短总结，详情放备注"]:
+              "supportingText =", "FreeTextLimits.DESCRIPTION_MAX"]:
         if k not in ds: e.append("描述多行缺: " + k)
+    # 第 200 批真机修正：左侧说明小字 MUST NOT 回来（占空间、使用者明确不要）。
+    for bad in ["可换行，详细信息写这里", "简短总结，详情放备注"]:
+        if bad in rec: e.append("多行输入框 MUST NOT 带左侧说明小字: " + bad)
     for k in ["private fun FreeTextCounterRow(", "FreeTextLimits.counter(",
               "FreeTextLimits.atLimit(", "LedgerColors.ExpenseRed",
               "import com.zwz.offlineledger.core.record.FreeTextLimits"]:
