@@ -150,7 +150,8 @@ object FullCsvPlanner {
                 iconRef = r.blankAsNull("iconRef"),
                 initialBalanceDate = r.nullableInt("initialBalanceDate"),
                 settlementTail4 = r.blankAsNull("settlementTail4"),
-                investmentMatchWords = r.blankAsNull("investmentMatchWords")
+                investmentMatchWords = r.blankAsNull("investmentMatchWords"),
+                investmentKind = r.blankAsNull("investmentKind")
             )
         }
         return AccountBuild(rows, ids)

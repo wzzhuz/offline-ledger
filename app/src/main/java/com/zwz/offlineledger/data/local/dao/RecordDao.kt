@@ -88,7 +88,12 @@ data class RecordRow(
      * 1 = 投入（资金账户 → 投资账户）；-1 = 收回（投资账户 → 资金账户）；0 = 非投资行 / 未知。
      * 由 JOIN 到的账户类型算出，MUST NOT 用 principal == amount 猜（部分转回会撞）。
      */
-    val investmentDirection: Int = 0
+    val investmentDirection: Int = 0,
+    /**
+     * 第 201 批：该流水所属 INVESTMENT_LOT 组的 status（OPEN / CLOSED / null）。
+     * 只读派生列，不落库、不进备份 / CSV；用于列表卡与详情页的「已结清」态。
+     */
+    val lotStatus: String? = null
 )
 
 /**
@@ -360,7 +365,11 @@ interface RecordDao {
                fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
                (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
                      WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
-                     ELSE 0 END) AS investmentDirection
+                     ELSE 0 END) AS investmentDirection,
+               (SELECT g.status FROM record_link_members m
+                  JOIN record_link_groups g ON g.id = m.groupId
+                 WHERE m.recordId = r.id AND g.kind = 'INVESTMENT_LOT'
+                 LIMIT 1) AS lotStatus
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -490,7 +499,11 @@ interface RecordDao {
                fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
                (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
                      WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
-                     ELSE 0 END) AS investmentDirection
+                     ELSE 0 END) AS investmentDirection,
+               (SELECT g.status FROM record_link_members m
+                  JOIN record_link_groups g ON g.id = m.groupId
+                 WHERE m.recordId = r.id AND g.kind = 'INVESTMENT_LOT'
+                 LIMIT 1) AS lotStatus
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -700,7 +713,11 @@ interface RecordDao {
                fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
                (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
                      WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
-                     ELSE 0 END) AS investmentDirection
+                     ELSE 0 END) AS investmentDirection,
+               (SELECT g.status FROM record_link_members m
+                  JOIN record_link_groups g ON g.id = m.groupId
+                 WHERE m.recordId = r.id AND g.kind = 'INVESTMENT_LOT'
+                 LIMIT 1) AS lotStatus
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -828,7 +845,11 @@ interface RecordDao {
                fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
                (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
                      WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
-                     ELSE 0 END) AS investmentDirection
+                     ELSE 0 END) AS investmentDirection,
+               (SELECT g.status FROM record_link_members m
+                  JOIN record_link_groups g ON g.id = m.groupId
+                 WHERE m.recordId = r.id AND g.kind = 'INVESTMENT_LOT'
+                 LIMIT 1) AS lotStatus
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id
@@ -867,7 +888,11 @@ interface RecordDao {
                fa.cardLast4 AS fromAccountLast4, ta.cardLast4 AS toAccountLast4,
                (CASE WHEN r.type = 'INVESTMENT' AND ta.type = 'INVESTMENT' THEN 1
                      WHEN r.type = 'INVESTMENT' AND fa.type = 'INVESTMENT' THEN -1
-                     ELSE 0 END) AS investmentDirection
+                     ELSE 0 END) AS investmentDirection,
+               (SELECT g.status FROM record_link_members m
+                  JOIN record_link_groups g ON g.id = m.groupId
+                 WHERE m.recordId = r.id AND g.kind = 'INVESTMENT_LOT'
+                 LIMIT 1) AS lotStatus
           FROM records r
           LEFT JOIN categories c ON r.categoryId = c.id
           LEFT JOIN accounts fa ON r.fromAccountId = fa.id

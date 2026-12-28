@@ -240,10 +240,11 @@ fun AssetsScreen(
     if (showAdd) {
         AddAccountDialog(
             onDismiss = { showAdd = false },
-            onConfirm = { name, type, initial, limit, last4, cardKind, billing, initialBalanceDate ->
+            onConfirm = { name, type, initial, limit, last4, cardKind, billing, initialBalanceDate, investmentKind ->
                 scope.launch {
                     val err = vm.addAccount(
-                        name, type, initial, limit, last4, cardKind, billing, initialBalanceDate
+                        name, type, initial, limit, last4, cardKind, billing, initialBalanceDate,
+                        investmentKind
                     )
                     if (err == null) { showAdd = false; addError = null } else addError = err
                 }
@@ -973,7 +974,7 @@ private fun BillingValueRow(
 @Composable
 private fun AddAccountDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, String?, BillingCycleConfig?, Int?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, String?, BillingCycleConfig?, Int?, String?) -> Unit,
     errorText: String?
 ) {
     var name by remember { mutableStateOf("") }
@@ -987,12 +988,15 @@ private fun AddAccountDialog(
     var billing by remember { mutableStateOf(BillingCycleConfig()) }
     // 第 169 批：期初余额起算日，可空。
     var initialBalanceDate by remember { mutableStateOf<Int?>(null) }
+    /** 第 201 批：新建投资账户时直接选品种。 */
+    var investmentKind by remember { mutableStateOf<String?>(null) }
 
     val save = {
         onConfirm(
             name, type, initial, limit, last4, cardKind,
             billing.takeIf { type == AccountType.LIABILITY && it.enabled && it.isValid() },
-            initialBalanceDate
+            initialBalanceDate,
+            investmentKind.takeIf { type == AccountType.INVESTMENT }
         )
     }
 
@@ -1186,7 +1190,7 @@ private fun AddAccountDialog(
 fun EditAccountDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?, String?, String?) -> Unit,
+    onConfirm: (String, AccountType, String, String, String, Boolean, String, String?, String?, List<String>, BillingCycleConfig?, Int?, String?, String?, String?) -> Unit,
     errorText: String?
 ) {
     // 第 60 批 Q3A：旧库 name 可能已含 " (1122)"，初始化时剥掉，
@@ -1215,6 +1219,8 @@ fun EditAccountDialog(
     var investmentMatchWords by remember {
         mutableStateOf(account.investmentMatchWords ?: "")
     }
+    /** 第 201 批：投资账户品种；null = 未指定（按证券兜底）。 */
+    var investmentKind by remember { mutableStateOf(account.investmentKind) }
     // 第 111 批 3A：待删的本机图标文件。只在保存成功时由调用方真正 delete。
     var pendingDeleteRefs by remember { mutableStateOf(emptyList<String>()) }
     // 第 113 批：账单周期配置回填；非信用账户保存时传 null（关闭）。
@@ -1275,7 +1281,8 @@ fun EditAccountDialog(
             // 第 189 批：只保留「恰好 4 位数字」的分段，与 BocInvestmentHints.tails 同口径；
             // 填完整卡号会被静默忽略，这里显式规范化，避免识别不了又查不出原因。
             BocInvestmentHints.tails(settlementTail4).joinToString(",").ifBlank { null },
-            investmentMatchWords.trim().ifBlank { null }
+            investmentMatchWords.trim().ifBlank { null },
+            investmentKind.takeIf { type == AccountType.INVESTMENT }
         )
     }
 
@@ -1413,12 +1420,45 @@ fun EditAccountDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral
                             )
+                            // 第 201 批：品种分流。证券账户才有打结点 / 股票分析；
+                            // 定期一本通只显示定期关联组说明，不再冗余挂证券区块。
+                            AssetFormSectionTitle("投资账户品种")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(null to "未指定（按证券）", "SECURITY" to "证券", "DEPOSIT" to "定期一本通")
+                                    .forEach { (v, label) ->
+                                        androidx.compose.material3.FilterChip(
+                                            selected = investmentKind == v,
+                                            onClick = { investmentKind = v },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                            }
+                            Text(
+                                text = "证券账户显示打结点 / 股票分析；定期一本通只显示定期关联组与逐笔收益。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
                         }
                     }
 
                     // ── 组 2：账户类型（与新建页共用组件，一行 4 个均分）──
                     AssetFormSectionTitle("账户类型")
                     AccountTypeChips(type) { type = it }
+
+                    // 第 201 批：投资账户品种，新建即可分流。
+                    if (type == AccountType.INVESTMENT) {
+                        AssetFormSectionTitle("投资账户品种")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(null to "未指定（按证券）", "SECURITY" to "证券", "DEPOSIT" to "定期一本通")
+                                .forEach { (v, label) ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = investmentKind == v,
+                                        onClick = { investmentKind = v },
+                                        label = { Text(label) }
+                                    )
+                                }
+                        }
+                    }
 
                     // ── 组 3：卡种（与新建页共用组件）──
                     AssetFormSectionTitle("卡种（可选）")

@@ -77,6 +77,7 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
         else -> "收款方"
     }
     val secondary = listOfNotNull(
+        if (type == RecordType.INVESTMENT) InvestmentDisplay.closedBadge(row.lotStatus) else null,
         if (type == RecordType.INVESTMENT)
             InvestmentDisplay.gainText(row.amountCents, row.principalCents) else null,
         category.takeIf { primary != category },
@@ -88,7 +89,7 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
         RecordType.INCOME -> LedgerColors.IncomeGreen
         RecordType.TRANSFER -> MaterialTheme.colorScheme.primary
         RecordType.SETTLEMENT -> LedgerColors.IncomeGreen
-        RecordType.INVESTMENT -> InvestmentDisplay.accent()
+        RecordType.INVESTMENT -> InvestmentDisplay.accent(invDir, row.lotStatus)
     }
     val arrow = when (type) {
         RecordType.EXPENSE -> "←"

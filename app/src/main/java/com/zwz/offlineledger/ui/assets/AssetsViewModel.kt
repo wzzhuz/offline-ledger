@@ -115,7 +115,8 @@ class AssetsViewModel(
         cardLast4: String = "",
         cardKind: String? = null,
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
-        initialBalanceDate: Int? = null
+        initialBalanceDate: Int? = null,
+        investmentKind: String? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -155,7 +156,9 @@ class AssetsViewModel(
                     billingCutoffHour = billing?.cutoffHour,
                     // 第 189 批：新建投资账户预填全局默认识别词，之后可在编辑页改。
                     investmentMatchWords = if (type == AccountType.INVESTMENT)
-                        BocInvestmentHints.DEFAULT_WORDS else null
+                        BocInvestmentHints.DEFAULT_WORDS else null,
+                    investmentKind = if (type == AccountType.INVESTMENT)
+                        investmentKind else null
                 )
             )
             reload()
@@ -180,7 +183,8 @@ class AssetsViewModel(
         billing: com.zwz.offlineledger.core.billing.BillingCycleConfig? = null,
         initialBalanceDate: Int? = null,
         settlementTail4: String? = null,
-        investmentMatchWords: String? = null
+        investmentMatchWords: String? = null,
+        investmentKind: String? = null
     ): String? {
         if (name.isBlank()) return "账户名不能为空"
         val initialCents = try {
@@ -211,7 +215,8 @@ class AssetsViewModel(
                 billing = billing,
                 initialBalanceDate = initialBalanceDate,
                 settlementTail4 = settlementTail4?.trim()?.ifBlank { null },
-                investmentMatchWords = investmentMatchWords?.trim()?.ifBlank { null }
+                investmentMatchWords = investmentMatchWords?.trim()?.ifBlank { null },
+                investmentKind = investmentKind
             )
             if (type != account.type) repository.updateAccountType(account.id, type)
             reload()

@@ -442,10 +442,26 @@ fun AccountDetailScreen(
                     }
                 }
 
-                // ===== 第 199 批：投资分析层（仅 INVESTMENT 账户，三个只读区块） =====
-                if (acc.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT) {
+                // ===== 第 201 批：按投资账户品种分流，不再对定期一本通冗余挂证券区块 =====
+                val isInvestment = acc.type == com.zwz.offlineledger.data.model.AccountType.INVESTMENT
+                val isDeposit = isInvestment && acc.investmentKind == "DEPOSIT"
+                if (isInvestment && !isDeposit) {
                     item {
                         InvestmentAnalysisSection(accountId = accountId, onChanged = onChanged)
+                    }
+                }
+                if (isDeposit) {
+                    item {
+                        SectionCard {
+                            SectionTitle("定期关联组", "逐笔收益见流水详情页")
+                            Text(
+                                "此账户是定期一本通：不显示打结点 / 股票分析。" +
+                                    "在「投资·收回」流水详情页用「关联买入」把取回与买入归到一组，" +
+                                    "组卡会给出累计投入、累计到账、已实现收益、持有天数与简化年化。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LedgerColors.Neutral
+                            )
+                        }
                     }
                 }
 
@@ -563,11 +579,12 @@ fun AccountDetailScreen(
         EditAccountDialog(
             account = acc,
             onDismiss = { showEdit = false },
-            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing, initialBalanceDate, settlementTail4, investmentMatchWords ->
+            onConfirm = { name, type, initial, limit, cc, include, last4, cardKind, iconRef, deletedIconRefs, billing, initialBalanceDate, settlementTail4, investmentMatchWords, investmentKind ->
                 scope.launch {
                     val err = assetsVm.editAccount(
                         acc, name, type, initial, limit, cc, include, last4, cardKind, iconRef,
-                        billing, initialBalanceDate, settlementTail4, investmentMatchWords
+                        billing, initialBalanceDate, settlementTail4, investmentMatchWords,
+                        investmentKind
                     )
                     if (err == null) {
                         // 第 153 批：落库成功才尝试删；共享时引用计数会拦下。

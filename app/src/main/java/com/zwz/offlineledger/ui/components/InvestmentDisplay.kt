@@ -37,9 +37,26 @@ object InvestmentDisplay {
         else -> "◇"
     }
 
-    /** 独立投资色：不再复用转账的 primary；盈亏只在副行做文字小标记。 */
-    private val INVEST_COLOR = Color(0xFF6A5ACD)
-    fun accent(): Color = INVEST_COLOR
+    /**
+     * 第 201 批：投入 / 收回 / 已完全取回三态色。
+     * MUST NOT 借 ExpenseRed / IncomeGreen：那两个是收支语义色且随「配色反转」翻，
+     * 投资行染红染绿会误导成进了收支统计。三态都在同一投资色系内区分。
+     */
+    private val INVEST_IN = Color(0xFF5B6BC0)
+    private val INVEST_OUT = Color(0xFF2E8B8B)
+    private val INVEST_CLOSED = Color(0xFF8A8F9C)
+
+    /** 两套列表卡 + 详情页组卡共用的唯一出口。 */
+    fun accent(dir: Int, lotStatus: String? = null): Color = when {
+        lotStatus == "CLOSED" -> INVEST_CLOSED
+        dir == 1 -> INVEST_IN
+        dir == -1 -> INVEST_OUT
+        else -> INVEST_IN
+    }
+
+    /** 完全取回徽标文案；非 CLOSED 返回 null。 */
+    fun closedBadge(lotStatus: String?): String? =
+        if (lotStatus == "CLOSED") "已结清" else null
 
     /** 副行收益 / 亏损文案；非结算行恒 null。 */
     fun gainText(amountCents: Long, principalCents: Long?): String? {

@@ -950,7 +950,9 @@ class LedgerRepository @Inject constructor(
         /** 第 186 批：中行流水对方卡号尾 4（多值逗号分隔），null = 清空。 */
         settlementTail4: String? = null,
         /** 第 189 批：投资行识别词（逗号分隔，OR 匹配），null = 清空。 */
-        investmentMatchWords: String? = null
+        investmentMatchWords: String? = null,
+        /** 第 201 批：投资账户品种 DEPOSIT / SECURITY；null = 未指定。 */
+        investmentKind: String? = null
     ) = db.withTransaction {
         require(name.isNotBlank()) { "账户名不能为空" }
         accountDao.updateAccountMeta(
@@ -959,7 +961,7 @@ class LedgerRepository @Inject constructor(
             billing?.billingDay, billing?.repaymentMode?.name, billing?.repaymentValue,
             billing?.billingDayIncluded ?: true, billing != null,
             billing?.cutoffHour, initialBalanceDate, settlementTail4,
-            investmentMatchWords
+            investmentMatchWords, investmentKind
         )
         rebuildAllBalancesInternal()
     }
@@ -2262,7 +2264,8 @@ class LedgerRepository @Inject constructor(
                 "iconRef" to s(a.iconRef),
                 "initialBalanceDate" to n(a.initialBalanceDate?.toLong()),
                 "settlementTail4" to s(a.settlementTail4),
-                "investmentMatchWords" to s(a.investmentMatchWords)
+                "investmentMatchWords" to s(a.investmentMatchWords),
+                "investmentKind" to s(a.investmentKind)
             )
         }
         val categoryRows = categories.map { c ->

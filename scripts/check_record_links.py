@@ -50,11 +50,12 @@ def main():
     for k in ["buildLinks", "LINK_GROUPS", "LINK_MEMBERS", "byOriginal", "bySplit"]:
         if k not in planner: e.append("旧 5 列集中转换器缺锚点：" + k)
     codec = C(MAIN + "backup/csv/FullCsvCodec.kt")
-    if "VERSION = 3" not in codec: e.append("全量 CSV 包版本守卫缺 VERSION = 3")
+    if "VERSION = 4" not in codec: e.append("全量 CSV 包版本守卫缺 VERSION = 4")
     if 'pkgVersion == "2"' not in codec: e.append("新版 MUST 能读 VERSION=2 旧包")
     if 'pkgVersion == "1"' not in codec: e.append("新版 MUST 能读 VERSION=1 旧包")
     env = C(MAIN + "backup/dto/BackupEnvelope.kt")
-    if "CURRENT: Int = 15" not in env and "CURRENT: Int = 16" not in env: e.append("备份格式版本守卫缺 CURRENT = 15")
+    if not any(v in env for v in ["CURRENT: Int = 15", "CURRENT: Int = 16",
+                                  "CURRENT: Int = 17"]): e.append("备份格式版本守卫缺 CURRENT")
     # ---- 组卡 / 关联入口 ----
     math = C(MAIN + "core/record/InvestmentLotMath.kt")
     for k in ["fun summarize(", "annualRate", "首笔买入至末笔取回", "不把收益分摊"]:

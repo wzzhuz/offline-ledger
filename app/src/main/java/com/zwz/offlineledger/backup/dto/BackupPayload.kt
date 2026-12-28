@@ -40,7 +40,9 @@ data class BackupAccount(
     /** 第 186 批：中行流水对方卡号尾 4（可逗号分隔多个）；旧备份缺键按 null 兼容。 */
     val settlementTail4: String? = null,
     /** 第 189 批：投资行识别词；旧备份缺键按 null（不按词命中）兼容。 */
-    val investmentMatchWords: String? = null
+    val investmentMatchWords: String? = null,
+    /** 第 201 批：投资账户品种；v16 及更早备份缺键按 null（证券兜底）兼容。 */
+    val investmentKind: String? = null
 )
 
 @Serializable

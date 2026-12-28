@@ -110,7 +110,7 @@ import com.zwz.offlineledger.data.local.entity.TrashEntryEntity
     // Migrations.ALL 仍空，覆盖安装 v0.2.176 会开库失败，MUST 卸载重装并恢复备份。
     // 第 199 批：投资分析层两表 → version 22。Migrations.ALL 仍空，
     // 覆盖安装 v0.2.177 会开库失败，MUST 卸载重装并恢复备份。
-    version = 22,
+    version = 23,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

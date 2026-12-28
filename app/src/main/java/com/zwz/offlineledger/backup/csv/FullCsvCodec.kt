@@ -35,8 +35,9 @@ object FullCsvCodec {
     /** 第 143 批：与加密备份容器同款的可选图标条目，删掉它即可不带图标。 */
     const val ICONS = "icons.zip"
     const val FORMAT = "offline-ledger-full-csv"
-    /** 第 198 批：统一关联层两段新表；第 199 批：投资分析层两段 → VERSION 3。 */
-    const val VERSION = 3
+    /** 第 198 批：关联两段 → 2；第 199 批：分析两段 → 3；
+     *  第 201 批：accounts 增 investmentKind 列 → VERSION 4（旧包缺列按空串兼容）。 */
+    const val VERSION = 4
     /** 明确不随本包迁移；规则 JSON 内嵌旧 id，重建后必须手工重配。 */
     const val NOT_INCLUDED =
         "rules,trash,balance_adjustments,installment_plans,virtual_books,preferences,custom_icons"
@@ -66,7 +67,7 @@ object FullCsvCodec {
             "quickOrder", "cardKind", "billingDay", "repaymentMode", "repaymentValue",
             "billingDayIncluded", "billingCycleEnabled", "billingCutoffHour",
             "billingCycleTimelineRaw", "iconRef", "initialBalanceDate",
-            "settlementTail4", "investmentMatchWords"
+            "settlementTail4", "investmentMatchWords", "investmentKind"
         ),
         CATEGORIES to listOf(
             "key", "presetId", "name", "parentKey", "type", "level",
@@ -183,7 +184,9 @@ object FullCsvCodec {
         val pkgVersion = mf["version"].orEmpty()
         // 第 198 批：新版 MUST 能读 VERSION=1 旧包（旧 5 列由集中转换器补齐）。
         // 第 199 批：新版 MUST 能读 VERSION=1/2 旧包（缺分析两段按空列表兼容）。
-        require(pkgVersion == VERSION.toString() || pkgVersion == "1" || pkgVersion == "2") {
+        // 第 201 批：新版 MUST 能读 VERSION=1/2/3 旧包（缺列由 decodeTable 按列名补空串）。
+        require(pkgVersion == VERSION.toString() || pkgVersion == "1" ||
+                pkgVersion == "2" || pkgVersion == "3") {
             "全量 CSV 包版本不支持：" + pkgVersion
         }
         val tables = LinkedHashMap<String, List<Map<String, String>>>()

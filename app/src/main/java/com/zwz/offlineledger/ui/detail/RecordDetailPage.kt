@@ -1,5 +1,6 @@
 package com.zwz.offlineledger.ui.detail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -37,6 +39,8 @@ import com.zwz.offlineledger.core.time.RecordTimeText
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.data.local.dao.RecordRow
+import com.zwz.offlineledger.ui.components.InvestmentDisplay
+import com.zwz.offlineledger.ui.components.ListDivider
 import com.zwz.offlineledger.ui.components.TagChips
 import com.zwz.offlineledger.data.model.RecordType
 import com.zwz.offlineledger.ui.components.amountColor
@@ -73,8 +77,8 @@ fun RecordDetailPage(
     linkCandidates: List<com.zwz.offlineledger.data.local.dao.LinkBuyCandidateRow> = emptyList(),
     /** 第 198 批：人工关联入口；返回是否成功。 */
     onAttachLot: ((Long) -> Unit)? = null,
-    /** 第 198 批：「标记完全取回」→ 组 CLOSED。 */
-    onCloseLot: (() -> Unit)? = null,
+    /** 第 201 批：toggle 组 CLOSED；true = 标记完全取回，false = 撤销（可纠错）。 */
+    onToggleLotClose: ((Boolean) -> Unit)? = null,
     /** 第 158 批：同笔支付组合成；null = 普通单条流水。 */
     walletOffset: WalletOffsetSummary? = null,
     /** 第 163 批：四类关联统一反向展示；null = 无关联。 */
@@ -194,69 +198,7 @@ fun RecordDetailPage(
                                 (if (g >= 0) "+" else "-") +
                                     Cents(kotlin.math.abs(g)).toYuanString() + " 元")
                         }
-                        // 第 198 批：INVESTMENT_LOT 组汇总卡（只读派生，不落库）。
-                        investmentLot?.let { lot ->
-                            Text("这笔定期 · 关联组", style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral)
-                            DetailLine("累计投入", Cents(lot.investedCents).toYuanString() + " 元")
-                            DetailLine("累计到账", Cents(lot.returnedCents).toYuanString() + " 元")
-                            DetailLine("已实现收益",
-                                (if (lot.gainCents >= 0) "+" else "-") +
-                                    Cents(kotlin.math.abs(lot.gainCents)).toYuanString() + " 元")
-                            DetailLine("持有天数", lot.holdDays.toString() + " 天")
-                            DetailLine("简化年化（首笔买入至末笔取回）",
-                                if (lot.annualRate == null) "—" else
-                                    String.format("%.2f%%", lot.annualRate * 100))
-                            Text("组内取回：" + lot.exits.joinToString("、") {
-                                Cents(it.amountCents).toYuanString() + " 元" +
-                                    if (it.isSettlement) "（最终结算）" else "（部分取回）"
-                            }, style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral)
-                            lot.exits.forEach { e ->
-                                TextButton(onClick = { onOpenRelated?.invoke(e.recordId) }) {
-                                    Text("点开取回 #" + e.recordId)
-                                }
-                            }
-                            if (lot.status != RecordLinkRegistry.STATUS_CLOSED && onCloseLot != null) {
-                                TextButton(onClick = onCloseLot) { Text("标记完全取回") }
-                            } else if (lot.status == RecordLinkRegistry.STATUS_CLOSED) {
-                                Text("已标记完全取回（不再出现在关联候选）",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LedgerColors.Neutral)
-                            }
-                        }
                     }
-                }
-                // 第 198 批：人工关联入口。候选只列时间更早 / 同投资账户 / 组未 CLOSED
-                // 的买入行，MUST NOT firstOrNull 自动挑、不整批拒。
-                if (type == RecordType.INVESTMENT && investmentLot == null &&
-                    linkCandidates.isNotEmpty() && onAttachLot != null) {
-                    var linkMenu by remember { mutableStateOf(false) }
-                    androidx.compose.material3.OutlinedButton(onClick = { linkMenu = true }) {
-                        Text("关联买入（" + linkCandidates.size + " 笔候选）")
-                    }
-                    DropdownMenu(expanded = linkMenu, onDismissRequest = { linkMenu = false }) {
-                        linkCandidates.forEach { c ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(c.localDate.toString() + " · " +
-                                        Cents(c.amountCents).toYuanString() + " 元 · " +
-                                        c.description.ifBlank { c.counterparty })
-                                },
-                                onClick = {
-                                    linkMenu = false
-                                    onAttachLot(c.recordId)
-                                }
-                            )
-                        }
-                    }
-                }
-                // 入口冷启动修复：候选为空时给只读提示，关联入口不再「隐形」。
-                if (type == RecordType.INVESTMENT && investmentLot == null &&
-                    row.investmentDirection == -1 && linkCandidates.isEmpty()) {
-                    Text("暂无可关联的买入行（需更早、同投资账户、未标记完全取回）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LedgerColors.Neutral)
                 }
                 if (row.counterparty.isNotBlank()) DetailLine("交易对方", row.counterparty)
                 if (row.description.isNotBlank()) DetailLine("描述", row.description)
@@ -271,6 +213,99 @@ fun RecordDetailPage(
                         "来源",
                         row.importSource + if (row.sourceId.isNotBlank()) " · " + row.sourceId else ""
                     )
+                }
+                // ===== 第 201 批：区块 2「关联与收益（只读派生）」=====
+                // 横线 + 标题 + 浅底卡，与上面的流水基础信息显式分块；
+                // 关联按钮与收益总结不再插在「交易对方」等基础信息中间。
+                if (type == RecordType.INVESTMENT) {
+                    Spacer(Modifier.height(8.dp))
+                    ListDivider(strong = true)
+                    Text(
+                        "关联与收益",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                    )
+                    Text(
+                        "只读派生 · 不参与余额与统计",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .background(LedgerColors.CardSurface, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        val lot = investmentLot
+                        if (lot != null) {
+                            Text("这笔定期 · 关联组", style = MaterialTheme.typography.labelSmall,
+                                color = InvestmentDisplay.accent(row.investmentDirection, lot.status))
+                            // 第 201 批：关联了哪笔买入必须显式列出，可点跳。
+                            lot.buys.forEach { b ->
+                                TextButton(onClick = { onOpenRelated?.invoke(b.recordId) }) {
+                                    Text("对应买入 " + b.localDate + " · " +
+                                        Cents(b.amountCents).toYuanString() + " 元 ›")
+                                }
+                            }
+                            DetailLine("累计投入", Cents(lot.investedCents).toYuanString() + " 元")
+                            DetailLine("累计到账", Cents(lot.returnedCents).toYuanString() + " 元")
+                            DetailLine("已实现收益",
+                                (if (lot.gainCents >= 0) "+" else "-") +
+                                    Cents(kotlin.math.abs(lot.gainCents)).toYuanString() + " 元")
+                            DetailLine("持有天数", lot.holdDays.toString() + " 天")
+                            DetailLine("简化年化（首笔买入至末笔取回）",
+                                if (lot.annualRate == null) "—" else
+                                    String.format("%.2f%%", lot.annualRate * 100))
+                            Text("组内取回", style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral)
+                            // 第 201 批：可读行按钮替代早期的裸编号按钮。
+                            lot.exits.forEach { e ->
+                                TextButton(onClick = { onOpenRelated?.invoke(e.recordId) }) {
+                                    Text(e.localDate.toString() + " · " +
+                                        Cents(e.amountCents).toYuanString() + " 元" +
+                                        if (e.isSettlement) "（最终结算）›" else "（部分取回）›")
+                                }
+                            }
+                            if (onToggleLotClose != null) {
+                                TextButton(onClick = {
+                                    onToggleLotClose(lot.status != RecordLinkRegistry.STATUS_CLOSED)
+                                }) {
+                                    Text(if (lot.status == RecordLinkRegistry.STATUS_CLOSED)
+                                        "撤销完全取回（重新出现在候选）" else "标记完全取回")
+                                }
+                            }
+                            if (lot.status == RecordLinkRegistry.STATUS_CLOSED) {
+                                Text("已标记完全取回（不再出现在关联候选）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral)
+                            }
+                        } else if (linkCandidates.isNotEmpty() && onAttachLot != null) {
+                            var linkMenu by remember { mutableStateOf(false) }
+                            androidx.compose.material3.OutlinedButton(onClick = { linkMenu = true }) {
+                                Text("关联买入（" + linkCandidates.size + " 笔候选）")
+                            }
+                            DropdownMenu(expanded = linkMenu, onDismissRequest = { linkMenu = false }) {
+                                linkCandidates.forEach { c ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(c.localDate.toString() + " · " +
+                                                Cents(c.amountCents).toYuanString() + " 元 · " +
+                                                c.description.ifBlank { c.counterparty })
+                                        },
+                                        onClick = {
+                                            linkMenu = false
+                                            onAttachLot(c.recordId)
+                                        }
+                                    )
+                                }
+                            }
+                        } else if (row.investmentDirection == -1) {
+                            Text("暂无可关联的买入行（需更早、同投资账户、未标记完全取回）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral)
+                        }
+                    }
                 }
                 // 第 147 批：linkedRecordId 一直存着，差的只是渲染。
                 // 逐笔 + 累计 + 剩余全部来自 SettlementSummary 单一出口。

@@ -200,8 +200,11 @@ fun RecordDetailHost(
                 vm.attachInvestmentLot(target.id, buyId)
                 detailRevision++
             } },
-            onCloseLot = { scope.launch {
-                vm.setInvestmentLotClosed(investmentLot!!.groupId, true)
+            onToggleLotClose = { closed -> scope.launch {
+                // 第 201 批：状态刷新与 attach 同款 detailRevision++，
+                // 否则组卡不重算、按钮还在，连点会叠加返回层级。
+                vm.setInvestmentLotClosed(investmentLot!!.groupId, closed)
+                detailRevision++
             } },
             onGiftRebate = if (canSettle) {
                 {
@@ -210,9 +213,14 @@ fun RecordDetailHost(
                 }
             } else null,
             onOpenRelated = { relatedId ->
-                val current = target
-                relatedStack = relatedStack + current
-                currentId = relatedId
+                // 第 201 批：压栈去重，重复点同一条不新增返回层级。
+                if (relatedId != target.id) {
+                    val current = target
+                    if (relatedStack.lastOrNull()?.id != current.id) {
+                        relatedStack = relatedStack + current
+                    }
+                    currentId = relatedId
+                }
             },
             onPrizeReturn = if (canSettle && prizeReturnSummary == null) {
                 {

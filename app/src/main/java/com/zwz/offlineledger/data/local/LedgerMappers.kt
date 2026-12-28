@@ -71,7 +71,8 @@ fun AccountEntity.toDto(): BackupAccount = BackupAccount(
     billingCycleTimelineRaw = billingCycleTimelineRaw,
     iconRef = iconRef,
     settlementTail4 = settlementTail4,
-    investmentMatchWords = investmentMatchWords
+    investmentMatchWords = investmentMatchWords,
+    investmentKind = investmentKind
 )
 
 fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
@@ -94,7 +95,8 @@ fun BackupAccount.toEntity(): AccountEntity = AccountEntity(
     billingCycleTimelineRaw = billingCycleTimelineRaw,
     iconRef = iconRef,
     settlementTail4 = settlementTail4,
-    investmentMatchWords = investmentMatchWords
+    investmentMatchWords = investmentMatchWords,
+    investmentKind = investmentKind
 )
 
 fun CategoryEntity.toDto(): BackupCategory = BackupCategory(

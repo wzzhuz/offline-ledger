@@ -70,5 +70,11 @@ data class AccountEntity(
      * 仅 INVESTMENT 账户使用；null / 空 = 不按词命中，只剩尾 4 单证据。
      * 全局默认词表见 BocInvestmentHints.DEFAULT_WORDS，新建投资账户时预填。
      */
-    @ColumnInfo(name = "investmentMatchWords") val investmentMatchWords: String? = null
+    @ColumnInfo(name = "investmentMatchWords") val investmentMatchWords: String? = null,
+    /**
+     * 第 201 批：投资账户品种 DEPOSIT（定期一本通）/ SECURITY（证券）。
+     * 仅 INVESTMENT 账户使用；null = 未指定，账户详情页按 SECURITY 兜底（旧备份零回归）。
+     * MUST NOT 参与余额 / 净资产 / 统计口径；只做页面分流与文案。
+     */
+    @ColumnInfo(name = "investmentKind") val investmentKind: String? = null
 )

@@ -44,7 +44,7 @@ def main():
         if not (BASE / p).exists():
             e.append("缺文件：" + p)
     e += ["AppDatabase 缺 " + s for s in has(
-        db, "version = 22,", "InvestmentKnotPointEntity::class",
+        db, "version = 23,", "InvestmentKnotPointEntity::class",
         "SecurityAnalysisEntity::class", "abstract fun investmentAnalysisDao()")]
     e += ["Entity 缺 " + s for s in has(
         ent, 'tableName = "investment_knot_points"', 'tableName = "security_analysis"',
@@ -74,12 +74,12 @@ def main():
         payload, "val knotPoints: List<BackupKnotPoint>",
         "val securities: List<BackupSecurityAnalysis>",
         "data class BackupKnotPoint", "data class BackupSecurityAnalysis")]
-    if "const val CURRENT: Int = 16" not in C(env):
+    if "const val CURRENT: Int = 16" not in C(env) and "const val CURRENT: Int = 17" not in C(env):
         e.append("BackupSchema.CURRENT MUST 升 16")
     e += ["BackupExporter 缺 " + s for s in has(
         exporter, "knotPoints = snapshot.knotPoints", "securities = snapshot.securities")]
     e += ["FullCsvCodec 缺 " + s for s in has(
-        codec, "const val VERSION = 3", 'const val KNOT_POINTS = "knot_points.csv"',
+        codec, "const val VERSION = 4", 'const val KNOT_POINTS = "knot_points.csv"',
         'const val SECURITIES = "securities.csv"', 'pkgVersion == "2"',
         "name == KNOT_POINTS", "name == SECURITIES")]
     e += ["FullCsvPlanner 缺 " + s for s in has(

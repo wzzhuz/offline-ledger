@@ -39,7 +39,9 @@ object BackupSchema {
     // 版本守卫：旧版读 v15 备份会得到「备份版本高于当前应用」可读提示。
     // 第 199 批：投资分析层两段（knotPoints / securities），CURRENT 升 16；
     // MIN_SUPPORTED 仍为 1，v15 及更早备份缺键按空列表兼容。
-    const val CURRENT: Int = 16
+    // 第 201 批：BackupAccount 增 investmentKind（带默认值），CURRENT 升 17；
+    // v16 及更早备份缺键按 null 兼容（账户详情按证券兜底，可在编辑页改）。
+    const val CURRENT: Int = 17
     const val MIN_SUPPORTED: Int = 1
 }
 
