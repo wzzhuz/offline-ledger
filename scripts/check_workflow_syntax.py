@@ -28,6 +28,13 @@ def main() -> int:
 
     if 'workflow_dispatch:' not in s:
         problems.append('release.yml 未声明 workflow_dispatch')
+    # 第 204 批：历史 Release body MUST 外置，否则单个 run 表达式越过 21000 上限，
+    # workflow 不注册、dispatch 422、push 还会产生无 jobs 的 failure run。
+    if 'bash scripts/release_body.sh "$TAG"' not in raw:
+        problems.append('release.yml 未调用外置 Release body 脚本')
+    if 'if [ "$TAG" = "v0.2.' in raw:
+        problems.append('release.yml MUST NOT 再堆历史版本 body 分支')
+
     if 'minify:' not in s or 'upload_nutstore:' not in s:
         problems.append('release.yml 缺少 minify / upload_nutstore 输入')
 

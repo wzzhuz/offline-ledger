@@ -81,8 +81,10 @@ def main():
         if "check_initial_balance_date.py" not in (WF / wf).read_text(encoding="utf-8"):
             e.append("workflow 未挂守护脚本: " + wf)
     # 改表批次的 Release body MUST NOT 沿用「可直接覆盖安装」。
-    release_yml = (WF / "release.yml").read_text(encoding="utf-8")
-    if "DB 16→17" not in release_yml or "卸载重装后再导入备份恢复" not in release_yml:
+    # 第 204 批：Release body 外置到 scripts/release_body.sh（workflow 表达式长度上限），
+    # 改表提示的断言目标随之迁移，不再要求 release.yml 里堆历史说明。
+    body_sh = (ROOT / "scripts" / "release_body.sh").read_text(encoding="utf-8")
+    if "DB 16→17" not in body_sh or "卸载重装后再导入备份恢复" not in body_sh:
         e.append("Release body 模板 MUST 为改表批次写卸载重装提示")
 
     if e:

@@ -75,8 +75,9 @@ def main():
     design = C("openspec/changes/unify-record-links/design.md")
     for k in ["导出两份", "传出手机", "卸载", "**安装", "导入", "逐类抽查"]:
         if k not in design: e.append("design.md 缺迁移步骤：" + k)
-    wf = C(".github/workflows/release.yml")
-    if "DB 20→21" not in wf or "MUST 卸载重装" not in wf:
+    # 第 204 批：Release body 外置到 scripts/release_body.sh（workflow 表达式长度上限）。
+    body = C(".github/workflows/release.yml") + C("scripts/release_body.sh")
+    if "DB 20→21" not in body or "MUST 卸载重装" not in body:
         e.append("release body 缺 DB 21 重装口径")
     # ---- 双 workflow ----
     for w in ["build.yml", "release.yml"]:
