@@ -239,13 +239,21 @@ fun RecordDetailPage(
                     ) {
                         val lot = investmentLot
                         if (lot != null) {
-                            Text("这笔定期 · 关联组", style = MaterialTheme.typography.labelSmall,
+                            // 第 202 批：同一组卡会同时挂在买入行与取回行上，
+                            // MUST 按当前流水方向切换视角：取回行看「对应买入」，
+                            // 买入行看「关联取回」，MUST NOT 把买入行自己列成可跳的「对应买入」。
+                            val fromBuySide = row.investmentDirection == 1
+                            Text("这笔定期 · 关联组" + if (fromBuySide) "（买入视角）" else "",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = InvestmentDisplay.accent(row.investmentDirection, lot.status))
-                            // 第 201 批：关联了哪笔买入必须显式列出，可点跳。
-                            lot.buys.forEach { b ->
-                                TextButton(onClick = { onOpenRelated?.invoke(b.recordId) }) {
-                                    Text("对应买入 " + b.localDate + " · " +
-                                        Cents(b.amountCents).toYuanString() + " 元 ›")
+                            if (!fromBuySide) {
+                                Text("对应买入", style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral)
+                                lot.buys.forEach { b ->
+                                    TextButton(onClick = { onOpenRelated?.invoke(b.recordId) }) {
+                                        Text("对应买入 " + b.localDate + " · " +
+                                            Cents(b.amountCents).toYuanString() + " 元 ›")
+                                    }
                                 }
                             }
                             DetailLine("累计投入", Cents(lot.investedCents).toYuanString() + " 元")
@@ -257,15 +265,22 @@ fun RecordDetailPage(
                             DetailLine("简化年化（首笔买入至末笔取回）",
                                 if (lot.annualRate == null) "—" else
                                     String.format("%.2f%%", lot.annualRate * 100))
-                            Text("组内取回", style = MaterialTheme.typography.labelSmall,
+                            Text(if (fromBuySide) "关联取回" else "组内取回",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral)
                             // 第 201 批：可读行按钮替代早期的裸编号按钮。
-                            lot.exits.forEach { e ->
+                            // 取回视角过滤掉本笔自身（它已在组内，自跳无意义）。
+                            lot.exits.filter { fromBuySide || it.recordId != row.id }.forEach { e ->
                                 TextButton(onClick = { onOpenRelated?.invoke(e.recordId) }) {
                                     Text(e.localDate.toString() + " · " +
                                         Cents(e.amountCents).toYuanString() + " 元" +
                                         if (e.isSettlement) "（最终结算）›" else "（部分取回）›")
                                 }
+                            }
+                            if (!fromBuySide && lot.exits.any { it.recordId == row.id }) {
+                                Text("本笔取回已计入上方汇总",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LedgerColors.Neutral)
                             }
                             if (onToggleLotClose != null) {
                                 TextButton(onClick = {

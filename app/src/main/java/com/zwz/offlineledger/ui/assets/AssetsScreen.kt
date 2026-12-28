@@ -1420,24 +1420,6 @@ fun EditAccountDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral
                             )
-                            // 第 201 批：品种分流。证券账户才有打结点 / 股票分析；
-                            // 定期一本通只显示定期关联组说明，不再冗余挂证券区块。
-                            AssetFormSectionTitle("投资账户品种")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(null to "未指定（按证券）", "SECURITY" to "证券", "DEPOSIT" to "定期一本通")
-                                    .forEach { (v, label) ->
-                                        androidx.compose.material3.FilterChip(
-                                            selected = investmentKind == v,
-                                            onClick = { investmentKind = v },
-                                            label = { Text(label) }
-                                        )
-                                    }
-                            }
-                            Text(
-                                text = "证券账户显示打结点 / 股票分析；定期一本通只显示定期关联组与逐笔收益。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LedgerColors.Neutral
-                            )
                         }
                     }
 
@@ -1446,6 +1428,7 @@ fun EditAccountDialog(
                     AccountTypeChips(type) { type = it }
 
                     // 第 201 批：投资账户品种，新建即可分流。
+                    // 第 202 批：品种选择只在这一处（紧邻账户类型），MUST NOT 在识别配置块里再放一份。
                     if (type == AccountType.INVESTMENT) {
                         AssetFormSectionTitle("投资账户品种")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1458,6 +1441,11 @@ fun EditAccountDialog(
                                     )
                                 }
                         }
+                        Text(
+                            text = "证券账户显示打结点 / 股票分析；定期一本通只显示定期关联组与逐笔收益。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LedgerColors.Neutral
+                        )
                     }
 
                     // ── 组 3：卡种（与新建页共用组件）──
