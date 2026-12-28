@@ -85,6 +85,35 @@ def main():
     if rec.count("ClearFieldIcon(")<4:
         e.append("一键清空出口未覆盖收款方/描述/备注（含定义应 >=4 处）")
 
+    # ---- 第 200 批：备注 / 描述多行 + 常显计数，按段锁（不许只改一处） ----
+    ns = rec[rec.index("private fun NoteSheet("):
+             rec.index("private fun CounterpartySuggestionRow(")]
+    d0 = rec.index('FormRow("描述")')
+    ds = rec[d0:rec.index("errorText?.let", d0)]
+    for k in ["singleLine = false", "minLines = 1", "maxLines = 6",
+              "supportingText =", "FreeTextLimits.NOTE_MAX", "可换行，详细信息写这里"]:
+        if k not in ns: e.append("备注多行缺: " + k)
+    for k in ["singleLine = false", "minLines = 1", "maxLines = 3",
+              "supportingText =", "FreeTextLimits.DESCRIPTION_MAX", "简短总结，详情放备注"]:
+        if k not in ds: e.append("描述多行缺: " + k)
+    for k in ["private fun FreeTextCounterRow(", "FreeTextLimits.counter(",
+              "FreeTextLimits.atLimit(", "LedgerColors.ExpenseRed",
+              "import com.zwz.offlineledger.core.record.FreeTextLimits"]:
+        if k not in rec: e.append("计数单一出口缺: " + k)
+    # 收紧护栏：两个多行段 MUST NOT 出现固定 height / contentPadding / BasicTextField
+    for name, seg2 in [("备注", ns), ("描述", ds)]:
+        for bad in ["contentPadding", "height = ", "BasicTextField("]:
+            if bad in seg2: e.append(name + " 多行框破坏紧凑护栏: " + bad)
+    lim = read("app/src/main/java/com/zwz/offlineledger/core/record/FreeTextLimits.kt")
+    for k in ["NOTE_MAX = 5000", "DESCRIPTION_MAX = 200", "fun clamp(",
+              "fun counter(", "fun atLimit("]:
+        if k not in lim: e.append("FreeTextLimits 单一真相缺: " + k)
+    vm = read("app/src/main/java/com/zwz/offlineledger/ui/record/RecordEditorViewModel.kt")
+    for k in ["import com.zwz.offlineledger.core.record.FreeTextLimits",
+              "FreeTextLimits.clamp(v, FreeTextLimits.NOTE_MAX)",
+              "FreeTextLimits.clamp(v, FreeTextLimits.DESCRIPTION_MAX)"]:
+        if k not in vm: e.append("ViewModel 未走长度单一真相: " + k)
+
     # 归档后：第 81 批 delta 的每条 Requirement 必须已合并回主 spec（§4.2）。
     a81 = sorted(ROOT.glob(
         "openspec/changes/archive/*polish-transfer-accounts-and-clear-fields*/specs/*/spec.md"))

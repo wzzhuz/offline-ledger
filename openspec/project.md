@@ -5524,3 +5524,13 @@ mapping 制品 4,728,428 B、release 制品 3,319,280 B（actions zip 压缩后�
 - 发版：release `51717919704` success，tag `v0.2.179`，附件 `offline-ledger-v0.2.179-release-b19dee4c.apk`，SHA256 `3e2c08cb1a9c8f8d83b30760a118ac9858404d9e44ae0d5b6a4b1ca952945a53`；坚果云上传 success（metrics `nsfalse`）。
 - 真机未验：见 `docs/真机验收待确认清单.md` 第 199 批补充；CI 全绿不替代真机观感。
 
+
+### 第 200 批实测（v0.2.180，零改表，资产页入口收 ⋮ + 备注/描述多行与计数）
+
+- 使用者实查：右下「新增账户」FAB 挡住账户列表末行；备注 / 描述单行装不下长文本、无换行、无字数口径与提示。
+- 落地：`AssetsScreen` 删 FAB、⋮ 加第 4 项「新增账户」并回收 `onAddAccount`；新增纯 JVM `core/record/FreeTextLimits.kt`（备注 5000 / 描述 200，UTF-16 计数），`RecordEditorViewModel` 的 setter 走 `clamp`；备注 sheet 与首屏描述框 `singleLine=false` + `minLines=1` + `maxLines`（6 / 3），`supportingText` 左提示右常显 `n/上限`，到上限 `ExpenseRed` 警示色，不弹 toast、不猜值。
+- 标准口径：M3「多行随输入纵向增长」「有长度限制才显示计数器」「supporting text 与 counter 始终可见」；Compose 基于值 `OutlinedTextField` 原 API 足够，不升级实验性 `TextFieldState`。四条紧凑护栏（`bodyMedium` / `heightIn(min = 40.dp)` / `ClearFieldIcon` / 无固定 `height`、`contentPadding`）一字未放宽。
+- 兼容：`CsvCodec` 引号状态机本就支持引号内换行（实现零改动，只补 `note` / `description` 含 `\n` 的往返用例）；历史超长文本编辑态完整显示、保存才截断并给计数警示；明细副行仍 `maxLines=1`，详情页看全。
+- 契约：change `polish-multiline-fields-and-assets-menu` 四件套；主 spec 两条 Requirement 整块替换、`check_assets_header_ia.py`（FAB 正反面翻转）、`check_record_layout.py`（按段正面锚点）、`check_archive_state.py` 当期白名单同批同步；新增 `FreeTextLimitsTest` 纯 JVM 单测与 CSV 换行往返用例。
+- 零改表：可直接覆盖安装 v0.2.179，数据不丢；4 Tab、全局「记一笔」FAB、备份格式与统计口径零改动。
+- 真机未验：见 `docs/真机验收待确认清单.md` 第 200 批；CI 全绿不替代真机观感。

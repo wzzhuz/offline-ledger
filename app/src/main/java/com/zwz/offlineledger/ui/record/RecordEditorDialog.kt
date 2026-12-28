@@ -69,6 +69,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zwz.offlineledger.core.money.Cents
 import com.zwz.offlineledger.core.prefs.LedgerPrefs
+import com.zwz.offlineledger.core.record.FreeTextLimits
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.time.MonthRange
 import com.zwz.offlineledger.core.time.YearMonthMath
@@ -333,8 +334,16 @@ fun RecordEditorDialog(
                             onValueChange = { vm.setDescription(it) },
                             placeholder = { Text("买了什么 / 这笔干嘛的（可选）") },
                             textStyle = MaterialTheme.typography.bodyMedium,
-                            singleLine = true,
+                            // 第 200 批：描述改多行自动换行；四条紧凑护栏一字未动。
+                            singleLine = false,
+                            minLines = 1,
+                            maxLines = 3,
                             colors = borderlessFieldColors(),
+                            supportingText = { FreeTextCounterRow(
+                                hint = "简短总结，详情放备注",
+                                length = state.description.length,
+                                max = FreeTextLimits.DESCRIPTION_MAX
+                            ) },
                             trailingIcon = {
                                 if (state.description.isNotEmpty()) {
                                     ClearFieldIcon("清空描述") { vm.setDescription("") }
@@ -1424,7 +1433,15 @@ private fun NoteSheet(
             onValueChange = onNote,
             placeholder = { Text("可选", style = MaterialTheme.typography.bodyMedium) },
             textStyle = MaterialTheme.typography.bodyMedium,
-            singleLine = true,
+            // 第 200 批：备注改多行自动换行、可输入换行；四条紧凑护栏一字未动。
+            singleLine = false,
+            minLines = 1,
+            maxLines = 6,
+            supportingText = { FreeTextCounterRow(
+                hint = "可换行，详细信息写这里",
+                length = state.note.length,
+                max = FreeTextLimits.NOTE_MAX
+            ) },
             trailingIcon = {
                 if (state.note.isNotEmpty()) {
                     ClearFieldIcon("清空备注") { onNote("") }
@@ -1500,6 +1517,29 @@ private fun ClearFieldIcon(contentDescription: String, onClick: () -> Unit) {
             Icons.Filled.Close,
             contentDescription = contentDescription,
             modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * 第 200 批：备注 / 描述 multi-line 输入框共用的 M3 supportingText 行。
+ * 左提示 + 右常显 `n/上限`；口径与截断、警示色一律读 FreeTextLimits 单一真相，
+ * 到上限（含历史超长文本）时计数转 ExpenseRed 警示色，不弹 toast、不阻塞输入。
+ */
+@Composable
+private fun FreeTextCounterRow(hint: String, length: Int, max: Int) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = LedgerColors.Neutral,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = FreeTextLimits.counter(length, max),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (FreeTextLimits.atLimit(length, max))
+                LedgerColors.ExpenseRed else LedgerColors.Neutral
         )
     }
 }

@@ -1079,6 +1079,15 @@ SHALL 用 `Modifier.heightIn(min = 40.dp)` 覆盖官方
 空内容时 SHALL NOT 显示清空图标；图标 SHALL NOT 把输入框撑到 48dp。
 选中态 SHALL 用 chip 的填充底色表达，SHALL NOT 用 `● ` 等文字前缀。
 
+描述与备注两个自由文本输入框 SHALL 支持多行：`singleLine = false`、
+`minLines = 1`、`maxLines` 分别为 **3**（描述）与 **6**（备注），
+长文本 SHALL 自动换行、可输入换行，超出可见行数后输入框内部滚动；
+MUST NOT 设固定 `height`、MUST NOT 换 `BasicTextField`、
+MUST NOT 用 `keyboardOptions` 拦掉输入法回车。
+交易对方输入框 SHALL 保持单行不变。
+两处 SHALL 通过 `supportingText` 常显字符计数并按
+「自由文本多行输入的长度上限与计数」条截断与警示。
+
 > **第 81 批归档修订**：本条原文后半段描述「『更多』展开区把备注与不计入
 > 开关放在同一 `FormRow`」「『更多』入口带 ⌄/⌃ 展开指示器」「账户 › 整行点击」，
 > 均为第 77 批之前形态。第 80 批撤掉「更多」层时漏改本条，造成主 spec
@@ -1088,19 +1097,32 @@ SHALL 用 `Modifier.heightIn(min = 40.dp)` 覆盖官方
 > 故覆盖范围由四个输入框收为三个，删除「账户搜索 SHALL 支持按账户名筛选」
 > 与四处 Scenario。同名卡改由 `accountSecondaryLabel` 的「尾号 xxxx」显示区分
 > （见「筛选与统计的账户显示名与全站一致」），MUST NOT 因删搜索连带删掉 `cardLast4`。
+>
+> **第 200 批修订**：描述与备注由单行改多行并引入常显计数；四条紧凑护栏
+> （`bodyMedium` / `heightIn(min = 40.dp)` / `ClearFieldIcon` / 无固定 `height`、
+> `contentPadding`）一字未放宽，`supportingText` 占用的高度是 M3 为 supporting text
+> 预留的字段间最小 20dp 空间。
 
 #### Scenario: 三处处处可一键清空
 
 - **GIVEN** 交易对方、描述、备注三处均已输入内容
 - **WHEN** 分别点各自尾部清空图标
 - **THEN** 对应内容立即为空且图标消失，无需用输入法逐字删除
-- **AND** 三处 placeholder 完整显示、同为 `bodyMedium`、实际高度约 44dp
+- **AND** 三处 placeholder 完整显示、同为 `bodyMedium`、空态实际高度约 44dp
 
 #### Scenario: 空内容不留白
 
 - **GIVEN** 描述输入框为空
 - **WHEN** 查看该行
 - **THEN** 不显示清空图标，占位文字完整可见、下半部分不被裁切
+- **AND** `supportingText` 显示 `0/200`，描述框仍是一行紧凑高度
+
+#### Scenario: 长文本自动换行与多行输入
+
+- **GIVEN** 在备注 sheet 输入一段不带换行的长文本，再插入一个换行
+- **WHEN** 查看输入框
+- **THEN** 文本按宽度自动换行、换行符产生新行，输入框随内容增高但不超过 6 行，超出后内部滚动
+- **AND** 描述框同样自动换行但不超过 3 行，`ClearFieldIcon` 仍「有内容才出现」，chips 栏与收款方联想条仍同屏可达
 
 ## ADDED Requirements
 
@@ -3137,17 +3159,39 @@ MUST NOT 再用 `AlertDialog` 或内联 `DropdownMenu`。
 MUST NOT 汇总成跨币种单一净资产总数，MUST NOT 使用整块高饱和蓝底。
 所有金额 SHALL 走 `formatCents` 同步遮蔽。
 
-含已归档 / 记一笔优先排序 / 隐藏金额 SHALL 收进右上角 ⋮；
-「+ 新增」SHALL 改为右下 FAB，与底栏中央「记一笔」FAB 不重叠。
-第 59 批「身份区承载含已归档 / + 新增入口」与第 60 批「排序入口固定可见」
-两条关于常驻位置的约束，以本条为准（能力全部保留）。
+右上角 ⋮ SHALL 收口 **4 项**：新增账户、含已归档 / 隐藏已归档、
+记一笔优先排序 ›、隐藏金额 / 显示金额；「新增账户」SHALL 为菜单首项，
+点击 MUST 清掉新建错误并打开同一个近全屏 `AddAccountDialog`。
+资产页 MUST NOT 再渲染右下 `FloatingActionButton`，MUST NOT 留「+ 新增」
+头部文字按钮；页面只剩底栏中央「记一笔」一枚 FAB。
+第 59 批「身份区承载含已归档 / + 新增入口」、第 60 批「排序入口固定可见」
+与第 110 批「+ 新增 SHALL 改为右下 FAB」三条关于常驻位置的约束，以本条为准
+（能力全部保留，仅入口位置与形态改变）。
 
 「自定义账户图标规格」SHALL 收进 `AppFacts.MECHANISMS` 并由关于页渲染；
 `AccountCustomIcons` 导入行为零改动。
-完整 Scenario 见归档 change `2026-12-02-assets-header-ia`。
+隐藏金额菜单项 SHALL 继续同时写 `prefs.hideAmounts` 与 `AmountMask.hidden`。
+完整历史 Scenario 见归档 change `2026-12-02-assets-header-ia`。
+
+**理由**：使用者反馈「账户页新建账户右下角新建账户按钮会挡住显示，新建账户不是频繁操作，挪到右上角三个点的菜单里面？」第 110 批真机待验清单里就留了「底部 FAB 不遮挡列表末行」一项。低频入口降级到 ⋮ 与「UI 要分层、降噪」一致，且不牺牲「新增账户」能力。本条整块替换旧文本，MUST NOT 只补一句说明造成主 spec 两条相反要求（活文档 §7.120 教训）。
+
+#### Scenario: ⋮ 四项可达且能新建账户
+
+- **GIVEN** 资产页有若干账户、此前无新建错误
+- **WHEN** 点右上角 ⋮ 再点首项「新增账户」
+- **THEN** 菜单收起并打开近全屏 `AddAccountDialog`，填完确认后新账户出现在列表
+- **AND** 其余三项（含已归档 / 隐藏已归档、记一笔优先排序 ›、隐藏金额 / 显示金额）文案与行为零改动
+
+#### Scenario: 列表末行不被遮挡
+
+- **GIVEN** 账户列表滚动到最末一行
+- **WHEN** 停留在资产页不打开任何菜单
+- **THEN** 右下角没有悬浮按钮，末行完整可见、可点
+- **AND** 底栏中央「记一笔」FAB 位置与行为不变
 
 
 ---
+
 
 ### Requirement: 自定义账户图标（第 111 批）
 

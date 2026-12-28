@@ -14,6 +14,7 @@ import com.zwz.offlineledger.core.prefs.LedgerPrefs
 import com.zwz.offlineledger.core.time.LedgerClock
 import com.zwz.offlineledger.core.record.EditablePatch
 import com.zwz.offlineledger.core.record.EditorEntityMerge
+import com.zwz.offlineledger.core.record.FreeTextLimits
 import com.zwz.offlineledger.data.local.dao.AccountDao
 import com.zwz.offlineledger.data.local.dao.CategoryDao
 import com.zwz.offlineledger.data.local.dao.RecordDao
@@ -431,8 +432,9 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(timestamp = System.currentTimeMillis())
     }
 
+    /** 第 200 批：长度上限与 supportingText 计数共用 FreeTextLimits 单一真相。 */
     fun setNote(v: String) {
-        _state.value = _state.value.copy(note = v)
+        _state.value = _state.value.copy(note = FreeTextLimits.clamp(v, FreeTextLimits.NOTE_MAX))
     }
 
     /** 第 43 批：描述独立于对方与备注，编辑态与列表主标题共用。 */
@@ -441,8 +443,11 @@ class RecordEditorViewModel(
         _state.value = _state.value.copy(tagNames = names.distinct().take(8))
     }
 
+    /** 第 200 批：描述是主标题来源，短上限由 FreeTextLimits 统一给出。 */
     fun setDescription(v: String) {
-        _state.value = _state.value.copy(description = v)
+        _state.value = _state.value.copy(
+            description = FreeTextLimits.clamp(v, FreeTextLimits.DESCRIPTION_MAX)
+        )
     }
 
     /**

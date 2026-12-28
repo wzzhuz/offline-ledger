@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -33,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -173,7 +171,8 @@ fun AssetsScreen(
                     AssetHeader(
                         state = state,
                         onToggleArchived = { vm.toggleShowArchived() },
-                        onOpenQuickSort = onOpenQuickSort
+                        onOpenQuickSort = onOpenQuickSort,
+                        onAddAccount = { addError = null; showAdd = true }
                     )
                 }
                 AccountType.entries.forEach { type ->
@@ -234,17 +233,8 @@ fun AssetsScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
-        // 第 110 批 2A：「+ 新增」从头部文字按钮改成右下 FAB。
-        // 底栏中央那枚是全局「记一笔」，两枚位置不重叠、语义不混。
-        FloatingActionButton(
-            onClick = { addError = null; showAdd = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 16.dp),
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "新增账户")
-        }
+        // 第 200 批：右下 FAB 会挡住账户列表末行，且新建账户属低频操作；
+        // 入口收进右上角 ⋮ 首项，页面只剩底栏中央「记一笔」一枚 FAB。
     }
 
     if (showAdd) {
@@ -275,15 +265,16 @@ fun AssetsScreen(
  * 禁止），也不借它的跨币种单一总数（基线「按币种分组且移除单一净资产总数」）：
  * `state.groups` 仍逐币种渲染，每组自成一副左/右结构，MUST NOT 合并。
  *
- * 低频操作（含已归档 / 记一笔优先排序 / 隐藏金额）收进右上角 ⋮；
- * 「+ 新增」改右下 FAB（见 AssetsScreen 的 Box）。
+ * 低频操作（新增账户 / 含已归档 / 记一笔优先排序 / 隐藏金额）全部收进右上角 ⋮；
+ * 第 200 批撤掉右下 FAB（挡列表末行），新增账户改菜单首项，能力零损失。
  * 大号与辅助金额一律走 formatCents，隐藏金额开关同步遮蔽全部数字。
  */
 @Composable
 private fun AssetHeader(
     state: AssetsUiState,
     onToggleArchived: () -> Unit,
-    onOpenQuickSort: () -> Unit
+    onOpenQuickSort: () -> Unit,
+    onAddAccount: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { LedgerPrefs(context) }
@@ -325,6 +316,11 @@ private fun AssetHeader(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    // 第 200 批：新增账户是低频操作，从右下 FAB 收进 ⋮ 首项。
+                    DropdownMenuItem(
+                        text = { Text("新增账户") },
+                        onClick = { menuExpanded = false; onAddAccount() }
+                    )
                     DropdownMenuItem(
                         text = { Text(if (state.showArchived) "隐藏已归档" else "含已归档") },
                         onClick = { menuExpanded = false; onToggleArchived() }

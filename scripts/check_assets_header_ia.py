@@ -67,19 +67,19 @@ def main():
     if 'import com.zwz.offlineledger.ui.components.AmountMask' not in a:
         e.append("缺 AmountMask import")
 
-    # ---- 2A：低频收 ⋮、新增改右下 FAB ----
-    for k in ['Icons.Filled.MoreVert', 'DropdownMenu(', '"含已归档"',
-              '"记一笔优先排序 ›"', '"隐藏金额"']:
+    # ---- 2A（第 200 批翻转）：低频全收 ⋮、右下 FAB 撤销（挡列表末行） ----
+    for k in ['Icons.Filled.MoreVert', 'DropdownMenu(', '"新增账户"',
+              '"含已归档"', '"记一笔优先排序 ›"', '"隐藏金额"', 'onAddAccount']:
         if k not in seg:
             e.append("⋮ 菜单缺项: " + k)
     if '"+ 新增"' in a:
         e.append("头部 MUST NOT 再留「+ 新增」文字按钮")
-    if 'FloatingActionButton(' not in a or 'Alignment.BottomEnd' not in a:
-        e.append("新增 MUST 改右下 FAB")
-    if 'contentDescription = "新增账户"' not in a:
-        e.append("FAB 无障碍标签缺失")
-    if 'onAdd' in a:
-        e.append("AssetHeader 的 onAdd 参数 MUST 移除（调用点改 FAB）")
+    for k in ['FloatingActionButton(', 'Alignment.BottomEnd',
+              'contentDescription = "新增账户"']:
+        if k in a:
+            e.append("第 200 批 MUST NOT 再渲染右下 FAB / 旧无障碍标签: " + k)
+    if 'onAddAccount = { addError = null; showAdd = true }' not in a:
+        e.append("AssetHeader 调用点 MUST 传 onAddAccount 且清掉新建错误")
     # 底栏中央「记一笔」FAB 零回归
     app = read(MAIN + "ui/LedgerApp.kt")
     if 'contentDescription = "记一笔"' not in app:
@@ -121,7 +121,7 @@ def main():
             print("  FAIL", x)
         print("check_assets_header_ia: %d 项失败" % len(e))
         return 1
-    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮收口 / 右下FAB / 图标规格单一真相 / " + EXPECTED_VERSION + "）")
+    print("check_assets_header_ia: PASS（左净资产/右总资产总负债 / 逐币种不合并 / 中性卡 / 总结行 / ⋮四项收口 / 无右下FAB / 图标规格单一真相 / " + EXPECTED_VERSION + "）")
     return 0
 
 

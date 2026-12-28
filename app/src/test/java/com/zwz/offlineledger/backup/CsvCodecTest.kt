@@ -37,6 +37,19 @@ class CsvCodecTest {
         assertEquals("38.50", back.rows.single().amountYuan)
     }
 
+    /** 第 200 批：备注 / 描述改多行后，引号状态机 MUST 让换行往返不丢字。 */
+    @Test
+    fun roundtrip_keeps_newlines_in_note_and_description() {
+        val r = row().copy(
+            note = "青谷午餐\n碰一下立减 0.10",
+            description = "午餐\n打包"
+        )
+        val back = CsvCodec.parseImport(CsvCodec.export(listOf(r)))
+        assertTrue(back.errors.toString(), back.ok)
+        assertEquals("青谷午餐\n碰一下立减 0.10", back.rows.single().note)
+        assertEquals("午餐\n打包", back.rows.single().description)
+    }
+
     @Test
     fun roundtrip_two_currencies() {
         val r2 = row().copy(amountYuan = "20.00", currencyCode = "CNY", note = "地铁")
