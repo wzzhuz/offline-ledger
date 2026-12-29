@@ -143,3 +143,19 @@
 - 全契约 `FAILS=0`；发版 run `52430428595` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.187-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.187-release-2bcc54f5.apk`；SHA256 `451e23124b14446829fc28d217d1a4740d3c2710696f804b50d026098ca7786c`。零改表可直接覆盖 v0.2.186。
 - 编译修复：`RefundCandidateRow` 顶层投影 MUST 在 `RecordDao` 接口外，第一次推送误插接口内导致 KSP 未解析（提交 `2bcc54f` 修正）。
+
+## 第 207 批留痕（v0.2.188，零改表，撤销认领为退款）
+
+- 真机反馈取舍：三个文件选择器仍共用同一个「上次目录」，导入流水不频繁、不值得为分槽带来额外开销；但「关联错了必须能撤销认领」是必要能力。
+- 查证限制：第 206 批 `claimRefundForIncome` 原地 UPDATE 时把 `categoryId` / `rootCategoryId` / `excludeFromStats` / `currencyCode` / `counterparty` / `note` 覆盖成原支出的值，主表与关联表**都没有快照列**。零改表下无法逐字段还原原始收入行的描述信息；要做到需 DB 24 加快照表 + 再卸载重装，按使用者取舍不做。
+- 实现（提交 `6f9779d`、编译修复 `5415fc6`）：
+  - `undoRefundClaim(recordId)` 单事务：校验 `type=SETTLEMENT` + `importSource` 非空 + 在 `SETTLEMENT_ORIGINAL` 组里为 `ROLE_SETTLEMENT`，然后 `withResolvedRoot(withCurrency(...))` 原地改回 `INCOME`、`excludeFromStats=false`、`fromAccountId=null`，`recordLinkDao.removeRole(recordId, ROLE_SETTLEMENT)`，`rebuildAllBalancesInternal()`。不新增行、不删除行、不进回收站；币种按入账账户重算，rootCategoryId 按当前分类重算。
+  - **空组（只剩 ORIGINAL）刻意不删**：`settlementTotalFor` / `settlementLinksFor` / `relatedRecordSummary` 都只取 `ROLE_SETTLEMENT`，空组天然无影响；留着还能让下次认领同一笔支出复用 `attachToLinkGroup` 的 existing 分支。
+  - 判据与写方法同源：`DetailViewModel.canUndoRefundClaim` 只在导入流水认领来的 SETTLEMENT 行显示入口；由原支出详情页 `recordSettlement` 新插入的退款行不显示（它本来就能直接删除）。
+  - 详情页「关联记录 · 退款」区块扩成双视角：INCOME 视角列候选，SETTLEMENT 视角显示「已认领为退款」+「撤销认领为收入」；宿主层二次确认弹窗，BackHandler 单一注册点消费系统返回，不叠加返回层级。
+  - `WRITE_METHODS` 登记 `undoRefundClaim`；`check_refund_claim.py` 扩展撤销正反锁（MUST NOT insert / deleteById / toTrash），沿用既有挂点不新增脚本。
+- 统计口径：撤销后收入重新计入 `StatRules`、3+3 条 SETTLEMENT 聚合少一行冲减，`aggregateAccountDeltas` 不按 type 分支 → 账户余额与净资产不变；`importSource` / `sourceId` 保持，重导同一份中行文件不会重复记账，可重新认领到正确支出。
+- 限制如实说：分类 / 对方 / 备注沿用认领时补齐值，可在编辑态校正；`excludeFromStats` 固定恢复为 false（导入行默认值），若认领前被手工改过不会还原。
+- 中途两处编译假红已修：候选回调需 `?.invoke`（条件复杂不智能转换）、`showUndoClaim` / `refundError` 状态须提升到宿主顶层供块外弹窗使用。
+- 全契约 `FAILS=0`；发版 run `52438508664` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.188-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.188-release-5415fc6e.apk`；SHA256 `c0998d1d9970b03508022fad746b4cd0b2eb07263249c5b8d0bc0527dcc9a082`。零改表可直接覆盖 v0.2.187。
