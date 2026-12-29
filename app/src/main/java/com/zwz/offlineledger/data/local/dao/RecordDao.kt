@@ -691,8 +691,14 @@ interface RecordDao {
                 FROM records r JOIN accounts a ON a.id = r.fromAccountId
                WHERE r.type = 'EXPENSE' AND r.currencyCode = :cc
                  AND r.amountCents >= :amount AND a.isArchived = 0
+                 /* 第 208 批：退款对应的支出 MUST NOT 晚于这笔收入。
+                    同日按真实到秒时间戳比较；上界成立后倒序 = 最接近退款日的一批。 */
+                 AND (r.localDate < :localDate
+                      OR (r.localDate = :localDate AND r.timestamp <= :timestamp))
                ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT 60""")
-    suspend fun refundCandidateRows(cc: String, amount: Long): List<RefundCandidateRow>
+    suspend fun refundCandidateRows(
+        cc: String, amount: Long, localDate: Int, timestamp: Long
+    ): List<RefundCandidateRow>
 
     /**
      * 第 163 批：原支出详情页「返红包记录」逐笔。

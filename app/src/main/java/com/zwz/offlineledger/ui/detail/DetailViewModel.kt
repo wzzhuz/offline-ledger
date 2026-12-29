@@ -434,6 +434,18 @@ class DetailViewModel(
     }
 
     /**
+     * 第 208 批：写操作后**只重算概览**（明细页日头 / 月度数字）。
+     *
+     * 修复「标记不计入收支后日头仍统计进去」：reload 只由 _filter.collect 触发，
+     * 而第 180 批禁止 refreshTick 走 bumpRevision（会重建 Pager 回顶），
+     * 导致概览缓存不刷新。本方法读当前 filter 调既有 reload，MUST NOT 写回
+     * _filter、MUST NOT 动 Pager 与滚动位置；与 pagingItems.refresh() 并列调用。
+     */
+    fun refreshOverviewOnly() {
+        viewModelScope.launch { reload(_filter.value) }
+    }
+
+    /**
      * 第 180 批：只刷新筛选面板的交易对方联想候选（只读）。
      * 明细页收到写操作事件时 MUST 与官方 pagingItems.refresh() 搭配，
      * MUST NOT 再调 bumpRevision()：后者写回 _filter 会让 flatMapLatest
@@ -605,7 +617,10 @@ class DetailViewModel(
         List<com.zwz.offlineledger.data.local.dao.RefundCandidateRow> {
         val income = recordDao.byId(incomeId) ?: return emptyList()
         if (income.type != RecordType.INCOME) return emptyList()
-        return recordDao.refundCandidateRows(income.currencyCode, income.amountCents)
+        return recordDao.refundCandidateRows(
+            income.currencyCode, income.amountCents,
+            income.localDate, income.timestamp
+        )
             .filter {
                 it.amountCents - recordDao.settlementTotalFor(it.recordId) >=
                     income.amountCents
@@ -635,11 +650,25 @@ class DetailViewModel(
         return ok
     }
 
-    /** 第 206 批：原地认领；成功即刷新列表与详情页摘要。 */
-    suspend fun claimRefund(incomeId: Long, originalId: Long): Boolean {
-        val ok = repository.claimRefundForIncome(incomeId, originalId)
-        if (ok) bumpRevision()
-        return ok
+    /** 第 208 批：原地认领；返回具体失败原因（null = 成功），成功即刷新摘要。 */
+    suspend fun claimRefund(incomeId: Long, originalId: Long): String? {
+        val err = repository.claimRefundForIncome(incomeId, originalId)
+        if (err == null) bumpRevision()
+        return err
+    }
+
+    /**
+     * 第 208 批：按记录编号查支出预览（只读，不做校验裁决）。
+     * 编号 = 当前库内 RecordEntity.id，详情页「记录编号」一行展示；
+     * 全量 CSV / 加密备份重建后 id 会重排，MUST NOT 跨备份抄号或写进关联组。
+     */
+    suspend fun refundPreviewById(originalId: Long): String? {
+        val r = recordDao.byId(originalId) ?: return null
+        if (r.type != RecordType.EXPENSE) return null
+        val desc = r.description.ifBlank { r.counterparty }
+        return "#" + originalId + " · " + r.localDate + " · " +
+            com.zwz.offlineledger.core.money.Cents(r.amountCents).toYuanString() +
+            " 元" + if (desc.isNotBlank()) " · " + desc else ""
     }
 
     suspend fun settle(

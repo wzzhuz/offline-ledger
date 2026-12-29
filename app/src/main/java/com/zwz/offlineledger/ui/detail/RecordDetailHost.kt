@@ -216,15 +216,18 @@ fun RecordDetailHost(
                 { showUndoClaim = true }
             } else null,
             onClaimRefund = { originalId -> scope.launch {
-                val ok = vm.claimRefund(target.id, originalId)
-                if (ok) {
+                val err = vm.claimRefund(target.id, originalId)
+                if (err == null) {
                     refundError = null
                     detailRevision++
                     onChanged()
                 } else {
-                    refundError = "认领失败：累计退款可能超过原支出，或币种不一致"
+                    refundError = "认领失败：" + err
                 }
             } },
+            onPreviewRefundById = if (canUndoClaimRefund) null else {
+                { id -> vm.refundPreviewById(id) }
+            },
             onAttachLot = { buyId -> scope.launch {
                 vm.attachInvestmentLot(target.id, buyId)
                 detailRevision++

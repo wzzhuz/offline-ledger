@@ -132,6 +132,7 @@ fun DetailScreen(
     LaunchedEffect(refreshTick) {
         if (refreshTick > 0) {
             pagingItems.refresh()
+            vm.refreshOverviewOnly()
             vm.refreshCounterparties()
         }
     }
@@ -163,6 +164,7 @@ fun DetailScreen(
             onRefresh = {
                 // 第 180 批：与 refreshTick 同口径，下拉刷新也不重建 Pager。
                 pagingItems.refresh()
+                vm.refreshOverviewOnly()
                 vm.refreshCounterparties()
                 isRefreshing = true
                 scope.launch {

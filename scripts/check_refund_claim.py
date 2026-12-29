@@ -95,6 +95,28 @@ def main():
     # 3 交付契约
     if not gradle_matches():
         e.append("版本号未升到 EXPECTED_VERSION")
+    # 4 第 208 批：候选时间上界 / 记录编号 / 具体失败原因 / 概览刷新
+    q = dao.find("suspend fun refundCandidateRows(")
+    ql = dao[dao.rfind("@Query", 0, q):q + 300] if q >= 0 else ""
+    for k in ["r.localDate < :localDate", "r.timestamp <= :timestamp",
+              "localDate: Int", "timestamp: Long"]:
+        if k not in ql: e.append("退款候选 SQL 缺时间上界锚点：" + k)
+    if "income.localDate, income.timestamp" not in vm:
+        e.append("VM 未把收入时间传给候选查询")
+    for k in ["记录编号", "按记录编号关联", "onPreviewRefundById", "确认关联"]:
+        if k not in page: e.append("详情页缺按编号关联入口：" + k)
+    for k in ["refundPreviewById", "suspend fun claimRefund("]:
+        if k not in vm: e.append("VM 缺按编号预览 / 认领接线：" + k)
+    for k in ["onPreviewRefundById =", "认领失败：\" + err"]:
+        if k not in host: e.append("宿主缺预览接线 / 具体失败原因：" + k)
+    if "suspend fun claimRefundForIncome(incomeId: Long, originalId: Long): String?" not in repo:
+        e.append("Repository 认领 MUST 返回具体原因串（null = 成功）")
+    if "return@withTransaction err" not in repo:
+        e.append("Repository MUST NOT 吞掉 RefundClaimRules 的具体原因")
+    if "fun refreshOverviewOnly()" not in vm:
+        e.append("写操作后日头概览 MUST 只读刷新")
+    if "按记录编号" not in body:
+        e.append("release_body.sh 缺本批按编号关联说明")
     if ('if [ "$TAG" = "v' + EXPECTED_VERSION + '" ]; then') not in body:
         e.append("release_body.sh 缺本批版本分支")
     if "撤销认领为收入" not in body:

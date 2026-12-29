@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,8 @@ fun RecordDetailPage(
     onClaimRefund: ((Long) -> Unit)? = null,
     /** 第 206 批：认领失败的可读原因。 */
     refundError: String? = null,
+    /** 第 208 批：按编号查支出的只读预览；返回 null 表示编号不存在 / 不是支出。 */
+    onPreviewRefundById: (suspend (Long) -> String?)? = null,
     /** 第 207 批：当前行是否为「导入收入认领来的退款」。 */
     canUndoClaimRefund: Boolean = false,
     /** 第 207 批：撤销认领（宿主负责二次确认）。 */
@@ -106,6 +109,7 @@ fun RecordDetailPage(
     // 第 99 批：有外部来源（自动记账 / CSV / Firefly）才显示到秒，
     // 手动笔的秒是假精度。口径收敛在 core/RecordTimeText，UI 不自行拼串。
     val timeText = RecordTimeText.detail(row.timestamp, row.importSource.isNotBlank())
+    val scope = rememberCoroutineScope()
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -218,6 +222,9 @@ fun RecordDetailPage(
                     TagChips(row.tagNames, limit = Int.MAX_VALUE)
                 }
                 DetailLine("不计入收支", if (row.excludeFromStats) "是" else "否")
+                // 第 208 批：库内唯一 id，用于「按编号关联」精确定位；
+                // 不是跨备份稳定键，备份重建后会重排（关联表仍用 groupKey）。
+                DetailLine("记录编号", "#" + row.id.toString())
                 if (row.importSource.isNotBlank()) {
                     DetailLine(
                         "来源",
@@ -399,6 +406,67 @@ fun RecordDetailPage(
                                             onClaimRefund?.invoke(c.recordId)
                                         }
                                     )
+                                }
+                            }
+                        }
+                        // 第 208 批：按记录编号关联（候选列表的精确捷径，仍走同一 claimRefund）。
+                        if (type == RecordType.INCOME && onPreviewRefundById != null) {
+                            var refundIdText by remember(type) { mutableStateOf("") }
+                            var refundIdTarget by remember(type) { mutableStateOf<Long?>(null) }
+                            var refundIdPreview by remember(type) { mutableStateOf<String?>(null) }
+                            var refundIdBusy by remember(type) { mutableStateOf(false) }
+                            Spacer(Modifier.height(8.dp))
+                            Text("按记录编号关联",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral)
+                            Text("编号在该笔支出详情页「记录编号」一行；仅当前账本内有效，备份重建后会重排",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = refundIdText,
+                                    onValueChange = { v ->
+                                        refundIdText = v.filter { it.isDigit() }
+                                        refundIdTarget = null
+                                        refundIdPreview = null
+                                    },
+                                    label = { Text("支出记录编号") },
+                                    singleLine = true,
+                                    keyboardOptions =
+                                        androidx.compose.foundation.text.KeyboardOptions(
+                                            keyboardType =
+                                                androidx.compose.ui.text.input.KeyboardType.Number
+                                        ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    enabled = refundIdText.isNotBlank() && !refundIdBusy,
+                                    onClick = {
+                                        val id = refundIdText.toLongOrNull()
+                                        if (id == null) {
+                                            refundIdPreview = "编号格式不正确"
+                                        } else {
+                                            refundIdBusy = true
+                                            scope.launch {
+                                                val pv = onPreviewRefundById!!.invoke(id)
+                                                refundIdPreview = pv
+                                                    ?: "找不到该编号对应的支出（编号不存在或不是支出）"
+                                                refundIdTarget = if (pv != null) id else null
+                                                refundIdBusy = false
+                                            }
+                                        }
+                                    }
+                                ) { Text("查找") }
+                            }
+                            if (refundIdPreview != null) {
+                                Text("将关联到：" + refundIdPreview!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (refundIdTarget != null) LedgerColors.Neutral
+                                        else LedgerColors.ExpenseRed)
+                                if (refundIdTarget != null) {
+                                    TextButton(onClick = {
+                                        onClaimRefund?.invoke(refundIdTarget!!)
+                                    }) { Text("确认关联（仍走全额校验）") }
                                 }
                             }
                         }

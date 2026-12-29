@@ -56,6 +56,9 @@ def main():
             e.append("refreshTick 块 MUST NOT 调 bumpRevision()（会重建 Pager 回顶）")
         if "vm.refreshCounterparties()" not in tick:
             e.append("refreshTick 块 MUST 刷新交易对方联想候选")
+        # 第 208 批：写后日头概览只读刷新，MUST NOT 靠写回 _filter 触发
+        if "vm.refreshOverviewOnly()" not in tick:
+            e.append("refreshTick 块 MUST 只读重算概览（日头 / 月度数字）")
 
     on_refresh = block(screen, "onRefresh = {", "modifier = Modifier.fillMaxSize()")
     if on_refresh is None:
@@ -65,10 +68,17 @@ def main():
             e.append("下拉刷新 MUST 与 refreshTick 同口径：pagingItems.refresh()")
         if "bumpRevision()" in on_refresh:
             e.append("下拉刷新 MUST NOT 调 bumpRevision()")
+        if "vm.refreshOverviewOnly()" not in on_refresh:
+            e.append("下拉刷新 MUST 与 refreshTick 同口径重算概览")
         for k in ["isRefreshing = true", "snackbarHostState.showSnackbar("]:
             if k not in on_refresh:
                 e.append("下拉刷新反馈 / 转圈标志被改动：" + k)
 
+    if "fun refreshOverviewOnly()" not in vm:
+        e.append("DetailViewModel 缺只读概览刷新")
+    ov = block(vm, "fun refreshOverviewOnly()", "fun refreshCounterparties()") or ""
+    if "reload(_filter.value)" not in ov or "_filter.value =" in ov:
+        e.append("refreshOverviewOnly MUST 只读 reload 且 MUST NOT 写回 _filter")
     if "fun refreshCounterparties()" not in vm:
         e.append("DetailViewModel 缺只读 refreshCounterparties()")
     if "fun bumpRevision()" not in vm:

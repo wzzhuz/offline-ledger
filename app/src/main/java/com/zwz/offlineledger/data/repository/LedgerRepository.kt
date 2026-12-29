@@ -1345,10 +1345,10 @@ class LedgerRepository @Inject constructor(
      * 由既有 3+3 条 SETTLEMENT 聚合按发生期冲减支出；
      * aggregateAccountDeltas 不按 type 分支，账户余额与净资产零影响。
      */
-    suspend fun claimRefundForIncome(incomeId: Long, originalId: Long): Boolean =
+    suspend fun claimRefundForIncome(incomeId: Long, originalId: Long): String? =
         db.withTransaction {
-            val income = recordDao.byId(incomeId) ?: return@withTransaction false
-            val original = recordDao.byId(originalId) ?: return@withTransaction false
+            val income = recordDao.byId(incomeId) ?: return@withTransaction "收入记录不存在"
+            val original = recordDao.byId(originalId) ?: return@withTransaction "关联记录不存在"
             val targetAccount = income.toAccountId
                 ?.let { accountDao.byId(it) }
             val claimed = recordLinkDao.groupsOfRecord(incomeId).any {
@@ -1368,7 +1368,7 @@ class LedgerRepository @Inject constructor(
                     alreadyClaimed = claimed
                 )
             )
-            if (err != null) return@withTransaction false
+            if (err != null) return@withTransaction err
             val entity = income.copy(
                 type = RecordType.SETTLEMENT,
                 categoryId = original.categoryId,
@@ -1394,7 +1394,7 @@ class LedgerRepository @Inject constructor(
                 RecordLinkRegistry.ROLE_SETTLEMENT
             )
             rebuildAllBalancesInternal()
-            true
+            null
         }
 
     /**
