@@ -159,3 +159,19 @@
 - 中途两处编译假红已修：候选回调需 `?.invoke`（条件复杂不智能转换）、`showUndoClaim` / `refundError` 状态须提升到宿主顶层供块外弹窗使用。
 - 全契约 `FAILS=0`；发版 run `52438508664` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.188-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.188-release-5415fc6e.apk`；SHA256 `c0998d1d9970b03508022fad746b4cd0b2eb07263249c5b8d0bc0527dcc9a082`。零改表可直接覆盖 v0.2.187。
+
+## 第 208 批留痕（v0.2.189，零改表，写后概览刷新 / 退款候选与编号关联）
+
+真机反馈两条：① 明细页按月查看时日头「支出 · 收入」把标了「不计入收支」的流水仍统计进去；② 一笔 2023 年收入做退款认领，候选全是 2026 年（支出比收入晚）。使用者提出「每天流水有唯一 id，详情页展示出来，认领时按 id 关联」并询问方案是否可行。
+
+- ① 根因：SQL 本身正确（`dailyTotals` / `dailyTotalsForCurrency` / `dailySettlements` 全带 `excludeFromStats = 0 AND type IN ('EXPENSE','INCOME')`），是**概览缓存没刷新**。`DetailViewModel.reload(f)` 只由 `_filter.collect` 触发；写操作走 `LedgerApp.onSaved → refreshTick → DetailScreen.LaunchedEffect(refreshTick) { pagingItems.refresh(); vm.refreshCounterparties() }`，第 180 批禁止 `bumpRevision()`（会写回 `_filter`、重建 Pager、列表回顶）时把概览刷新一并丢了。切月再切回即正确可复现。
+  - 修法：`refreshOverviewOnly()` 读 `_filter.value` 调既有 `reload`，**不写回 `_filter`**；`LaunchedEffect(refreshTick)` 与下拉刷新块并列调用。`_filter.flatMapLatest` 的 Pager 架构、滚动锚点、`check_detail_scroll_on_write.py` 原四条纪律全不动，只加一条正面锁。
+- ② 根因：`refundCandidateRows` 缺「支出时间不晚于收入」约束，又按 `localDate DESC` 取 `LIMIT 60` → 拿到全库最新 60 笔支出。第 195 批讨论过「买入日期 ≤ 收回日期」，第 206 批实现候选时漏落。
+  - 修法：加 `(r.localDate < :localDate OR (r.localDate = :localDate AND r.timestamp <= :timestamp))`，VM 传收入的 `localDate` / `timestamp`；倒序 + LIMIT 60 在有了上界后语义变成「最接近退款日的一批」。
+- ③ 使用者 id 方案判定**可行且推荐**：`RecordEntity.id` 是库内唯一主键，同库会话内抄号定位可靠；但**不是跨备份稳定键**（全量 CSV 用 `rowKey` 重建、`FullCsvPlanner` 把 id 从 1 重排，加密备份同理）。所以只作「轻量定位键」，关联层仍用 `groupKey + recordId`，一行不动。
+  - 详情页新增「记录编号 #xxx」（基础信息区，与「不计入收支」「来源」同组，全类型显示）。
+  - 「关联记录 · 退款」卡内 INCOME 视角新增「按记录编号关联」：数字输入 → `refundPreviewById` 只读预览「将关联到：#id · 日期 · 金额 · 描述」→「确认关联（仍走全额校验）」→ 同一个 `claimRefund`，`RefundClaimRules` 的类型 / 币种 / 累计限额 / 防重复一条不绕过。候选列表修好时间上界后保留，两者不是两套写路径。
+- ④ 具体失败原因：`claimRefundForIncome` 由 `Boolean` 改 `String?`（null = 成功），`RefundClaimRules.validate` 的 err 不再被吞；VM `claimRefund` 同改，宿主显示「认领失败：具体原因」。写库语义、事务边界、原地 UPDATE 形态全不变。
+- 实现提交 `c439f1f`，编译修复 `0965d95`（缺 `kotlinx.coroutines.launch` import）；全契约 `FAILS=0`；发版 run `52467903859` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.189-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.189-release-0965d952.apk`；SHA256 `c5527bb2ccf45f381c37139f5e1fbebf60ae73343ccf90c5ec6ae4eb8e2db61f`。零改表可直接覆盖 v0.2.188。
+- 目录分槽仍按使用者取舍不做（导入流水非频繁操作，不值得额外开销）。
