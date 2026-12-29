@@ -173,6 +173,12 @@ fun RecordDetailHost(
         ) {
             value = vm.refundCandidates(target.id)
         }
+        val canUndoClaimRefund by produceState(
+            false, target.id, refreshTick, detailRevision
+        ) {
+            value = vm.canUndoRefundClaim(target.id)
+        }
+        var showUndoClaim by remember { mutableStateOf(false) }
         var refundError by remember { mutableStateOf<String?>(null) }
         val relatedRecord by produceState<RelatedRecordSummary?>(
             null, target.id, refreshTick, detailRevision
@@ -204,6 +210,10 @@ fun RecordDetailHost(
             linkCandidates = linkCandidates,
             refundCandidates = refundCandidates,
             refundError = refundError,
+            canUndoClaimRefund = canUndoClaimRefund,
+            onUndoClaimRefund = if (canUndoClaimRefund) {
+                { showUndoClaim = true }
+            } else null,
             onClaimRefund = { originalId -> scope.launch {
                 val ok = vm.claimRefund(target.id, originalId)
                 if (ok) {
@@ -265,6 +275,46 @@ fun RecordDetailHost(
         )
     }
 
+    // 第 207 批：撤销认领二次确认。系统手势返回由这一层消费，
+    // MUST NOT 叠加返回层级（第 159 批同款单一注册点）。
+    if (showUndoClaim) {
+        BackHandler(enabled = true) { showUndoClaim = false }
+        AlertDialog(
+            onDismissRequest = { showUndoClaim = false },
+            title = { Text("撤销认领为收入") },
+            text = {
+                Column {
+                    Text(
+                        "将恢复为收入：不再冲减支出、收入重新计入统计；金额 / 时间 / 入账账户 / 导入流水号都不变，撤销后可重新关联到正确的支出。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "分类 / 对方 / 备注沿用认领时补齐的值，可在编辑态校正；账户余额与净资产不变。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LedgerColors.Neutral
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUndoClaim = false
+                    scope.launch {
+                        val ok = vm.undoRefundClaim(currentId)
+                        if (ok) {
+                            refundError = null
+                            detailRevision++
+                            onChanged()
+                        } else {
+                            refundError = "撤销失败：该记录已不是可撤销的认领退款"
+                        }
+                    }
+                }) { Text("确认撤销") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUndoClaim = false }) { Text("取消") }
+            }
+        )
+    }
     val settleTarget = settleRow
     /** 第 159 批：单一关闭出口（系统返回 / 取消 / 保存成功共用）。 */
     val closeSettle = {

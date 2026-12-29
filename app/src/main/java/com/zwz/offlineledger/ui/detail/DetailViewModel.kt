@@ -612,6 +612,29 @@ class DetailViewModel(
             }
     }
 
+    /**
+     * 第 207 批：是否显示「撤销认领为收入」。
+     * 判据与 Repository.undoRefundClaim 同源：SETTLEMENT + 导入来源 +
+     * SETTLEMENT_ORIGINAL 组里的 ROLE_SETTLEMENT 成员。
+     */
+    suspend fun canUndoRefundClaim(recordId: Long): Boolean {
+        val row = recordDao.byId(recordId) ?: return false
+        if (row.type != RecordType.SETTLEMENT) return false
+        if (row.importSource.isNullOrBlank()) return false
+        return recordLinkDao.groupsOfRecord(recordId).any {
+            it.kind == com.zwz.offlineledger.core.record.RecordLinkRegistry.SETTLEMENT_ORIGINAL &&
+                it.recordId == recordId &&
+                it.role == com.zwz.offlineledger.core.record.RecordLinkRegistry.ROLE_SETTLEMENT
+        }
+    }
+
+    /** 第 207 批：撤销认领；成功即刷新列表与详情页摘要。 */
+    suspend fun undoRefundClaim(recordId: Long): Boolean {
+        val ok = repository.undoRefundClaim(recordId)
+        if (ok) bumpRevision()
+        return ok
+    }
+
     /** 第 206 批：原地认领；成功即刷新列表与详情页摘要。 */
     suspend fun claimRefund(incomeId: Long, originalId: Long): Boolean {
         val ok = repository.claimRefundForIncome(incomeId, originalId)

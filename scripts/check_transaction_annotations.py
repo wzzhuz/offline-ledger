@@ -60,7 +60,9 @@ WRITE_METHODS = [
     # 第 163 批：返红包由支出详情页发起，单事务只新增一条 INCOME
     'recordGiftRebate',
     # 第 206 批：收入行原地认领为退款（单事务 UPDATE + 关联组 + 余额重算）
-    'claimRefundForIncome'
+    'claimRefundForIncome',
+    # 第 207 批：撤销认领（单事务原地改回 INCOME + 移除关联角色）
+    'undoRefundClaim'
 ]
 
 TEMPLATE_SQL_COLS = [

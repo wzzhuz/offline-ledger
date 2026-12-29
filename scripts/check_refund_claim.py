@@ -27,6 +27,7 @@ def main():
     test = C("app/src/test/java/com/zwz/offlineledger/core/record/RefundClaimRulesTest.kt")
     ann = C("scripts/check_transaction_annotations.py")
     body = C("scripts/release_body.sh")
+    undo_contract = "undoRefundClaim"
 
     # 1 起始目录记忆
     for k in ["DocumentsContract.EXTRA_INITIAL_URI", "Intent.ACTION_OPEN_DOCUMENT",
@@ -72,11 +73,32 @@ def main():
     if "sql_stat" in rules.lower():
         e.append("认领规则 MUST NOT 自行拼统计口径")
 
+    # 3 第 207 批：撤销认领正反锁
+    if "suspend fun undoRefundClaim(" not in repo:
+        e.append("Repository 缺撤销认领写方法")
+    ui = repo.find("suspend fun undoRefundClaim(")
+    ublock = repo[ui:ui + 2200] if ui >= 0 else ""
+    for k in ["RecordType.INCOME", "removeRole(", "rebuildAllBalancesInternal()",
+              "importSource.isNullOrBlank()"]:
+        if k not in ublock: e.append("撤销写方法缺锚点：" + k)
+    for bad in ["recordDao.insert(", "recordDao.deleteById(", "toTrash"]:
+        if bad in ublock: e.append("撤销 MUST NOT 新增 / 删除行：" + bad)
+    for k in ["canUndoRefundClaim(", "suspend fun undoRefundClaim("]:
+        if k not in vm: e.append("DetailViewModel 缺撤销接线：" + k)
+    for k in ["撤销认领为收入", "canUndoClaimRefund", "onUndoClaimRefund"]:
+        if k not in page: e.append("详情页缺撤销入口：" + k)
+    for k in ["showUndoClaim", "vm.undoRefundClaim(currentId)", "canUndoClaimRefund ="]:
+        if k not in host: e.append("详情页宿主缺撤销接线：" + k)
+    if "'undoRefundClaim'" not in ann:
+        e.append("check_transaction_annotations 未登记撤销写方法")
+
     # 3 交付契约
     if not gradle_matches():
         e.append("版本号未升到 EXPECTED_VERSION")
     if ('if [ "$TAG" = "v' + EXPECTED_VERSION + '" ]; then') not in body:
         e.append("release_body.sh 缺本批版本分支")
+    if "撤销认领为收入" not in body:
+        e.append("release_body.sh 缺本批撤销说明")
     for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
         if "check_refund_claim.py" not in C(wf):
             e.append("check_refund_claim.py MUST 挂 " + wf)
@@ -85,7 +107,7 @@ def main():
         print("check_refund_claim: FAIL")
         for x in e: print("  - " + x)
         return 1
-    print("check_refund_claim: PASS（起始目录记忆 / 原地认领 / 纯规则单测 / 双 workflow）")
+    print("check_refund_claim: PASS（起始目录记忆 / 原地认领与撤销 / 纯规则单测 / 双 workflow）")
     return 0
 
 if __name__ == "__main__":

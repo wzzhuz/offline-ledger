@@ -1398,6 +1398,47 @@ class LedgerRepository @Inject constructor(
         }
 
     /**
+     * 第 207 批：撤销「认领为退款」，把 SETTLEMENT 行原地改回 INCOME。
+     *
+     * 与 claimRefundForIncome 严格对称：不删除行、不新增行、不进回收站，
+     * 金额 / 时间 / 到账账户 / importSource / sourceId 全不变，
+     * 银行逐笔对账与导入去重幂等口径继续保持，可再次认领到正确的支出。
+     *
+     * 只撤销「导入流水认领来的」退款：importSource 必须非空，且该行在
+     * SETTLEMENT_ORIGINAL 组里是 ROLE_SETTLEMENT。由原支出详情页
+     * recordSettlement 新插入的退款行不适用（它本来就能直接删除）。
+     *
+     * 描述字段限制（零改表、无快照列）：认领时分类 / 对方 / 备注 /
+     * excludeFromStats 被覆盖成原支出的值，本方法 MUST NOT 假装能逐字段还原；
+     * 保留当前值并恢复统计身份：type=INCOME、excludeFromStats=false、
+     * 币种由 withCurrency 按入账账户重算、rootCategoryId 由 withResolvedRoot 重算。
+     * 撤销后分类 / 对方 / 备注可在编辑态手工校正。
+     *
+     * 空组（只剩 ORIGINAL）刻意不删：settlementTotalFor / settlementLinksFor /
+     * relatedRecordSummary 都只取 ROLE_SETTLEMENT，空组天然无影响；
+     * 留着还能让下次认领同一笔支出复用 attachToLinkGroup 的 existing 分支。
+     */
+    suspend fun undoRefundClaim(recordId: Long): Boolean = db.withTransaction {
+        val row = recordDao.byId(recordId) ?: return@withTransaction false
+        if (row.type != RecordType.SETTLEMENT) return@withTransaction false
+        if (row.importSource.isNullOrBlank()) return@withTransaction false
+        val isClaimedSettlement = recordLinkDao.groupsOfRecord(recordId).any {
+            it.kind == RecordLinkRegistry.SETTLEMENT_ORIGINAL &&
+                it.recordId == recordId &&
+                it.role == RecordLinkRegistry.ROLE_SETTLEMENT
+        }
+        if (!isClaimedSettlement) return@withTransaction false
+        recordDao.update(withResolvedRoot(withCurrency(row.copy(
+            type = RecordType.INCOME,
+            fromAccountId = null,
+            excludeFromStats = false
+        ))))
+        recordLinkDao.removeRole(recordId, RecordLinkRegistry.ROLE_SETTLEMENT)
+        rebuildAllBalancesInternal()
+        true
+    }
+
+    /**
      * 第 150 批：中奖返款 —— 由支出详情页发起，**只新增一条** INCOME。
      *
      * 成本支出是记一笔原页面写出的普通 EXPENSE，本方法 MUST NOT 改动它、

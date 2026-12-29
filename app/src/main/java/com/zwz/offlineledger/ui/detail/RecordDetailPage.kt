@@ -92,7 +92,11 @@ fun RecordDetailPage(
     /** 第 206 批：认领为某笔支出的退款。 */
     onClaimRefund: ((Long) -> Unit)? = null,
     /** 第 206 批：认领失败的可读原因。 */
-    refundError: String? = null
+    refundError: String? = null,
+    /** 第 207 批：当前行是否为「导入收入认领来的退款」。 */
+    canUndoClaimRefund: Boolean = false,
+    /** 第 207 批：撤销认领（宿主负责二次确认）。 */
+    onUndoClaimRefund: (() -> Unit)? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -330,7 +334,10 @@ fun RecordDetailPage(
                 }
                 // ===== 第 206 批：区块「关联记录 · 退款」=====
                 // 与投资组卡同款分块（横线 + 标题 + 浅底卡），不插进基础信息中间。
-                if (type == RecordType.INCOME && onClaimRefund != null) {
+                if ((type == RecordType.INCOME && onClaimRefund != null) ||
+                    (type == RecordType.SETTLEMENT && canUndoClaimRefund &&
+                        onUndoClaimRefund != null)
+                ) {
                     Spacer(Modifier.height(8.dp))
                     ListDivider(strong = true)
                     Text(
@@ -339,7 +346,9 @@ fun RecordDetailPage(
                         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
                     )
                     Text(
-                        "把这笔收入认领为某笔支出的退款；统计按退款冲减，不再计收入",
+                        if (type == RecordType.INCOME)
+                            "把这笔收入认领为某笔支出的退款；统计按退款冲减，不再计收入"
+                        else "这笔导入收入已认领为退款；关联错了可撤销后重新关联",
                         style = MaterialTheme.typography.labelSmall,
                         color = LedgerColors.Neutral
                     )
@@ -350,7 +359,20 @@ fun RecordDetailPage(
                             .background(LedgerColors.CardSurface, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
-                        if (refundCandidates.isEmpty()) {
+                        if (type == RecordType.SETTLEMENT) {
+                            // 第 207 批：SETTLEMENT 视角只给撤销，不再列候选。
+                            Text("已认领为退款（关联组：报销 / 退款）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral)
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { onUndoClaimRefund!!.invoke() }
+                            ) { Text("撤销认领为收入") }
+                            Text(
+                                "撤销后恢复计收入、退款冲减消失；分类 / 对方 / 备注沿用认领时补齐值，可在编辑态校正",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        } else if (refundCandidates.isEmpty()) {
                             Text(
                                 "暂无可关联的支出（需同币种、金额不小于本笔、账户未归档）",
                                 style = MaterialTheme.typography.labelSmall,
