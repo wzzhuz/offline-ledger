@@ -49,6 +49,16 @@ data class SettlementLinkRow(
 )
 
 
+/** 第 206 批：收入行认领为退款时的候选原支出（只读投影）。 */
+data class RefundCandidateRow(
+    val recordId: Long,
+    val amountCents: Long,
+    val localDate: Int,
+    val timestamp: Long,
+    val description: String,
+    val counterparty: String
+)
+
 /** 明细行：一次 LEFT JOIN 取回分类与账户名，避免列表渲染时逐行查库（O(n²)）。 */
 data class RecordRow(
     val id: Long,
@@ -669,16 +679,6 @@ interface RecordDao {
                  AND m.groupId IN (SELECT groupId FROM record_link_members WHERE recordId = :originalId)
                ORDER BY r.timestamp DESC, r.id DESC""")
     suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
-
-    /** 第 206 批：收入行认领为退款时的候选原支出（只读投影）。 */
-data class RefundCandidateRow(
-    val recordId: Long,
-    val amountCents: Long,
-    val localDate: Int,
-    val timestamp: Long,
-    val description: String,
-    val counterparty: String
-)
 
     /**
      * 第 206 批：同币种、金额不小于本笔、支出账户未归档的原支出候选。
