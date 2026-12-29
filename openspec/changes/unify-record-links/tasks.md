@@ -130,3 +130,16 @@
 - 实现提交 `4f67060` 的 `编译与校验` 全绿；发版 run `52321585086` 全步骤 success 含坚果云上传；指标制品 `offline-ledger-metrics-v0.2.186-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.186-release-4f67060e.apk`；SHA256 `7763a23a5e2f2dcc107d762f5611d0b787d92667e69d4ae8d19539bc3ec8b3d2`。
 - 零改表，可直接覆盖 v0.2.185，数据不丢。真机待验：取回行进编辑改投资后保存不再被拦；统计页「含投资损益」等于手工核算的正数；投资账户余额归零；重复保存与手动重算结果稳定。
+
+## 第 206 批留痕（v0.2.187，零改表，起始目录记忆 + 收入行认领为退款）
+
+- 真机反馈：导出备份文件会记住目录，选择恢复文件 / 导入中行流水每次从系统选择器根起步；中行导入的退款被记为 INCOME，希望关联原支出后转换成退款以免统计口径失真。
+- 查证：CreateDocument 带 EXTRA_TITLE，系统 picker 自己记住上次保存位置；OpenDocument 无此行为，且 App 未存路径、未传 EXTRA_INITIAL_URI。minSdk 26 起 DocumentsContract.EXTRA_INITIAL_URI 可用。
+- 实现（提交 `1df5fea`、`2bcc54f`）：
+  - `DocumentDirPrefs` 只存一个 content URI 字符串（导出 / 打开成功时 takePersistableUriPermission 后记住），`initialUri()` 在持久读权限仍有效时给出起步位置；`OpenDocumentWithInitial` 自定义 contract 把 EXTRA_INITIAL_URI 塞进 Intent；「从文件恢复」与「导入中行流水」都注入，入口页 / 数据页显示「上次：xxx」「上次目录：xxx」并可清除。原生 `ActivityResultContracts.OpenDocument()` 仍保留在其它导入项，第 143 批单文件容器契约不动。
+  - `RefundClaimRules` 纯 JVM 校验（与 recordSettlement 同款三条 + 防重复认领）+ `RefundClaimRulesTest` 7 项；`claimRefundForIncome` 单事务**原地 UPDATE** 补齐 type=SETTLEMENT / 分类继承 / excludeFromStats 继承 / 币种 / 对方 / 备注 / 清空附加金额列，再 `attachToLinkGroup(SETTLEMENT_ORIGINAL)` + `rebuildAllBalancesInternal()`。不插入新行、不进回收站；行数 / 金额 / 时间 / 到账账户 / importSource / sourceId 全不变。
+  - 收入行详情页新增「关联记录 · 退款」区块（横线 + 标题 + 浅底卡，与投资组卡同款），候选由 `refundCandidateRows` 粗筛（同币种、金额不小于本笔、支出账户未归档）再由 VM 按 `settlementTotalFor` 过滤剩余可报；不自动挑、不 firstOrNull。`WRITE_METHODS` 登记新写方法，`check_refund_claim.py` 正反锁挂双 workflow。
+- 统计口径：认领后 StatRules 只认 EXPENSE/INCOME，收入少一笔虚增；3+3 条 SETTLEMENT 聚合按发生期冲减支出；`aggregateAccountDeltas` 不按 type 分支，账户余额与净资产零影响。
+- 全契约 `FAILS=0`；发版 run `52430428595` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.187-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.187-release-2bcc54f5.apk`；SHA256 `451e23124b14446829fc28d217d1a4740d3c2710696f804b50d026098ca7786c`。零改表可直接覆盖 v0.2.186。
+- 编译修复：`RefundCandidateRow` 顶层投影 MUST 在 `RecordDao` 接口外，第一次推送误插接口内导致 KSP 未解析（提交 `2bcc54f` 修正）。
