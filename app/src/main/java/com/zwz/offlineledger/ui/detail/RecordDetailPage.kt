@@ -86,7 +86,13 @@ fun RecordDetailPage(
     /** 第 163 批：与「报销 / 退款」「中奖返款」并列的第三个入口。 */
     onGiftRebate: (() -> Unit)? = null,
     /** 第 163 批：关联记录整行点击，由 DetailScreen 压栈换 actionRow。 */
-    onOpenRelated: ((Long) -> Unit)? = null
+    onOpenRelated: ((Long) -> Unit)? = null,
+    /** 第 206 批：INCOME 行认领为退款的候选原支出。 */
+    refundCandidates: List<com.zwz.offlineledger.data.local.dao.RefundCandidateRow> = emptyList(),
+    /** 第 206 批：认领为某笔支出的退款。 */
+    onClaimRefund: ((Long) -> Unit)? = null,
+    /** 第 206 批：认领失败的可读原因。 */
+    refundError: String? = null
 ) {
     val type = try {
         RecordType.valueOf(row.type)
@@ -319,6 +325,64 @@ fun RecordDetailPage(
                             Text("暂无可关联的买入行（需更早、同投资账户、未标记完全取回）",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LedgerColors.Neutral)
+                        }
+                    }
+                }
+                // ===== 第 206 批：区块「关联记录 · 退款」=====
+                // 与投资组卡同款分块（横线 + 标题 + 浅底卡），不插进基础信息中间。
+                if (type == RecordType.INCOME && onClaimRefund != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ListDivider(strong = true)
+                    Text(
+                        "关联记录 · 退款",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                    )
+                    Text(
+                        "把这笔收入认领为某笔支出的退款；统计按退款冲减，不再计收入",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LedgerColors.Neutral
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .background(LedgerColors.CardSurface, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        if (refundCandidates.isEmpty()) {
+                            Text(
+                                "暂无可关联的支出（需同币种、金额不小于本笔、账户未归档）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.Neutral
+                            )
+                        } else {
+                            var refundMenu by remember { mutableStateOf(false) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { refundMenu = true }
+                            ) {
+                                Text("选择关联记录（退款，" + refundCandidates.size + " 笔候选）")
+                            }
+                            DropdownMenu(expanded = refundMenu,
+                                onDismissRequest = { refundMenu = false }) {
+                                refundCandidates.forEach { c ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(c.localDate.toString() + " · " +
+                                                Cents(c.amountCents).toYuanString() + " 元 · " +
+                                                c.description.ifBlank { c.counterparty })
+                                        },
+                                        onClick = {
+                                            refundMenu = false
+                                            onClaimRefund(c.recordId)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (refundError != null) {
+                            Text(refundError, style = MaterialTheme.typography.labelSmall,
+                                color = LedgerColors.ExpenseRed)
                         }
                     }
                 }

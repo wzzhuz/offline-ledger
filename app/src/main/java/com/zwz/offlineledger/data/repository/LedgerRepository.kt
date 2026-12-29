@@ -61,6 +61,8 @@ import com.zwz.offlineledger.backup.csv.FireflyPlan
 import com.zwz.offlineledger.backup.csv.FireflyImportOutcome
 import com.zwz.offlineledger.core.accountLabel
 import com.zwz.offlineledger.core.record.RecordLinkRegistry
+import com.zwz.offlineledger.core.record.RefundClaimInput
+import com.zwz.offlineledger.core.record.RefundClaimRules
 import com.zwz.offlineledger.data.local.entity.RecordLinkGroupEntity
 import com.zwz.offlineledger.data.local.entity.RecordLinkMemberEntity
 import com.zwz.offlineledger.core.InvestmentPool
@@ -1330,6 +1332,70 @@ class LedgerRepository @Inject constructor(
         rebuildAllBalancesInternal()
         id
     }
+
+    /**
+     * 第 206 批：把一条已导入的 INCOME 行认领为某笔 EXPENSE 的退款。
+     *
+     * 原地 UPDATE 补齐 SETTLEMENT 必需字段 + 挂 SETTLEMENT_ORIGINAL 关联组，
+     * MUST NOT 插入新行、MUST NOT 把原记录送进回收站：
+     * 行数 / 金额 / 时间 / 到账账户 / importSource / sourceId 全不变，
+     * 银行两笔 = 账本两笔的逐笔对账与导入幂等口径都保持。
+     *
+     * 统计变化正是本方法目的：type 改 SETTLEMENT 后不再进收入概览，
+     * 由既有 3+3 条 SETTLEMENT 聚合按发生期冲减支出；
+     * aggregateAccountDeltas 不按 type 分支，账户余额与净资产零影响。
+     */
+    suspend fun claimRefundForIncome(incomeId: Long, originalId: Long): Boolean =
+        db.withTransaction {
+            val income = recordDao.byId(incomeId) ?: return@withTransaction false
+            val original = recordDao.byId(originalId) ?: return@withTransaction false
+            val targetAccount = income.toAccountId
+                ?.let { accountDao.byId(it) }
+            val claimed = recordLinkDao.groupsOfRecord(incomeId).any {
+                it.kind == RecordLinkRegistry.SETTLEMENT_ORIGINAL
+            }
+            val err = RefundClaimRules.validate(
+                RefundClaimInput(
+                    incomeType = income.type.name,
+                    incomeAmountCents = income.amountCents,
+                    incomeCurrency = income.currencyCode,
+                    incomeToAccountId = income.toAccountId,
+                    targetAccountCurrency = targetAccount?.currencyCode,
+                    originalType = original.type.name,
+                    originalAmountCents = original.amountCents,
+                    originalCurrency = original.currencyCode,
+                    alreadySettledCents = recordDao.settlementTotalFor(originalId),
+                    alreadyClaimed = claimed
+                )
+            )
+            if (err != null) return@withTransaction false
+            val entity = income.copy(
+                type = RecordType.SETTLEMENT,
+                categoryId = original.categoryId,
+                rootCategoryId = original.rootCategoryId,
+                fromAccountId = null,
+                // 第 148 批口径：原支出被排除时退款也排除，净结余不凭空增加。
+                excludeFromStats = original.excludeFromStats,
+                currencyCode = original.currencyCode,
+                counterparty = original.counterparty,
+                note = if (original.note.isBlank()) "报销 / 退款"
+                    else "报销 / 退款：" + original.note,
+                discountCents = null,
+                feeCents = null,
+                costCents = null,
+                costCategoryId = null,
+                costRootCategoryId = null,
+                principalCents = null
+            )
+            recordDao.update(withResolvedRoot(withCurrency(entity)))
+            attachToLinkGroup(
+                RecordLinkRegistry.SETTLEMENT_ORIGINAL, originalId,
+                RecordLinkRegistry.ROLE_ORIGINAL, incomeId,
+                RecordLinkRegistry.ROLE_SETTLEMENT
+            )
+            rebuildAllBalancesInternal()
+            true
+        }
 
     /**
      * 第 150 批：中奖返款 —— 由支出详情页发起，**只新增一条** INCOME。

@@ -168,6 +168,12 @@ fun RecordDetailHost(
         ) {
             value = vm.linkBuyCandidates(target.id)
         }
+        val refundCandidates by produceState<List<com.zwz.offlineledger.data.local.dao.RefundCandidateRow>>(
+            emptyList(), target.id, refreshTick, detailRevision
+        ) {
+            value = vm.refundCandidates(target.id)
+        }
+        var refundError by remember { mutableStateOf<String?>(null) }
         val relatedRecord by produceState<RelatedRecordSummary?>(
             null, target.id, refreshTick, detailRevision
         ) {
@@ -196,6 +202,18 @@ fun RecordDetailHost(
             relatedRecords = relatedRecord,
             investmentLot = investmentLot,
             linkCandidates = linkCandidates,
+            refundCandidates = refundCandidates,
+            refundError = refundError,
+            onClaimRefund = { originalId -> scope.launch {
+                val ok = vm.claimRefund(target.id, originalId)
+                if (ok) {
+                    refundError = null
+                    detailRevision++
+                    onChanged()
+                } else {
+                    refundError = "认领失败：累计退款可能超过原支出，或币种不一致"
+                }
+            } },
             onAttachLot = { buyId -> scope.launch {
                 vm.attachInvestmentLot(target.id, buyId)
                 detailRevision++

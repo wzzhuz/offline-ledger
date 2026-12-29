@@ -255,14 +255,20 @@ fun BackupSettingsScreen(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
+            // 第 206 批：导出目录作为下次「从文件恢复 / 导入中行流水」的起步位置。
+            com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+                .remember(context, uri, true)
             pendingUri = uri
             passwordMode = PasswordMode.EXPORT
         }
     }
+    // 第 206 批：恢复文件也落到上次目录，不再每次从系统选择器根起步。
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        OpenDocumentWithInitial()
     ) { uri ->
         if (uri != null) {
+            com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+                .remember(context, uri, false)
             pendingUri = uri
             passwordMode = PasswordMode.IMPORT
         }
@@ -272,8 +278,12 @@ fun BackupSettingsScreen(
     ) { uri -> if (uri != null) vm.readCsvPlan(context, uri) }
     // 第 170 批：只吃使用者本机离线转出的 UTF-8 文本，不读加密 PDF。
     val bocImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) vm.readBocPlan(context, uri) }
+        OpenDocumentWithInitial()
+    ) { uri -> if (uri != null) {
+        com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+            .remember(context, uri, false)
+        vm.readBocPlan(context, uri)
+    } }
     // 第 142 批：全量 CSV 包也是单文件 ZIP，同样不进目录树。
     val fullCsvExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -286,7 +296,15 @@ fun BackupSettingsScreen(
     if (state.bocEntry) {
         BocImportEntryScreen(
             state = state, vm = vm,
-            onPickFile = { bocImportLauncher.launch(arrayOf("text/csv", "text/plain", "*/*")) },
+            onPickFile = {
+                bocImportLauncher.launch(
+                    OpenDocSpec(
+                        arrayOf("text/csv", "text/plain", "*/*"),
+                        com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+                            .initialUri(context)
+                    )
+                )
+            },
             onBack = { vm.closeBocEntry() }
         )
         return
@@ -319,8 +337,33 @@ fun BackupSettingsScreen(
         }
         SettingGroupCard("从文件恢复", "点一份备份 → 覆盖前二次确认") {
             if (!state.busy) importLauncher.launch(
-                arrayOf("application/octet-stream", "application/zip", "*/*")
+                OpenDocSpec(
+                    arrayOf("application/octet-stream", "application/zip", "*/*"),
+                    com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+                        .initialUri(context)
+                )
             )
+        }
+        // 第 206 批：把「上次」摆到明处，可清除；权限失效自动回退到根起步。
+        var dirTick by remember { mutableStateOf(0) }
+        val dirLabel = com.zwz.offlineledger.core.prefs.DocumentDirPrefs
+            .label(context)
+        if (dirLabel != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "上次：" + dirLabel + "（" + dirTick.toString() + "）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    com.zwz.offlineledger.core.prefs.DocumentDirPrefs.clear(context)
+                    dirTick++
+                }) { Text("清除") }
+            }
         }
         SettingGroupCard("自动快照与恢复", "每日 0 点自动快照 · 保留最近 7 份") {
             onOpenSnapshots()

@@ -670,6 +670,30 @@ interface RecordDao {
                ORDER BY r.timestamp DESC, r.id DESC""")
     suspend fun settlementLinksFor(originalId: Long): List<SettlementLinkRow>
 
+    /** 第 206 批：收入行认领为退款时的候选原支出（只读投影）。 */
+data class RefundCandidateRow(
+    val recordId: Long,
+    val amountCents: Long,
+    val localDate: Int,
+    val timestamp: Long,
+    val description: String,
+    val counterparty: String
+)
+
+    /**
+     * 第 206 批：同币种、金额不小于本笔、支出账户未归档的原支出候选。
+     * 不做累计限额过滤：1:N 允许一笔支出多次退款，剩余可报由
+     * RefundClaimRules / settlementTotalFor 在写库前精确校验。
+     */
+    @Query("""SELECT r.id AS recordId, r.amountCents AS amountCents,
+                     r.localDate AS localDate, r.timestamp AS timestamp,
+                     r.description AS description, r.counterparty AS counterparty
+                FROM records r JOIN accounts a ON a.id = r.fromAccountId
+               WHERE r.type = 'EXPENSE' AND r.currencyCode = :cc
+                 AND r.amountCents >= :amount AND a.isArchived = 0
+               ORDER BY r.localDate DESC, r.timestamp DESC, r.id DESC LIMIT 60""")
+    suspend fun refundCandidateRows(cc: String, amount: Long): List<RefundCandidateRow>
+
     /**
      * 第 163 批：原支出详情页「返红包记录」逐笔。
      * 同一原支出 SHALL 允许多条返红包（MUST NOT 套中奖返款的 LIMIT 1），

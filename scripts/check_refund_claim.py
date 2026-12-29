@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""第206批：文件选择器起始目录记忆 + 收入行认领为退款 静态契约。"""
+import sys
+from pathlib import Path
+from version_contract import gradle_matches, EXPECTED_VERSION
+
+BASE = Path(__file__).resolve().parents[1]
+MAIN = "app/src/main/java/com/zwz/offlineledger/"
+
+def C(p):
+    q = BASE / p
+    return q.read_text(encoding="utf-8") if q.is_file() else ""
+
+def main():
+    e = []
+    pages = C(MAIN + "ui/settings/SettingsPages.kt")
+    boc = C(MAIN + "ui/settings/BocImportScreens.kt")
+    contract = C(MAIN + "ui/settings/OpenDocumentWithInitial.kt")
+    prefs = C(MAIN + "core/prefs/DocumentDirPrefs.kt")
+    repo = C(MAIN + "data/repository/LedgerRepository.kt")
+    dao = C(MAIN + "data/local/dao/RecordDao.kt")
+    vm = C(MAIN + "ui/detail/DetailViewModel.kt")
+    page = C(MAIN + "ui/detail/RecordDetailPage.kt")
+    host = C(MAIN + "ui/detail/RecordDetailHost.kt")
+    rules = C(MAIN + "core/record/RefundClaimRules.kt")
+    test = C("app/src/test/java/com/zwz/offlineledger/core/record/RefundClaimRulesTest.kt")
+    ann = C("scripts/check_transaction_annotations.py")
+    body = C("scripts/release_body.sh")
+
+    # 1 起始目录记忆
+    for k in ["DocumentsContract.EXTRA_INITIAL_URI", "Intent.ACTION_OPEN_DOCUMENT",
+              "class OpenDocumentWithInitial", "data class OpenDocSpec"]:
+        if k not in contract: e.append("自定义 OpenDocument contract 缺锚点：" + k)
+    for k in ["fun initialUri(", "fun remember(", "fun clear(", "fun label(",
+              "takePersistableUriPermission", "persistedUriPermissions"]:
+        if k not in prefs: e.append("DocumentDirPrefs 缺锚点：" + k)
+    for k in ["OpenDocumentWithInitial()", "launch(\n                    OpenDocSpec(",
+              "OpenDocSpec(\n                    arrayOf", "DocumentDirPrefs\n                .remember",
+              "上次：", "\"清除\""]:
+        if k not in pages: e.append("数据与备份页缺起始目录接线：" + k)
+    if "ActivityResultContracts.OpenDocument()" not in pages:
+        e.append("第 143 批单文件容器契约要求保留一个原生 OpenDocument")
+    for k in ["上次目录：", "DocumentDirPrefs.clear(context)"]:
+        if k not in boc: e.append("中行导入入口页缺上次目录行：" + k)
+
+    # 2 认领为退款：原地 UPDATE，不插入、不回收站
+    for k in ["suspend fun claimRefundForIncome(", "RefundClaimRules.validate(",
+              "type = RecordType.SETTLEMENT", "attachToLinkGroup(",
+              "rebuildAllBalancesInternal()", "recordDao.update("]:
+        if k not in repo: e.append("Repository 缺认领写路径：" + k)
+    ci = repo.find("suspend fun claimRefundForIncome(")
+    block = repo[ci:ci + 2600] if ci >= 0 else ""
+    for bad in ["recordDao.insert(", "toTrash", "deleteById("]:
+        if bad in block: e.append("认领 MUST NOT 新增行 / 进回收站：" + bad)
+    for k in ["data class RefundCandidateRow", "refundCandidateRows("]:
+        if k not in dao: e.append("DAO 缺退款候选投影 / 查询：" + k)
+    for k in ["suspend fun refundCandidates(", "suspend fun claimRefund("]:
+        if k not in vm: e.append("DetailViewModel 缺认领接线：" + k)
+    for k in ["关联记录 · 退款", "选择关联记录（退款", "onClaimRefund", "refundError"]:
+        if k not in page: e.append("详情页缺认领入口：" + k)
+    for k in ["refundCandidates = refundCandidates", "refundError = refundError",
+              "onClaimRefund ="]:
+        if k not in host: e.append("详情页宿主缺认领接线：" + k)
+    for k in ["object RefundClaimRules", "累计退款超过原支出金额",
+              "到账账户币种与原支出不一致"]:
+        if k not in rules: e.append("纯 JVM 认领规则缺锚点：" + k)
+    if test.count("@Test") < 6:
+        e.append("认领规则单测不足 6 项")
+    if "'claimRefundForIncome'" not in ann:
+        e.append("check_transaction_annotations 未登记新写方法")
+    if "sql_stat" in rules.lower():
+        e.append("认领规则 MUST NOT 自行拼统计口径")
+
+    # 3 交付契约
+    if not gradle_matches():
+        e.append("版本号未升到 EXPECTED_VERSION")
+    if ('if [ "$TAG" = "v' + EXPECTED_VERSION + '" ]; then') not in body:
+        e.append("release_body.sh 缺本批版本分支")
+    for wf in [".github/workflows/build.yml", ".github/workflows/release.yml"]:
+        if "check_refund_claim.py" not in C(wf):
+            e.append("check_refund_claim.py MUST 挂 " + wf)
+
+    if e:
+        print("check_refund_claim: FAIL")
+        for x in e: print("  - " + x)
+        return 1
+    print("check_refund_claim: PASS（起始目录记忆 / 原地认领 / 纯规则单测 / 双 workflow）")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

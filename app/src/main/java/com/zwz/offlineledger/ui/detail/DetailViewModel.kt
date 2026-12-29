@@ -596,6 +596,29 @@ class DetailViewModel(
      * 第 157 批：atEpochMilli 由退款对话框传入，MUST 能对齐银行独立流水时间；
      * 默认当前时刻仅保留既有调用兼容，UI MUST 显式传选中的时间。
      */
+    /**
+     * 第 206 批：INCOME 行认领为退款的候选原支出。
+     * 候选由 DAO 粗筛（同币种 / 金额不小于 / 账户未归档），
+     * 这里再按累计已退过滤剩余可报；MUST NOT firstOrNull 自动挑。
+     */
+    suspend fun refundCandidates(incomeId: Long):
+        List<com.zwz.offlineledger.data.local.dao.RefundCandidateRow> {
+        val income = recordDao.byId(incomeId) ?: return emptyList()
+        if (income.type != RecordType.INCOME) return emptyList()
+        return recordDao.refundCandidateRows(income.currencyCode, income.amountCents)
+            .filter {
+                it.amountCents - recordDao.settlementTotalFor(it.recordId) >=
+                    income.amountCents
+            }
+    }
+
+    /** 第 206 批：原地认领；成功即刷新列表与详情页摘要。 */
+    suspend fun claimRefund(incomeId: Long, originalId: Long): Boolean {
+        val ok = repository.claimRefundForIncome(incomeId, originalId)
+        if (ok) bumpRevision()
+        return ok
+    }
+
     suspend fun settle(
         id: Long,
         amountCents: Long,

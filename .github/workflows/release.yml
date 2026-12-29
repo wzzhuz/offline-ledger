@@ -144,6 +144,7 @@ jobs:
           python3 scripts/check_auto_snapshot_schedule.py
           python3 scripts/check_stats_period_picker.py
           python3 scripts/check_refund_settlement.py
+          python3 scripts/check_refund_claim.py
           python3 scripts/check_settlement_net_display.py
           python3 scripts/check_prize_return.py
           python3 scripts/check_screenshot_ocr.py

@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.zwz.offlineledger.backup.csv.BocInvestmentHints
@@ -64,6 +65,10 @@ fun BocImportEntryScreen(
     }
     // 第 191 批：目标账户 MUST 复用全 App 统一账户选择器；MUST NOT 自建 DropdownMenu。
     var showAccountPicker by remember { mutableStateOf(false) }
+    // 第 206 批：起始目录偏好，选中文件后由 SettingsPages 的 launcher 记住。
+    val context = LocalContext.current
+    var dirTick by remember { mutableStateOf(0) }
+    val dirLabel = com.zwz.offlineledger.core.prefs.DocumentDirPrefs.label(context)
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
     ) {
@@ -160,6 +165,23 @@ fun BocImportEntryScreen(
             if (state.message.isNotBlank()) {
                 Text("最近结果：" + state.message,
                     style = MaterialTheme.typography.labelSmall, color = LedgerColors.Neutral)
+            }
+        }
+        if (dirLabel != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "上次目录：" + dirLabel + "（" + dirTick.toString() + "）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LedgerColors.Neutral,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    com.zwz.offlineledger.core.prefs.DocumentDirPrefs.clear(context)
+                    dirTick++
+                }) { Text("清除") }
             }
         }
         Button(
