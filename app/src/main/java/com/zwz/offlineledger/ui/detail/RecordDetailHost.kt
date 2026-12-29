@@ -86,6 +86,9 @@ fun RecordDetailHost(
     var showSettleAccountPicker by remember { mutableStateOf(false) }
     /** 第 157 批：退款流水时间（默认当前时刻，可改成银行独立流水的日期时间）。 */
     var settleTimestamp by remember { mutableStateOf(System.currentTimeMillis()) }
+    /** 第 207 批：撤销认领的弹窗与错误提示提升到宿主顶层，供块外弹窗使用。 */
+    var showUndoClaim by remember { mutableStateOf(false) }
+    var refundError by remember { mutableStateOf<String?>(null) }
     var showSettleDatePicker by remember { mutableStateOf(false) }
     var showSettleTimePicker by remember { mutableStateOf(false) }
 
@@ -178,8 +181,6 @@ fun RecordDetailHost(
         ) {
             value = vm.canUndoRefundClaim(target.id)
         }
-        var showUndoClaim by remember { mutableStateOf(false) }
-        var refundError by remember { mutableStateOf<String?>(null) }
         val relatedRecord by produceState<RelatedRecordSummary?>(
             null, target.id, refreshTick, detailRevision
         ) {

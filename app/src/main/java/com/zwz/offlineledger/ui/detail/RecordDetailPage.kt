@@ -396,7 +396,7 @@ fun RecordDetailPage(
                                         },
                                         onClick = {
                                             refundMenu = false
-                                            onClaimRefund(c.recordId)
+                                            onClaimRefund?.invoke(c.recordId)
                                         }
                                     )
                                 }
