@@ -175,3 +175,14 @@
 - 实现提交 `c439f1f`，编译修复 `0965d95`（缺 `kotlinx.coroutines.launch` import）；全契约 `FAILS=0`；发版 run `52467903859` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.189-p-m-nsfalse`。
 - 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.189-release-0965d952.apk`；SHA256 `c5527bb2ccf45f381c37139f5e1fbebf60ae73343ccf90c5ec6ae4eb8e2db61f`。零改表可直接覆盖 v0.2.188。
 - 目录分槽仍按使用者取舍不做（导入流水非频繁操作，不值得额外开销）。
+
+## 第 209 批留痕（v0.2.190，零改表，无分类文案统一）
+
+真机反馈：明细列表里一笔无分类的支出被显示成「转账」，要求同步排查其他流水列表。
+
+- 根因：`RecordRowCard.kt`（明细 Tab 唯一出口，第 106 批抽公共组件但第 168 批把明细 Tab 登记为「二期迁移、本批零改动」，两套行组件并存）写 `categoryName ?: "转账"`；主标题回退链 `描述 → 交易对方 → category` 落到「转账」，副行因 `primary == category` 被吞，整行文字像转账但箭头/金额色仍是支出红。
+- 第 167 批早已在 `RecordListRowCard.kt` 定「无分类 MUST 显示未分类，MUST NOT 混成转账」，契约 `check_record_list_pages.py` 反面锁只扫 `card`（公共行），`detail_card` 在该脚本里只锁 `accountPairLabel` → 漏网。
+- 同步排查结论：账户详情最近流水 / 账户全量 / 账单周期明细 / 统计分类下钻（4 处 `RecordListRowCard`）本来就正确；`ReviewDialog` 导入复核列表、`TrashViewModel` 回收站行、`RecordDetailHost` 删除确认弹窗三处同款 `?: "转账"` 误写；类型标签 / 类型筛选 / 类型选择里的「转账」是 `RecordType` 非分类，不动。
+- 修法：四处回退统一 `?: "未分类"`；`check_record_list_pages.py` 新增 `code_no_doc()` 剥注释后扫两套行组件 + 三处弹窗/回收站的反面锁，两套行组件正面锁同用「未分类」；`check_uncategorized_drill.py` 口径不动避免重复维护。DAO 投影、分页 SQL、余额与统计口径、DB 版本全不动。
+- 实现提交 `7dd5d6f`，编译首过；全契约 `FAILS=0`；发版 run `52885812801` 全绿含坚果云上传，指标制品 `offline-ledger-metrics-v0.2.190-p-m-nsfalse`。
+- 坚果云：`/my-apps/offline-ledger-releases/offline-ledger-v0.2.190-release-7dd5d6fe.apk`；SHA256 `7c58ca80a482156bdb48ed4db83bde5f0615cc026567900bd3c738e43508fa22`。零改表可直接覆盖 v0.2.189。
