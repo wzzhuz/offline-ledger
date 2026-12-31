@@ -29,6 +29,10 @@ def main():
     vm = read(MAIN + "ui/stats/StatsViewModel.kt")
     db = read(MAIN + "data/local/AppDatabase.kt")
     detail = read(MAIN + "ui/detail/DetailScreen.kt")
+    detail_card = read(MAIN + "ui/components/RecordRowCard.kt")
+    review = read(MAIN + "ui/reconcile/ReviewDialog.kt")
+    trash = read(MAIN + "ui/trash/TrashViewModel.kt")
+    host = read(MAIN + "ui/detail/RecordDetailHost.kt")
 
     # ---- 正面：单一公共组件 ----
     for k in ["data class RecordListRow(", "fun RecordRow.toListRow()",
@@ -105,12 +109,29 @@ def main():
     if "categoryName ?: \"转账\"" in card:
         e.append("无分类 MUST 显示「未分类」（第 167 批口径）")
     # 第 184 批翻转：两套行组件 MUST 共用 accountPairLabel（§7.119 当场修订 + 留痕）。
-    detail_card = read(MAIN + "ui/components/RecordRowCard.kt")
     if "val account = accountLabel(row.fromAccountName" in card or \
             "val account = accountLabel(row.fromAccountName" in detail_card:
         e.append("行组件 MUST NOT 退回内联账户组合（共享出口单一真相）")
     if "accountPairLabel(" not in detail_card:
         e.append("RecordRowCard（明细 Tab）MUST 同步调用共享账户组合出口")
+    # ---- 第 209 批：无分类文案统一「未分类」，覆盖所有展示出口 ----
+    # KDoc 里的「MUST NOT 混成转账」是留痕，剥掉注释与文档行再判。
+    def code_no_doc(text):
+        return "\n".join(l for l in text.splitlines()
+                         if not l.lstrip().startswith(("//", "*", "/*")))
+    for name, txt in [("RecordListRowCard", card), ("RecordRowCard", detail_card),
+                      ("ReviewDialog", review), ("TrashViewModel", trash),
+                      ("RecordDetailHost", host)]:
+        c = code_no_doc(txt)
+        if 'categoryName ?: "转账"' in c or 'root ?: "转账"' in c:
+            e.append(name + " 仍把无分类显示成「转账」（第 209 批统一）")
+    for name, txt in [("RecordListRowCard", card), ("RecordRowCard", detail_card)]:
+        if '?: "未分类"' not in txt:
+            e.append(name + " 缺「未分类」回退（两套行组件 MUST 同口径）")
+    for name, txt in [("ReviewDialog", review), ("TrashViewModel", trash),
+                      ("RecordDetailHost", host)]:
+        if "未分类" not in txt:
+            e.append(name + " 缺「未分类」回退")
     for wf in ["build.yml", "release.yml"]:
         if "check_record_list_pages.py" not in (WF / wf).read_text(encoding="utf-8"):
             e.append("workflow 未挂守护脚本: " + wf)
@@ -119,6 +140,6 @@ def main():
         print("check_record_list_pages: FAIL")
         for x in e: print("  -", x)
         sys.exit(1)
-    print("check_record_list_pages: PASS（公共组件 / 分页 / 三独立页 / 零改表 / 双 workflow）")
+    print("check_record_list_pages: PASS（公共组件 / 分页 / 三独立页 / 无分类统一 / 零改表 / 双 workflow）")
 
 if __name__ == "__main__": main()

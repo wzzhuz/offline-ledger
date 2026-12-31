@@ -73,7 +73,7 @@ class TrashViewModel(
         val leaf = categoryId?.let { categories[it]?.name }
         val categoryText = when {
             root != null && leaf != null && root != leaf -> root + " / " + leaf
-            else -> leaf ?: root ?: "转账"
+            else -> leaf ?: root ?: "未分类"
         }
         // 第 62 批：回收站行的转出 / 转入账户同样带卡号。
         val from = fromAccountId?.let { accounts[it]?.let { a -> accountBaseLabel(a) } }

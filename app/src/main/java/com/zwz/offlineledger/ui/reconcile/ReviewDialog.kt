@@ -141,7 +141,7 @@ fun ReviewDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = MonthRange.dateLabel(item.row.localDate) + " · " +
-                                        (item.row.categoryName ?: "转账"),
+                                        (item.row.categoryName ?: "未分类"),
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium
                                 )

@@ -499,7 +499,7 @@ fun RecordDetailHost(
             onDismissRequest = { pendingDelete = null },
             title = { Text("删除这笔流水？") },
             text = {
-                val label = target.categoryName ?: "转账"
+                val label = target.categoryName ?: "未分类"
                 Text(
                     "分类：$label，金额 " + formatCents(target.amountCents) +
                         " 元。删除后会移入回收站，可在设置页恢复，账户余额将同步回滚。"

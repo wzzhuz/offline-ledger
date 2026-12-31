@@ -55,7 +55,9 @@ fun RecordRowCard(row: RecordRow, onClick: () -> Unit) {
         row.fromAccountName, row.fromAccountLast4,
         row.toAccountName, row.toAccountLast4
     )
-    val category = row.categoryName ?: "转账"
+    // 第 209 批：与 RecordListRowCard 同口径（第 167 批），
+    // 无分类 MUST 显示「未分类」，MUST NOT 混成「转账」。
+    val category = row.categoryName ?: "未分类"
     val party = row.counterparty.takeIf { it.isNotBlank() }
     val desc = row.description.takeIf { it.isNotBlank() }
     // 第 43 批 2-A'：描述有值用描述做主标题，空着回退交易对方。
